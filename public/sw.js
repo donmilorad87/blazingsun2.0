@@ -31,7 +31,9 @@ class OfflineCache {
 
 	onFetch( event, scope ) {
 		const { request } = event;
-		if ( request.method !== 'GET' || new URL( request.url ).origin !== scope.location.origin ) {
+		const url = new URL( request.url );
+		// API answers are live data (chat polling, the admin session): always from the network, never cached.
+		if ( request.method !== 'GET' || url.origin !== scope.location.origin || url.pathname.startsWith( '/api/' ) ) {
 			return;
 		}
 		event.respondWith( request.mode === 'navigate' ? this.networkFirst( request ) : this.staleWhileRevalidate( request ) );

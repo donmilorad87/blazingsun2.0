@@ -105,6 +105,44 @@
 	}
 }
 
+// The glass dropdown under a header button (language picker, Products menu).
+@mixin dropdown-menu {
+	@include glass;
+
+	position: absolute;
+	top: 38px;
+	right: 0;
+	display: grid;
+	gap: 3px;
+	min-width: 132px;
+	padding: 4px;
+	overflow: hidden;
+	border-radius: 20px; // concentric with the pill rows: 32px / 2 + 4px padding
+
+	&[hidden] {
+		display: none;
+	}
+
+	a {
+		@include glass-hover;
+
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 32px;
+		padding: 0 12px 0 9px;
+		border-radius: 999px; // same pill as the nav hover
+		background-color: transparent;
+		color: var(--text);
+		font: 600 0.82rem system-ui, sans-serif;
+		text-decoration: none;
+
+		&.is-active {
+			@include glass-hover-state;
+		}
+	}
+}
+
 .lang-picker {
 	position: relative;
 	z-index: 31;
@@ -114,40 +152,23 @@
 	}
 
 	&__menu {
-		@include glass;
+		@include dropdown-menu;
+	}
+}
 
-		position: absolute;
-		top: 38px;
-		right: 0;
-		display: grid;
-		gap: 3px;
-		min-width: 132px;
-		padding: 4px;
-		overflow: hidden;
-		border-radius: 20px; // concentric with the pill rows: 32px / 2 + 4px padding
+// The Products dropdown: the same glass menu as the language picker, under a text button.
+.products-menu {
+	position: relative;
+	z-index: 32; // its menu opens over the language picker next to it
 
-		&[hidden] {
-			display: none;
-		}
+	&__toggle {
+		width: auto;
+		padding: 0 13px;
+		font: 750 0.85rem var(--font-sans);
+	}
 
-		a {
-			@include glass-hover;
-
-			display: flex;
-			align-items: center;
-			gap: 8px;
-			height: 32px;
-			padding: 0 12px 0 9px;
-			border-radius: 999px; // same pill as the nav hover
-			background-color: transparent;
-			color: var(--text);
-			font: 600 0.82rem system-ui, sans-serif;
-			text-decoration: none;
-
-			&.is-active {
-				@include glass-hover-state;
-			}
-		}
+	&__list {
+		@include dropdown-menu;
 	}
 }
 

@@ -1,12 +1,12 @@
 /**
- * Flag dropdown in the header. Each language has its own URL (/, /sr/, …), so the options are plain links
- * rendered by PHP; this only opens and closes the menu.
+ * A header dropdown: the flag language picker and the Products menu. The options are plain links rendered by PHP
+ * (each language has its own URL: /, /sr/, …); this only opens and closes the menu its button names in aria-controls.
  */
 export class LanguagePicker {
 	constructor( container ) {
 		this.container = container;
-		this.current = container.querySelector( '.lang-picker__current' );
-		this.menu = container.querySelector( '.lang-picker__menu' );
+		this.current = container.querySelector( '[aria-controls]' );
+		this.menu = container.querySelector( `#${ this.current.getAttribute( 'aria-controls' ) }` );
 	}
 
 	init() {

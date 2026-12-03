@@ -17,10 +17,10 @@ trap '[[ -n "$server" ]] && kill "$server" 2>/dev/null; rm -rf "$work"' EXIT
 trap 'exit 0' INT TERM
 export SITE_URL="http://127.0.0.1:$port" ADMIN_USERNAME=e2e-admin ADMIN_PASSWORD=e2e-password
 scripts/write-api-config.sh "$work/config.php" > /dev/null
-# Local paths for this run: its own uploads, page cache and no Vite dev server.
+# Local paths for this run: its own uploads, page cache, chat rooms and no Vite dev server.
 php -r '
 	$config = require $argv[1];
-	$config["paths"] = ["dist" => $argv[2], "uploads" => $argv[3] . "/uploads", "cache" => $argv[3] . "/cache", "hot" => $argv[3] . "/no-hot-file"];
+	$config["paths"] = ["dist" => $argv[2], "uploads" => $argv[3] . "/uploads", "cache" => $argv[3] . "/cache", "chat" => $argv[3] . "/chat", "hot" => $argv[3] . "/no-hot-file"];
 	file_put_contents($argv[1], "<?php\nreturn " . var_export($config, true) . ";\n");
 ' "$work/config.php" "$PWD/dist" "$work"
 mkdir -p "$work/uploads"

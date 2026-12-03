@@ -98,6 +98,15 @@ final readonly class Request
             |> (static fn (string $path): string => $path === '' ? '/' : $path);
     }
 
+    /** One query string parameter ('' when missing or not a plain value). */
+    public function query(string $name): string
+    {
+        parse_str(Uri::parse($this->uri)?->getQuery() ?? '', $query);
+        $value = $query[$name] ?? '';
+
+        return is_string($value) ? $value : '';
+    }
+
     public function header(string $name): ?string
     {
         return $this->headers[strtolower($name)] ?? null;

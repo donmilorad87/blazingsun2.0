@@ -1,0 +1,187 @@
+import { ChatCrypto } from './ChatCrypto.js';
+
+/**
+ * Direct browser-to-browser (WebRTC) connections to everyone in a room: a data channel for text and, in video
+ * rooms, camera and microphone. The server only introduces the browsers (signaling); nothing else passes through it.
+ * With a room password the introductions are encrypted with the room key, so only people who know the password
+ * can connect and the server cannot put itself in the middle.
+ *
+ * Events: "peer" { id, nick, state: connecting|connected|failed|left, stream }, "message" { id, nick, text },
+ * "closed" (this browser is no longer in the room).
+ */
+export class PeerMesh extends EventTarget {
+	static POLL_MS = 2500;
+
+	static CONNECT_TIMEOUT_MS = 25_000;
+
+	/** Addresses are sent in one go with the offer/answer (fewer requests); stop waiting for slow ones after this. */
+	static ICE_WAIT_MS = 2500;
+
+	// STUN only tells a browser its public address. No TURN relay: people behind strict networks may fail to connect.
+	static ICE_SERVERS = [ { urls: 'stun:stun.l.google.com:19302' } ];
+
+	/**
+	 * @param {object} options
+	 * @param {import('./Signaling.js').Signaling} options.signaling
+	 * @param {string} options.room
+	 * @param {string} options.selfId this browser's peer id
+	 * @param {CryptoKey|null} options.key room key (null: no room password)
+	 * @param {boolean} options.media true in video rooms
+	 * @param {MediaStream|null} options.stream this browser's camera and microphone
+	 */
+	constructor( { signaling, room, selfId, key = null, media = false, stream = null } ) {
+		super();
+		Object.assign( this, { signaling, room, selfId, key, media, stream } );
+		this.peers = new Map();
+		this.stopped = false;
+		this.timer = 0;
+	}
+
+	start() {
+		this.#poll();
+	}
+
+	/** Closes every connection without further events. */
+	stop() {
+		this.stopped = true;
+		clearTimeout( this.timer );
+		for ( const peer of this.peers.values() ) {
+			clearTimeout( peer.timer );
+			peer.state = 'left';
+			peer.pc.close();
+		}
+	}
+
+	/** Sends a text to everyone connected. */
+	send( text ) {
+		for ( const peer of this.peers.values() ) {
+			if ( peer.channel?.readyState === 'open' ) {
+				peer.channel.send( text );
+			}
+		}
+	}
+
+	async #poll() {
+		try {
+			const { peers, signals } = await this.signaling.poll( this.room );
+			if ( this.stopped ) {
+				return;
+			}
+			const listed = new Set( peers.map( ( peer ) => peer.id ) );
+			peers.filter( ( peer ) => ! this.peers.has( peer.id ) ).forEach( ( peer ) => this.#add( peer ) );
+			for ( const signal of signals ) {
+				await this.#receive( signal );
+			}
+			for ( const peer of this.peers.values() ) {
+				if ( peer.state === 'connecting' && ! listed.has( peer.id ) ) {
+					this.#end( peer, 'left' );
+				}
+			}
+		} catch ( error ) {
+			if ( this.stopped ) {
+				return;
+			}
+			if ( error.status === 410 || error.status === 404 ) {
+				this.stop();
+				this.dispatchEvent( new CustomEvent( 'closed' ) );
+				return;
+			}
+			console.warn( '[PeerMesh] poll failed, retrying', error );
+		}
+		this.timer = setTimeout( () => this.#poll(), PeerMesh.POLL_MS );
+	}
+
+	#add( { id, nick } ) {
+		const pc = new RTCPeerConnection( { iceServers: PeerMesh.ICE_SERVERS } );
+		const peer = { id, nick, pc, channel: null, state: 'connecting', stream: null, timer: 0 };
+		this.peers.set( id, peer );
+		this.stream?.getTracks().forEach( ( track ) => pc.addTrack( track, this.stream ) );
+		pc.ontrack = ( event ) => {
+			peer.stream = event.streams[ 0 ];
+			this.#announce( peer );
+		};
+		pc.ondatachannel = ( event ) => this.#useChannel( peer, event.channel );
+		pc.onconnectionstatechange = () => {
+			if ( pc.connectionState === 'failed' ) {
+				this.#end( peer, peer.state === 'connected' ? 'left' : 'failed' );
+			}
+		};
+		peer.timer = setTimeout( () => this.#end( peer, 'failed' ), PeerMesh.CONNECT_TIMEOUT_MS );
+		this.#announce( peer );
+		// Of two peers exactly one calls the other: the one with the lower id.
+		if ( this.selfId < id ) {
+			this.#call( peer ).catch( ( error ) => this.#fail( peer, error ) );
+		}
+	}
+
+	async #call( peer ) {
+		this.#useChannel( peer, peer.pc.createDataChannel( 'chat' ) );
+		if ( this.media && ! this.stream ) {
+			// No camera here, but still ask to receive the other side's audio and video.
+			peer.pc.addTransceiver( 'audio', { direction: 'recvonly' } );
+			peer.pc.addTransceiver( 'video', { direction: 'recvonly' } );
+		}
+		await this.#describe( peer );
+	}
+
+	/** Creates this side's offer or answer, waits for its network addresses and sends it through the server. */
+	async #describe( peer ) {
+		const { pc } = peer;
+		await pc.setLocalDescription();
+		if ( pc.iceGatheringState !== 'complete' ) {
+			await new Promise( ( resolve ) => {
+				pc.addEventListener( 'icegatheringstatechange', () => pc.iceGatheringState === 'complete' && resolve() );
+				setTimeout( resolve, PeerMesh.ICE_WAIT_MS );
+			} );
+		}
+		const description = { type: pc.localDescription.type, sdp: pc.localDescription.sdp };
+		await this.signaling.signal( this.room, peer.id, this.key ? await ChatCrypto.seal( this.key, description ) : JSON.stringify( description ) );
+	}
+
+	async #receive( { from, data } ) {
+		const peer = this.peers.get( from );
+		if ( ! peer || peer.state !== 'connecting' ) {
+			return;
+		}
+		try {
+			const description = this.key ? await ChatCrypto.open( this.key, data ) : JSON.parse( data );
+			await peer.pc.setRemoteDescription( description );
+			if ( description.type === 'offer' ) {
+				await this.#describe( peer );
+			}
+		} catch ( error ) {
+			this.#fail( peer, error );
+		}
+	}
+
+	#useChannel( peer, channel ) {
+		peer.channel = channel;
+		channel.onopen = () => {
+			clearTimeout( peer.timer );
+			peer.state = 'connected';
+			this.#announce( peer );
+		};
+		channel.onclose = () => this.#end( peer, peer.state === 'connected' ? 'left' : 'failed' );
+		channel.onmessage = ( event ) => this.dispatchEvent( new CustomEvent( 'message', { detail: { id: peer.id, nick: peer.nick, text: event.data } } ) );
+	}
+
+	#fail( peer, error ) {
+		console.warn( `[PeerMesh] could not connect to ${ peer.id }`, error );
+		this.#end( peer, 'failed' );
+	}
+
+	/** Final state of a peer (failed or left). It stays in the map so the same id is never called again. */
+	#end( peer, state ) {
+		if ( peer.state === 'failed' || peer.state === 'left' ) {
+			return;
+		}
+		clearTimeout( peer.timer );
+		peer.state = state;
+		peer.pc.close();
+		this.#announce( peer );
+	}
+
+	#announce( { id, nick, state, stream } ) {
+		this.dispatchEvent( new CustomEvent( 'peer', { detail: { id, nick, state, stream } } ) );
+	}
+}

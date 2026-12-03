@@ -24,6 +24,8 @@ final readonly class PageView
         public Assets $assets,
         public string $siteUrl,
         public int $year,
+        /** null: the home page; "chat" or "video-chat": that product page (same header and footer). */
+        public ?string $product = null,
     ) {
         assert($content->language($lang) !== null, "unknown language $lang");
         assert($siteUrl !== '' && !str_ends_with($siteUrl, '/'), 'site URL without trailing slash');
@@ -41,6 +43,12 @@ final readonly class PageView
     public function path(string $iso2): string
     {
         return $iso2 === $this->content->mainLanguage() ? '/' : "/$iso2/";
+    }
+
+    /** URL path of the page being rendered (home or product page) in a language. */
+    public function pagePath(string $iso2, ?string $product): string
+    {
+        return $this->path($iso2) . ($product === null ? '' : "$product/");
     }
 
     public function url(string $iso2): string

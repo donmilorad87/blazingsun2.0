@@ -10,7 +10,7 @@ return [
         'password' => 'blazingsun',
     ],
     'migration_token' => 'local-dev-token',
-    'site_url' => 'http://blazingsun.local',
+    'site_url' => 'http://local.blazingsun.com',
     'paths' => [
         'dist' => '/var/www/dist',
         'uploads' => '/var/www/uploads',

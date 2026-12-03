@@ -1,5 +1,5 @@
 # Production (Hostinger, Apache/LiteSpeed): routes the page to PHP and protects uploads.
-# / and /{iso2}/ are rendered by api/page.php (cached on disk); /api/* is handled by api/.htaccess.
+# / and /{iso2}/ (and chat/, video-chat/ under them) are rendered by api/page.php (cached on disk); /api/* is handled by api/.htaccess.
 Options -Indexes
 
 <IfModule mod_rewrite.c>
@@ -13,7 +13,7 @@ Options -Indexes
 	RewriteRule ^ maintenance.php [L]
 
 	RewriteRule ^adminportal$ /adminportal/ [R=301,L]
-	RewriteRule ^(?:[a-z]{2}/?)?$ api/page.php [L]
+	RewriteRule ^(?:[a-z]{2}(?:/|$))?(?:(?:chat|video-chat)/?)?$ api/page.php [L]
 </IfModule>
 
 <IfModule mod_headers.c>

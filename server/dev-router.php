@@ -14,7 +14,7 @@ if ($path === '/api' || str_starts_with($path, '/api/')) {
     require __DIR__ . '/public/index.php';
     return true;
 }
-if (preg_match('~^/([a-z]{2}/?)?$~', $path) === 1) {
+if (preg_match('~^/([a-z]{2}(/|$))?((chat|video-chat)/?)?$~', $path) === 1) {
     require __DIR__ . '/public/page.php';
     return true;
 }

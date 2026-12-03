@@ -15,6 +15,7 @@ export class App {
 		this.stars = new StarField( doc.querySelector( '.sky--stars' ) );
 		this.clouds = new CloudLayer( doc.querySelector( '.sky--clouds' ) );
 		this.language = new LanguagePicker( doc.querySelector( '.lang-picker' ) );
+		this.products = new LanguagePicker( doc.querySelector( '.products-menu' ) );
 		this.orb = new ThemeOrb( doc.documentElement, doc.querySelector( '.hero__glow' ) );
 		// Switching theme: the sun/moon rises out, the theme changes, the other one drops in.
 		this.theme = new ThemeSwitcher( doc.documentElement, undefined, {
@@ -34,6 +35,7 @@ export class App {
 		this.doc.addEventListener( 'themechange', ( event ) => this.onThemeChange( event.detail.isLight ) );
 		this.theme.init();
 		this.language.init();
+		this.products.init();
 		this.orb.init();
 		this.spotlight.init();
 		this.reveal.init();

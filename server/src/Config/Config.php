@@ -11,8 +11,8 @@ final readonly class Config
 {
     private const array REQUIRED_DB_KEYS = ['host', 'port', 'name', 'user', 'password'];
 
-    /** dist: the built site; uploads: admin uploads; cache: rendered pages; hot: the Vite dev-server file. */
-    private const array PATHS = ['dist', 'uploads', 'cache', 'hot'];
+    /** dist: the built site; uploads: admin uploads; cache: rendered pages; hot: the Vite dev-server file; chat: chat room files. */
+    private const array PATHS = ['dist', 'uploads', 'cache', 'hot', 'chat'];
 
     /**
      * @param array<string, string> $db

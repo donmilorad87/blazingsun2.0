@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use BlazingSun\Api\Auth\AdminAuth;
 use BlazingSun\Api\Auth\NativeSession;
+use BlazingSun\Api\Chat\ChatRooms;
 use BlazingSun\Api\Config\Config;
 use BlazingSun\Api\Content\ContentEditor;
 use BlazingSun\Api\Content\ContentSeeder;
 use BlazingSun\Api\Controllers\Admin\AuthController;
 use BlazingSun\Api\Controllers\Admin\ContentController;
 use BlazingSun\Api\Controllers\Admin\MediaController;
+use BlazingSun\Api\Controllers\ChatController;
 use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
 use BlazingSun\Api\Controllers\VisitController;
@@ -49,9 +51,10 @@ return static function (Router $router, Config $config, string $root): void {
     ]);
 
     // Admin portal API: everything except login and session needs a logged-in admin; changes also need the CSRF token.
+    // Secure cookies over HTTPS, also behind a TLS-terminating proxy (Hostinger's CDN, the local reverse proxy).
+    $secure = ($_SERVER['HTTPS'] ?? '') === 'on' || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     $auth = new AdminAuth(
-        // Secure cookie over HTTPS, also behind a TLS-terminating proxy (Hostinger's CDN, the local reverse proxy).
-        new NativeSession(($_SERVER['HTTPS'] ?? '') === 'on' || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'),
+        new NativeSession($secure),
         new LoginFailures($connection),
         $config->adminUsername(),
         $config->adminPasswordHash(),
@@ -74,4 +77,16 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('POST', '/admin/languages/delete', $admin([$editor, 'deleteLanguage']));
     $router->add('POST', '/admin/languages/main', $admin([$editor, 'setMainLanguage']));
     $router->add('POST', '/admin/media', $admin([$media, 'upload']));
+
+    // Chat and video chat signaling (WebRTC): room files on disk, this browser's rooms in its own session. The
+    // SameSite=Strict session cookie is the CSRF protection: other sites cannot make the browser send it.
+    $chat = new ChatController(
+        new ChatRooms($config->path('chat', $root . '/storage/chat'), static fn (): int => time()),
+        new NativeSession($secure, 'blazing_chat', '/api/chat'),
+    );
+    $router->add('GET', '/chat/rooms', [$chat, 'rooms']);
+    $router->add('POST', '/chat/enter', [$chat, 'enter']);
+    $router->add('GET', '/chat/poll', [$chat, 'poll']);
+    $router->add('POST', '/chat/signal', [$chat, 'signal']);
+    $router->add('POST', '/chat/leave', [$chat, 'leave']);
 };

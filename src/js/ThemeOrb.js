@@ -21,7 +21,10 @@ export class ThemeOrb {
 
 	init() {
 		const place = () => this.place();
-		new ResizeObserver( place ).observe( this.spot );
+		// Pages without a hero (chat, video chat) have no spot: the orb keeps its default place from the CSS.
+		if ( this.spot ) {
+			new ResizeObserver( place ).observe( this.spot );
+		}
 		window.addEventListener( 'resize', place, { passive: true } );
 		DESKTOP.addEventListener( 'change', place );
 		place();
@@ -29,7 +32,7 @@ export class ThemeOrb {
 	}
 
 	place() {
-		if ( ! DESKTOP.matches ) {
+		if ( ! this.spot || ! DESKTOP.matches ) {
 			this.root.classList.remove( 'orb-placed' );
 			return;
 		}

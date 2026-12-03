@@ -1,8 +1,8 @@
 # Local development stack: nginx (frontend + /api) → PHP-FPM 8.5 → MySQL.
-#   npm run docker:up      start everything → http://blazingsun.local (needs "127.0.0.1 blazingsun.local" in /etc/hosts)
+#   npm run docker:up      start everything → http://local.blazingsun.com (needs "127.0.0.1 local.blazingsun.com" in /etc/hosts)
 #   npm run db:migrate     create/update tables and procedures
 # Ports bind to 127.0.0.1 only (other local sites use their own 127.0.0.x). Other PCs on the LAN reach it through
-# the shared reverse proxy (../reverse-proxy) at https://blazingsun.local.
+# the shared reverse proxy (../reverse-proxy) at https://local.blazingsun.com.
 # Override with BLAZINGSUN_HTTP_PORT / BLAZINGSUN_DB_PORT in .env.
 name: blazingsun
 

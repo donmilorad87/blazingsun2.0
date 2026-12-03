@@ -58,7 +58,7 @@ export default defineConfig( {
 		// The PHP page renderer reads the hashed CSS/JS file names from here.
 		manifest: 'asset-manifest.json',
 		rollupOptions: {
-			input: { main: 'src/main.js', admin: 'adminportal/index.html' },
+			input: { main: 'src/main.js', admin: 'adminportal/index.html', chat: 'src/chat/main.js' },
 		},
 	},
 	plugins: [ stampServiceWorkerVersion(), phpHotFile() ],
@@ -67,7 +67,7 @@ export default defineConfig( {
 		proxy: {
 			'/api': backend,
 			'/uploads': backend,
-			'^/([a-z]{2}/?)?$': backend,
+			'^/([a-z]{2}(/|$))?((chat|video-chat)/?)?$': backend,
 		},
 	},
 } );

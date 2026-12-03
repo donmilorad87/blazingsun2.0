@@ -1,6 +1,7 @@
 <?php
 /**
- * The public page for one language. Every value comes from PageView, which escapes it.
+ * The public page for one language: the home page, or a product page (chat, video chat) between the same header
+ * and footer. Every value comes from PageView, which escapes it.
  *
  * @var \BlazingSun\Api\Page\PageView $view
  */
@@ -10,6 +11,14 @@ use BlazingSun\Api\Page\PageView;
 
 $e = PageView::escape(...);
 $current = $view->currentLanguage();
+// Product pages: English only. slug => [menu label, page title, intro]
+$products = [
+    'chat' => ['Chat', 'Private chat rooms', 'Text chat that goes directly from browser to browser. Nothing is stored on a server.'],
+    'video-chat' => ['Video chat', 'Private video rooms', 'Video calls for up to four people, directly from browser to browser.'],
+];
+$product = $view->product;
+// On a product page the menu's section links lead back to the home page.
+$home = $product === null ? '' : $view->path($view->lang);
 $orbSizes = '(max-width: 700px) min(330px, 72vw), min(500px, 40vw)';
 // The orb keeps the image's own aspect ratio (426 × 426 when unknown, e.g. an SVG without width/height).
 $orb = static fn (string $field): array => ['loading' => 'lazy', 'class' => 'theme-orb__image', 'alt' => '', 'width' => (string) (($view->content->image('header', $field)['width'] ?? 0) ?: 426), 'height' => (string) (($view->content->image('header', $field)['height'] ?? 0) ?: 426)];
@@ -19,18 +28,26 @@ $orb = static fn (string $field): array => ['loading' => 'lazy', 'class' => 'the
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
+<?php if ($product === null) : ?>
 	<title><?= $view->text('labels', 'meta_title') ?></title>
 	<meta name="description" content="<?= $view->text('labels', 'meta_description') ?>">
+<?php else : ?>
+	<title><?= $e($products[$product][0]) ?> | <?= $view->text('header', 'name_light') ?></title>
+	<meta name="description" content="<?= $e($products[$product][2]) ?>">
+	<meta name="robots" content="noindex, nofollow">
+<?php endif; ?>
 	<meta name="theme-color" content="#07080c">
 	<meta name="mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 	<meta name="apple-mobile-web-app-title" content="<?= $view->text('header', 'name_light') ?>">
-	<link rel="canonical" href="<?= $e($view->url($view->lang)) ?>">
+	<link rel="canonical" href="<?= $e($view->siteUrl . $view->pagePath($view->lang, $product)) ?>">
+<?php if ($product === null) : ?>
 <?php foreach ($view->content->languages as $language) : ?>
 	<link rel="alternate" hreflang="<?= $e($language['iso2']) ?>" href="<?= $e($view->url($language['iso2'])) ?>">
 <?php endforeach; ?>
 	<link rel="alternate" hreflang="x-default" href="<?= $e($view->url($view->content->mainLanguage())) ?>">
+<?php endif; ?>
 	<link rel="icon" type="image/png" href="/favicon.png">
 	<link rel="apple-touch-icon" href="/favicon.png">
 	<link rel="manifest" href="/manifest.json">
@@ -42,7 +59,9 @@ $orb = static fn (string $field): array => ['loading' => 'lazy', 'class' => 'the
 <?php foreach ($view->assets->js as $js) : ?>
 	<script type="module" src="<?= $e($js) ?>"></script>
 <?php endforeach; ?>
+<?php if ($product === null) : ?>
 	<script type="application/ld+json"><?= $view->schemaJson ?></script>
+<?php endif; ?>
 </head>
 <body>
 	<canvas class="sky sky--stars" aria-hidden="true"></canvas>
@@ -51,7 +70,7 @@ $orb = static fn (string $field): array => ['loading' => 'lazy', 'class' => 'the
 	<div class="theme-orb" data-theme-only="light" aria-hidden="true"><?= $view->image('header', 'icon_light', $orbSizes, $orb('icon_light')) ?></div>
 	<header class="site-header">
 		<nav class="wrap site-nav" aria-label="<?= $view->text('labels', 'nav_label') ?>">
-			<a class="brand" href="#top">
+			<a class="brand" href="<?= $e($home) ?>#top">
 				<?= $view->image('header', 'logo_dark', '45px', ['loading' => 'lazy', 'class' => 'brand__logo', 'alt' => $view->content->text('header', 'name_dark', $view->lang) . ' logo', 'width' => '45', 'height' => '45', 'data-theme-only' => 'dark']) ?>
 
 				<?= $view->image('header', 'logo_light', '45px', ['loading' => 'lazy', 'class' => 'brand__logo', 'alt' => $view->content->text('header', 'name_light', $view->lang) . ' logo', 'width' => '45', 'height' => '45', 'data-theme-only' => 'light']) ?>
@@ -61,10 +80,19 @@ $orb = static fn (string $field): array => ['loading' => 'lazy', 'class' => 'the
 			</a>
 			<div class="site-nav__links">
 <?php foreach ($view->menu() as $anchor => $label) : ?>
-				<a href="#<?= $e($anchor) ?>"><?= $label ?></a>
+				<a href="<?= $e($home) ?>#<?= $e($anchor) ?>"><?= $label ?></a>
 <?php endforeach; ?>
 			</div>
 			<div class="site-nav__controls">
+				<!-- Products: the chat and video chat pages (English only). Same dropdown as the language picker. -->
+				<div class="products-menu">
+					<button class="control products-menu__toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="products-menu">Products</button>
+					<div class="products-menu__list" id="products-menu" hidden>
+<?php foreach ($products as $slug => [$label]) : ?>
+						<a href="<?= $e($view->pagePath($view->lang, $slug)) ?>" hreflang="en"<?= $slug === $product ? ' class="is-active" aria-current="page"' : '' ?>><?= $e($label) ?></a>
+<?php endforeach; ?>
+					</div>
+				</div>
 				<div class="lang-picker">
 					<button class="control lang-picker__current" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="<?= $e($current['name']) ?>">
 						<?= $view->flag($current, ['width' => '24', 'height' => '16']) ?>
@@ -72,7 +100,7 @@ $orb = static fn (string $field): array => ['loading' => 'lazy', 'class' => 'the
 					</button>
 					<div class="lang-picker__menu" id="lang-menu" hidden>
 <?php foreach ($view->content->languages as $language) : ?>
-						<a href="<?= $e($view->path($language['iso2'])) ?>" hreflang="<?= $e($language['iso2']) ?>" lang="<?= $e($language['iso2']) ?>"<?= $language['iso2'] === $view->lang ? ' class="is-active" aria-current="page"' : '' ?>><?= $view->flag($language, ['width' => '22', 'height' => '15']) ?><?= $e($language['name']) ?></a>
+						<a href="<?= $e($view->pagePath($language['iso2'], $product)) ?>" hreflang="<?= $e($language['iso2']) ?>" lang="<?= $e($language['iso2']) ?>"<?= $language['iso2'] === $view->lang ? ' class="is-active" aria-current="page"' : '' ?>><?= $view->flag($language, ['width' => '22', 'height' => '15']) ?><?= $e($language['name']) ?></a>
 <?php endforeach; ?>
 					</div>
 				</div>
@@ -85,6 +113,14 @@ $orb = static fn (string $field): array => ['loading' => 'lazy', 'class' => 'the
 			</div>
 		</nav>
 	</header>
+<?php if ($product !== null) : ?>
+	<!-- The chat app (src/chat/ChatApp.js) renders below the intro. -->
+	<main id="top" class="wrap chat" data-kind="<?= $product === 'chat' ? 'chat' : 'video' ?>">
+		<h1 class="chat__title"><?= $e($products[$product][1]) ?></h1>
+		<p class="chat__lead"><?= $e($products[$product][2]) ?></p>
+		<noscript><p>This page needs JavaScript.</p></noscript>
+	</main>
+<?php else : ?>
 	<main id="top">
 		<section class="hero">
 			<div class="wrap hero__grid">
@@ -197,6 +233,7 @@ $head = static function (string $slug) use ($view): string {
 			</div>
 		</section>
 	</main>
+<?php endif; ?>
 	<footer class="site-footer">
 		<div class="wrap">
 			<span>© <?= $view->year ?> <?= $view->value('footer', 'name') ?> · <?= $view->value('footer', 'company') ?></span>

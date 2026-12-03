@@ -10,7 +10,7 @@ use BlazingSun\Api\Page\PageCache;
 use BlazingSun\Api\Page\PageController;
 use BlazingSun\Api\Page\PageRenderer;
 
-// Front controller for the public page: / and /{iso2}/ are rewritten here (root .htaccess, nginx, php -S router).
+// Front controller for the public pages: / and /{iso2}/ (and chat/, video-chat/ under them) are rewritten here (root .htaccess, nginx, php -S router).
 // Deployed: public_html/api/page.php, so the built site is one level up. In the repo: server/public/page.php.
 $root = is_dir(__DIR__ . '/src') ? __DIR__ : dirname(__DIR__);
 
@@ -29,7 +29,7 @@ try {
     $dist = $config->path('dist', dirname($root));
     $controller = new PageController(
         static fn () => (new ContentRepository(new Connection($config)))->snapshot(),
-        static fn () => Assets::load($dist . '/asset-manifest.json', $config->path('hot', $root . '/storage/hot'), 'src/main.js'),
+        static fn (string $entry) => Assets::load($dist . '/asset-manifest.json', $config->path('hot', $root . '/storage/hot'), $entry),
         new PageCache($config->path('cache', $root . '/storage/cache')),
         new PageRenderer($root . '/templates/page.php'),
         $config->siteUrl(),

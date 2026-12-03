@@ -8,7 +8,8 @@ use BlazingSun\Api\Content\Content;
 use Closure;
 
 /**
- * Serves / (main language) and /{iso2}/ (the others). A cached page is returned without touching the database;
+ * Serves / (main language) and /{iso2}/ (the others), and under each the product pages chat/ and video-chat/
+ * (same header and footer, the chat app in between). A cached page is returned without touching the database;
  * otherwise the content is loaded, rendered and cached. /{main}/ redirects to /, unknown paths are 404.
  *
  * @phpstan-type PageResponse array{status: int, headers: array<string, string>, body: string}
@@ -17,7 +18,7 @@ final readonly class PageController
 {
     /**
      * @param Closure(): Content $content
-     * @param Closure(): Assets $assets
+     * @param Closure(string): Assets $assets the tags of one Vite entry
      */
     public function __construct(
         private Closure $content,
@@ -32,14 +33,18 @@ final readonly class PageController
     /** @return PageResponse */
     public function handle(string $path): array
     {
-        if (preg_match('~^/(?:([a-z]{2})/?)?$~', $path, $match) !== 1) {
+        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat)/?)?$~', $path, $match) !== 1) {
             return self::notFound();
         }
-        $key = $match[1] ?? '';
-        $key = $key === '' ? 'main' : $key;
-        $assets = ($this->assets)();
+        $key = ($match[1] ?? '') === '' ? 'main' : $match[1];
+        $product = ($match[2] ?? '') === '' ? null : $match[2];
+        $cacheKey = $product === null ? $key : "$key-$product";
+        $assets = ($this->assets)('src/main.js');
+        if ($product !== null) {
+            $assets = $assets->with(($this->assets)('src/chat/main.js'));
+        }
 
-        $html = $this->cache->read($key, $assets->version, $this->year);
+        $html = $this->cache->read($cacheKey, $assets->version, $this->year);
         if ($html !== null) {
             return self::page($html);
         }
@@ -47,15 +52,15 @@ final readonly class PageController
         $content = ($this->content)();
         $main = $content->mainLanguage();
         if ($key === $main) {
-            return ['status' => 301, 'headers' => ['Location' => '/', 'Cache-Control' => 'no-cache'], 'body' => ''];
+            return ['status' => 301, 'headers' => ['Location' => $product === null ? '/' : "/$product/", 'Cache-Control' => 'no-cache'], 'body' => ''];
         }
         $lang = $key === 'main' ? $main : $key;
         if ($content->language($lang) === null) {
             return self::notFound();
         }
 
-        $html = $this->renderer->render(new PageView($content, $lang, $assets, $this->siteUrl, $this->year));
-        $this->cache->store($key, $assets->version, $this->year, $html);
+        $html = $this->renderer->render(new PageView($content, $lang, $assets, $this->siteUrl, $this->year, $product));
+        $this->cache->store($cacheKey, $assets->version, $this->year, $html);
 
         return self::page($html);
     }

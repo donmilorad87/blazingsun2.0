@@ -7,8 +7,8 @@ namespace BlazingSun\Api\Auth;
 use RuntimeException;
 
 /**
- * PHP's own session, started only when an admin endpoint needs it. The cookie is HttpOnly, SameSite=Strict,
- * Secure over HTTPS, and scoped to /api/admin, so the public page never sends or receives it.
+ * PHP's own session, started only when an endpoint needs it. The cookie is HttpOnly, SameSite=Strict,
+ * Secure over HTTPS, and scoped to its API path (default: the admin's), so the public page never sends or receives it.
  */
 final class NativeSession implements Session
 {
@@ -16,8 +16,11 @@ final class NativeSession implements Session
 
     private bool $started = false;
 
-    public function __construct(private readonly bool $secure)
-    {
+    public function __construct(
+        private readonly bool $secure,
+        private readonly string $cookie = self::COOKIE,
+        private readonly string $path = '/api/admin',
+    ) {
     }
 
     public function get(string $key): mixed
@@ -45,7 +48,7 @@ final class NativeSession implements Session
     {
         $this->start();
         $_SESSION = [];
-        setcookie(self::COOKIE, '', ['expires' => 1, 'path' => '/api/admin', 'secure' => $this->secure, 'httponly' => true, 'samesite' => 'Strict']);
+        setcookie($this->cookie, '', ['expires' => 1, 'path' => $this->path, 'secure' => $this->secure, 'httponly' => true, 'samesite' => 'Strict']);
         session_destroy();
         $this->started = false;
     }
@@ -55,15 +58,15 @@ final class NativeSession implements Session
         if ($this->started) {
             return;
         }
-        session_name(self::COOKIE);
-        session_set_cookie_params(['lifetime' => 0, 'path' => '/api/admin', 'secure' => $this->secure, 'httponly' => true, 'samesite' => 'Strict']);
+        session_name($this->cookie);
+        session_set_cookie_params(['lifetime' => 0, 'path' => $this->path, 'secure' => $this->secure, 'httponly' => true, 'samesite' => 'Strict']);
         $started = session_start([
             'use_strict_mode' => true,
             'use_only_cookies' => true,
             'cookie_httponly' => true,
         ]);
         if (!$started) {
-            throw new RuntimeException('Could not start the admin session');
+            throw new RuntimeException('Could not start the session');
         }
         $this->started = true;
     }

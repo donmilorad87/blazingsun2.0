@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BlazingSun\Api;
 
+use BlazingSun\Api\Chat\ChatException;
 use BlazingSun\Api\Content\ValidationException;
 use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
@@ -27,6 +28,8 @@ final readonly class Application
             return $this->router->dispatch($request);
         } catch (ValidationException $error) {
             return new JsonResponse(422, ['error' => 'Please fix the highlighted fields', 'fields' => $error->errors]);
+        } catch (ChatException $error) {
+            return JsonResponse::error($error->getCode(), $error->getMessage());
         } catch (\JsonException) {
             return JsonResponse::error(400, 'The request body must be JSON');
         } catch (Throwable $error) {

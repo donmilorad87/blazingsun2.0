@@ -23,6 +23,16 @@ final readonly class Assets
     ) {
     }
 
+    /** These tags followed by another entry's (a page that needs two bundles). */
+    public function with(self $other): self
+    {
+        return new self(
+            array_values(array_unique([...$this->css, ...$other->css])),
+            array_values(array_unique([...$this->js, ...$other->js])),
+            $this->version,
+        );
+    }
+
     public static function load(string $manifestFile, string $hotFile, string $entry): self
     {
         if (is_file($hotFile)) {

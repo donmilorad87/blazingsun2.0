@@ -16,7 +16,7 @@ final readonly class PageCache
     {
     }
 
-    /** Cached HTML for a URL key ("main" for /, else the iso2 of /{iso2}/), or null. */
+    /** Cached HTML for a URL key ("main" for /, else the iso2 of /{iso2}/; "-chat" or "-video-chat" added for those pages), or null. */
     public function read(string $key, string $version, int $year): ?string
     {
         $file = $this->file($key, $version, $year);
@@ -42,7 +42,7 @@ final readonly class PageCache
 
     private function file(string $key, string $version, int $year): string
     {
-        assert(preg_match('/^(main|[a-z]{2})$/', $key) === 1, 'cache key is "main" or an iso2 code');
+        assert(preg_match('/^(main|[a-z]{2})(-chat|-video-chat)?$/', $key) === 1, 'cache key is "main" or an iso2 code, plus the product page');
 
         return sprintf('%s/page-%s-%s-%d.html', $this->directory, $key, preg_replace('/[^a-z0-9]/i', '', $version), $year);
     }

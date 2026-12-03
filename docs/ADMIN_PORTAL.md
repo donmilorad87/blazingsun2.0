@@ -23,7 +23,7 @@ The local login comes from `ADMIN_USERNAME` / `ADMIN_PASSWORD` in `.env` (passed
 
 | | |
 |---|---|
-| URL | http://blazingsun.local/adminportal/ (or http://localhost:5173/adminportal/ while `npm run dev` runs) |
+| URL | http://local.blazingsun.com/adminportal/ (or http://localhost:5173/adminportal/ while `npm run dev` runs) |
 | Username | `blazingsun` |
 | Password | `blazingsun` |
 
@@ -33,7 +33,7 @@ Steps from scratch:
 npm run build          # builds the site and the admin portal into dist/
 npm run docker:up      # nginx + PHP + MySQL
 npm run db:migrate     # creates the tables and procedures, and seeds the original content (only the first time)
-# open http://blazingsun.local/adminportal/
+# open http://local.blazingsun.com/adminportal/
 ```
 
 After changing them in `.env`, run `docker compose up -d php` to apply. Locally there is no minimum length; the deploy requires 12+ characters.

@@ -85,12 +85,12 @@ final class ConfigTest extends TestCase
     public function testReadsSiteUrlPathsAndAdmin(): void
     {
         $config = Config::fromArray([...$this->validValues(),
-            'site_url' => 'http://blazingsun.local/',
+            'site_url' => 'http://local.blazingsun.com/',
             'paths' => ['uploads' => '/var/www/uploads/'],
             'admin' => ['username' => 'admin', 'password_hash' => '$argon2id$x'],
         ]);
 
-        self::assertSame('http://blazingsun.local', $config->siteUrl());
+        self::assertSame('http://local.blazingsun.com', $config->siteUrl());
         self::assertSame('/var/www/uploads', $config->path('uploads', '/other'));
         self::assertSame('admin', $config->adminUsername());
         self::assertSame('$argon2id$x', $config->adminPasswordHash());

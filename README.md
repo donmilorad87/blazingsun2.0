@@ -50,7 +50,7 @@ npm install
 npx playwright install chromium            # once, for E2E tests
 
 npm run build                              # dist/ (site + packaged API)
-npm run docker:up                          # nginx + PHP 8.5 + MySQL → http://blazingsun.local
+npm run docker:up                          # nginx + PHP 8.5 + MySQL → http://local.blazingsun.com
 docker compose exec php composer install   # PHP dev tools (PHPUnit, PHPStan) into server/vendor
 npm run db:migrate                         # create table + stored procedures
 
@@ -76,7 +76,7 @@ browser ──► nginx :80 ────┬── /        → dist/ (built site
 
 | What | Value |
 |---|---|
-| Site + API | http://blazingsun.local (API at `/api/…`); needs `127.0.0.1 blazingsun.local` in `/etc/hosts` |
+| Site + API | http://local.blazingsun.com (API at `/api/…`); needs `127.0.0.1 local.blazingsun.com` in `/etc/hosts` |
 | MySQL from the host | `127.0.0.1:3307`, user `blazingsun` / password `blazingsun` (root: `root`) |
 | Local API config | `docker/php/config.local.php` (local-only credentials; migration token `local-dev-token`) |
 
@@ -84,20 +84,20 @@ Ports bind to `127.0.0.1` only (nginx `127.0.0.1:80`, MySQL `127.0.0.1:3307`), s
 
 ### Opening it from another PC on the LAN
 
-The shared reverse proxy (`../reverse-proxy`, the same one the rgbc sites use) serves **https://blazingsun.local** on this machine's LAN address `192.168.0.109:443`. It has its own `server` block and mkcert certificate (`certs/blazingsun.pem`), and forwards to `127.0.0.1:80`. The stack has to be running (`npm run docker:up`).
+The shared reverse proxy (`../reverse-proxy`, the same one the rgbc sites use) serves **https://local.blazingsun.com** on this machine's LAN address `192.168.0.109:443`. It has its own `server` block and mkcert certificate (`certs/blazingsun.pem`), and forwards to `127.0.0.1:80`. The stack has to be running (`npm run docker:up`).
 
 On the other PC:
 
-1. Add to its hosts file (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts` on Windows): `192.168.0.109 blazingsun.local`
+1. Add to its hosts file (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts` on Windows): `192.168.0.109 local.blazingsun.com`
 2. Trust this machine's mkcert CA, once (`$(mkcert -CAROOT)/rootCA.pem`). Skip this if that PC already opens the rgbc sites without a certificate warning.
-3. Open https://blazingsun.local
+3. Open https://local.blazingsun.com
 
 macOS resolves `.local` names through Bonjour first, so the first load can take a few seconds there.
 
 ### Two ways to work locally
 
 - **Hot-reload frontend:** `npm run dev` (Vite on :5173). Vite forwards `/api` to nginx on port 80, so the visit counter works too.
-- **Production-like:** `npm run build`, then open http://blazingsun.local. nginx serves the built `dist/`, just like Hostinger.
+- **Production-like:** `npm run build`, then open http://local.blazingsun.com. nginx serves the built `dist/`, just like Hostinger.
 
 ### Everyday Docker commands
 
@@ -610,7 +610,7 @@ Edit `src/scss/_tokens.scss` only.
 | Problem | Fix |
 |---|---|
 | `npm run dev`: visit counter warning `[VisitCounter] could not record visit` | Start Docker (`npm run docker:up`) and run `npm run db:migrate` |
-| `http://blazingsun.local` shows nginx 404 / old site | Run `npm run build`; nginx serves `dist/` |
+| `http://local.blazingsun.com` shows nginx 404 / old site | Run `npm run build`; nginx serves `dist/` |
 | API returns `503 Service unavailable` | `config.php` missing or incomplete: check the secrets, or `docker/php/config.local.php` locally |
 | API returns `500` | Read the PHP error log (`npm run docker:logs` locally; hPanel → Error logs in production) |
 | `composer test:integration` skips everything | `TEST_DB_*` isn't set. Run it inside Docker (`npm run test:php`) |
