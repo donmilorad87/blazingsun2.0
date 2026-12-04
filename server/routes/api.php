@@ -28,6 +28,7 @@ use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
 use BlazingSun\Api\Http\Router;
 use BlazingSun\Api\Mail\FileMailer;
+use BlazingSun\Api\Mail\NoMailer;
 use BlazingSun\Api\Mail\SmtpMailer;
 use BlazingSun\Api\Media\MediaStore;
 use BlazingSun\Api\Models\Users;
@@ -108,9 +109,14 @@ return static function (Router $router, Config $config, string $root): void {
     // Blazing Sun accounts (/login/, /profile/): one login for the whole site, with e-mail activation, a profile
     // and play credits. Like the chat, the SameSite=Strict session cookie is the CSRF protection.
     $smtp = $config->mail();
-    $mailer = $smtp === null
-        ? new FileMailer($config->path('mail', $root . '/storage/mail'))
-        : new SmtpMailer($smtp['transport'], $smtp['username'], $smtp['password'], $smtp['from_address'], $smtp['from_name']);
+    // Without SMTP, e-mails go to a folder only where one is configured (local development, E2E tests). A live site
+    // has none: there every e-mail is refused, and the visitor is told it could not be sent.
+    $mailDirectory = $config->path('mail', '');
+    $mailer = match (true) {
+        $smtp !== null => new SmtpMailer($smtp['transport'], $smtp['username'], $smtp['password'], $smtp['from_address'], $smtp['from_name']),
+        $mailDirectory !== '' => new FileMailer($mailDirectory),
+        default => new NoMailer(),
+    };
     $users = new Users($connection);
     $templates = new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig');
     $accounts = new Accounts(

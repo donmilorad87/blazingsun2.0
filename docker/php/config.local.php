@@ -15,6 +15,8 @@ return [
     'paths' => [
         'dist' => '/var/www/dist',
         'uploads' => '/var/www/uploads',
+        // Without SMTP_HOST in .env, e-mails are written here instead of being sent.
+        'mail' => '/var/www/server/storage/mail',
     ],
     // Outgoing e-mail (bingo activation), from .env SMTP_* via docker-compose.yml. Empty SMTP_HOST: e-mails are
     // written to server/storage/mail instead of being sent.

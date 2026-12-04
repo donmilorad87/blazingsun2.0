@@ -5,6 +5,8 @@ name: CI/CD
 #   (rsync over SSH: only changed files are sent; maintenance page while it runs).
 #   Release check: tag == "v" + package.json version, higher than every earlier release, commit already on master.
 # Manual run (Actions → Run workflow): on a branch = tests only; on a tag = tests + redeploy of that release.
+# Deploy-only flag: `[deploy-only]` in the release commit's message, or the "Deploy only" box of a manual run on a tag,
+#   skips every test job: the release is only checked (🏷️), built and deployed.
 run-name: >-
   ${{ startsWith(github.ref, 'refs/tags/')
       && format('🚀 Release {0}', github.ref_name)
@@ -22,6 +24,11 @@ on:
     branches: [master]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      deploy_only:
+        description: 'Deploy only: skip the tests (same as [deploy-only] in the release commit message)'
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-cd-${{ github.ref }}
@@ -42,6 +49,8 @@ env:
 jobs:
   lint:
     name: 🔍 Lint
+    # Skipped by the deploy-only flag (see the header).
+    if: ${{ !(inputs.deploy_only || contains(github.event.head_commit.message, '[deploy-only]')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -79,6 +88,8 @@ jobs:
 
   unit:
     name: 🧪 Unit tests
+    # Skipped by the deploy-only flag (see the header).
+    if: ${{ !(inputs.deploy_only || contains(github.event.head_commit.message, '[deploy-only]')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -108,6 +119,8 @@ jobs:
 
   php:
     name: 🐘 PHP API
+    # Skipped by the deploy-only flag (see the header).
+    if: ${{ !(inputs.deploy_only || contains(github.event.head_commit.message, '[deploy-only]')) }}
     runs-on: ubuntu-24.04
     services:
       mysql:
@@ -245,6 +258,8 @@ jobs:
 
   e2e:
     name: 🎭 E2E (Playwright)
+    # Skipped by the deploy-only flag (see the header).
+    if: ${{ !(inputs.deploy_only || contains(github.event.head_commit.message, '[deploy-only]')) }}
     needs: build
     runs-on: ubuntu-24.04
     # The page and admin API are rendered by PHP (scripts/e2e-server.sh), against this disposable database.
@@ -350,8 +365,9 @@ jobs:
 
   deploy:
     name: 🚀 Deploy to blazingsun.space
-    needs: [lint, unit, php, e2e, release]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [lint, unit, php, build, e2e, release]
+    # Skipped tests (deploy-only flag) must not stop it; a failed or cancelled job still does.
+    if: ${{ !cancelled() && !failure() && startsWith(github.ref, 'refs/tags/') && needs.build.result == 'success' && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
     environment:
       name: production

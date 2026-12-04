@@ -497,6 +497,7 @@ Deploys never overlap. Outdated PR runs are cancelled. Deploys appear under **En
 | `DB_USER` | database user from hPanel → Databases | |
 | `DB_PASSWORD` | database password from hPanel | |
 | `MIGRATION_TOKEN` | output of `openssl rand -hex 32` | protects `POST /api/migrations` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | the mailbox that sends account e-mails (Hostinger: `smtp.hostinger.com`, `465`, the mailbox address and its password) | activation and password e-mails. Without them the live site sends nothing: registration answers "We could not send the activation e-mail" and the account is not created |
 | `ADMIN_USERNAME` | the admin portal login name | empty = admin login disabled |
 | `ADMIN_PASSWORD` | the admin portal password, at least 12 characters | plain text in the secret; the deploy writes only its argon2id hash to the server |
 | `SITE_URL` | `https://blazingsun.space` | optional (this is the default): canonical and hreflang links |
@@ -563,6 +564,23 @@ git push origin v1.0.0
 ```
 
 **If a release is rejected or fails:** fix the problem, then release a **new** version (`npm version patch` and push again). To retry the same tag after a temporary failure (e.g. SSH timeout), use **Re-run failed jobs** on that run.
+
+### Deploy without the tests (deploy-only flag)
+
+For a release whose code is already tested (a text change, a hotfix that cannot wait), the pipeline can skip every
+test job and only check the tag, build and deploy. Two ways to set the flag:
+
+```bash
+# 1. In the release commit's message: the tag's run sees it
+npm version patch -m "%s [deploy-only]"
+git push origin master --follow-tags
+
+# 2. Redeploying an existing tag by hand (or tick "Deploy only" in Actions → CI/CD → Run workflow)
+gh workflow run ci-cd.yml --ref v1.1.0 -f deploy_only=true
+```
+
+The release check (🏷️) still runs, and a failed build still stops the deploy. Nothing tests that release: use the
+flag only for changes the tests already passed on.
 
 ### Redeploy a release
 
@@ -667,6 +685,6 @@ Edit `src/scss/_tokens.scss` only.
 
 ## Snow page music
 
-`/snow/` plays `public/audio/snow.mp3` (button in the top right corner). The file is a commercial recording and is
-git-ignored: it is not in the repository, and a deploy carries it only if it is in `public/audio/` on the machine
-that builds. Without the file the button hides itself. Publishing the track needs a licence from its rights holders.
+`/snow/` plays `public/audio/snow.mp3` on its record player. The file is in the repository and is deployed with the
+site; without it the record player hides itself. It is a commercial recording: publishing it needs a licence from its
+rights holders.
