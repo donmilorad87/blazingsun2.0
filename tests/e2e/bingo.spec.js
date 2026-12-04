@@ -113,11 +113,11 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	await expect( page.locator( '.site-nav__links' ) ).toBeHidden();
 	await expect( page.locator( '.site-nav__controls > :last-child [data-account-name]' ) ).toHaveText( username );
 	await page.getByRole( 'button', { name: 'Games' } ).click();
-	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Bingo' ] );
+	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette 2', 'Roulette 3', 'Bingo' ] );
 	await page.locator( '#games-menu a' ).first().click();
 	await expect( page ).toHaveURL( /\/games\/$/ );
 	await expect( page.locator( '#games-menu' ) ).toBeHidden(); // a chosen item closes its menu
-	await expect( page.locator( '.products__card a' ) ).toHaveText( [ 'Slot Machine', 'Bingo' ] );
+	await expect( page.locator( '.products__card a' ) ).toHaveText( [ 'Slot Machine', 'Roulette', 'Roulette 2', 'Roulette 3', 'Bingo' ] );
 	await page.locator( '[data-account-name]' ).click();
 	await expect( page.locator( '#account-menu a' ) ).toHaveText( [ 'Settings', 'Wallet', 'Log out' ] );
 	await page.locator( '#account-menu a' ).first().click();

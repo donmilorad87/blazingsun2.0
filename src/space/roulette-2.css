@@ -1,0 +1,6 @@
+/* Roulette 2 and 3 fill the window: the game's box loses the width, margin and padding it has as the roulette. */
+.bf-mini-roulette:has(mini-roulette-3d, mini-roulette-table) {
+	max-width: none;
+	margin: 0;
+	padding: 0;
+}

@@ -11,6 +11,17 @@ if ( window.top === window && ! standaloneSlot ) {
 	window.top.location.replace( window.location.href );
 }
 
+// Visitors see the games; playing needs the account. When the API refuses an action (401: not logged in, or the
+// session ended), the whole window goes to the login page, which leads to the registration and back to the game.
+const send = window.fetch;
+window.fetch = async ( ...request ) => {
+	const response = await send( ...request );
+	if ( response.status === 401 && request[ 1 ]?.method === 'POST' ) {
+		window.top.location.assign( `/login/?next=${ spaceAddress }` );
+	}
+	return response;
+};
+
 window.showToast = ( message, type = 'info' ) => {
 	const toast = Object.assign( document.createElement( 'div' ), { className: `toast toast--${ type }`, textContent: message } );
 	document.body.append( toast );

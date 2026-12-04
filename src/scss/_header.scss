@@ -59,6 +59,9 @@
 }
 
 .brand {
+	// Keeps the logo's blend mode inside the brand: otherwise it isolates the whole nav, and the dropdowns' backdrop
+	// blur then sees only the nav, not the page behind them.
+	isolation: isolate;
 	display: flex;
 	align-items: center;
 	gap: 11px;

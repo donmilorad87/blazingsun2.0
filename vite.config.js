@@ -58,7 +58,7 @@ export default defineConfig( {
 		// The PHP page renderer reads the hashed CSS/JS file names from here.
 		manifest: 'asset-manifest.json',
 		rollupOptions: {
-			input: { main: 'src/main.js', admin: 'adminportal/index.html', chat: 'src/chat/main.js', bingo: 'src/bingo/main.js', account: 'src/account/main.js', space: 'src/space/shell.js', snow: 'src/snow/main.js', 'space-home': 'src/space/home.js', 'space-slot-machine': 'src/space/slot-machine.js', 'space-wallet': 'src/space/wallet.js' },
+			input: { main: 'src/main.js', admin: 'adminportal/index.html', chat: 'src/chat/main.js', bingo: 'src/bingo/main.js', account: 'src/account/main.js', space: 'src/space/shell.js', snow: 'src/snow/main.js', 'space-home': 'src/space/home.js', 'space-slot-machine': 'src/space/slot-machine.js', 'space-roulette': 'src/space/roulette.js', 'space-roulette-2': 'src/space/roulette-2.js', 'space-roulette-3': 'src/space/roulette-3.js', 'space-wallet': 'src/space/wallet.js' },
 		},
 	},
 	plugins: [ stampServiceWorkerVersion(), phpHotFile() ],
@@ -67,7 +67,7 @@ export default defineConfig( {
 		proxy: {
 			'/api': backend,
 			'/uploads': backend,
-			'^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/slot|terms|privacy|space|snow)/?)?$': backend,
+			'^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/slot|games/roulette|games/roulette-2|games/roulette-3|terms|privacy|space|snow)/?)?$': backend,
 		},
 	},
 } );

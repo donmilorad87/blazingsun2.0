@@ -19,6 +19,7 @@ use BlazingSun\Api\Controllers\BingoController;
 use BlazingSun\Api\Controllers\ChatController;
 use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
+use BlazingSun\Api\Controllers\RouletteController;
 use BlazingSun\Api\Controllers\SpaceController;
 use BlazingSun\Api\Controllers\SpacePageController;
 use BlazingSun\Api\Controllers\VisitController;
@@ -139,7 +140,7 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/bingo/session', [$bingo, 'session']);
     $router->add('POST', '/bingo/play', [$bingo, 'play']);
 
-    // Blazing Sun in Space (/space/): the slot machine with its mini game and the wallet (Stripe), for the logged-in
+    // Blazing Sun in Space (/space/): the slot machine with its mini game, the roulette and the wallet (Stripe), for the logged-in
     // account. Its pages are whole documents shown in a frame of the site; the webhook is called by Stripe.
     $store = new SpaceStore($connection);
     $wallet = new Wallet(new Stripe($config->stripeSecret(), Stripe::send(...)), $store, $users, $config->siteUrl(), static function (string $message): void {
@@ -152,6 +153,8 @@ return static function (Router $router, Config $config, string $root): void {
     }
     $router->add('POST', '/space/games/slot-machine', [$space, 'game']);
     $router->add('GET', '/space/games/slot-machine/history', [$space, 'spins']);
+    // The roulette (/games/roulette/): its page posts every action as form fields to this one address.
+    $router->add('POST', '/space/games/roulette', [new RouletteController($accounts, $users, $store, random_int(...)), 'play']);
     $router->add('GET', '/space/wallet/balance', [$space, 'balance']);
     $router->add('GET', '/space/wallet/transactions', [$space, 'transactions']);
     $router->add('POST', '/space/wallet/create-checkout-session', [$space, 'checkout']);

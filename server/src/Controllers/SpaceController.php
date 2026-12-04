@@ -48,10 +48,12 @@ final readonly class SpaceController
     public function game(Request $request): JsonResponse
     {
         return $this->answer(function () use ($request): array {
-            $user = $this->accounts->require();
             $payload = $request->json();
+            $action = $payload['action'] ?? null;
+            // A visitor sees the machine (no spins yet: no account has id 0); playing needs the account.
+            $user = in_array($action, ['slot_history', 'slot_stats'], true) ? $this->accounts->current() ?? ['id' => 0, 'credits' => 0] : $this->accounts->require();
 
-            return match ($payload['action'] ?? null) {
+            return match ($action) {
                 'slot_spin' => $this->spin($user['id'], $user['credits'], $payload),
                 'slot_minigame' => $this->miniGame($user['id'], $user['credits'], $payload),
                 'slot_history' => $this->history($user['id'], $payload['page'] ?? 1, self::PANEL_ROWS),
@@ -64,7 +66,7 @@ final readonly class SpaceController
     /** GET /api/space/games/slot-machine/history?page= */
     public function spins(Request $request): JsonResponse
     {
-        return $this->answer(fn (): array => $this->history($this->accounts->require()['id'], $request->query('page'), self::PAGE_ROWS));
+        return $this->answer(fn (): array => $this->history($this->accounts->current()['id'] ?? 0, $request->query('page'), self::PAGE_ROWS));
     }
 
     /** GET /api/space/wallet/balance */
@@ -194,7 +196,7 @@ final readonly class SpaceController
      * @param Closure(int, int): array{total: int, items: list<array<string, mixed>>} $load limit, offset
      * @return array{total: int, items: list<array<string, mixed>>, page: int, total_pages: int, has_more: bool}
      */
-    private static function paged(Closure $load, mixed $page, int $rows): array
+    public static function paged(Closure $load, mixed $page, int $rows): array
     {
         assert($rows > 0, 'rows per page');
         $page = min(max(1, is_numeric($page) ? (int) $page : 1), 1_000_000);
