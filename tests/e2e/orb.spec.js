@@ -18,6 +18,12 @@ const watch = async ( page, { theme } = {} ) => {
 			.filter( ( record ) => record.target === document.documentElement )
 			.forEach( () => window.__htmlClasses.push( document.documentElement.className ) ) )
 			.observe( document, { attributes: true, attributeFilter: [ 'class' ], subtree: true } );
+		// When the orb's entrance ended (<html data-orb="idle">), on the clock the browser times its downloads with.
+		new MutationObserver( () => {
+			if ( document.documentElement?.dataset.orb === 'idle' ) {
+				window.__orbIdleAt ??= performance.now();
+			}
+		} ).observe( document, { attributes: true, attributeFilter: [ 'data-orb' ], subtree: true } );
 	}, theme );
 	await page.route( '**/api/visits', ( route ) => route.fulfill( { json: { total: 1 } } ) );
 };
@@ -25,25 +31,31 @@ const watch = async ( page, { theme } = {} ) => {
 const visibleOrb = ( page ) => page.locator( '.theme-orb:visible' );
 
 // ThemeOrb reports <html data-orb="idle"> once the drop-in animation has really finished.
+// The hidden theme's orb is fetched only once the entrance is over (ThemeOrb.preloadOtherTheme): downloads of files
+// with `name` in their path that started before that.
+const fetchedEarly = ( page, name ) => page.evaluate( ( part ) => performance.getEntriesByType( 'resource' )
+	.filter( ( entry ) => entry.name.includes( part ) && entry.startTime < window.__orbIdleAt )
+	.map( ( entry ) => entry.name ), name );
+
 const settled = ( page ) => page.waitForFunction( () => document.documentElement.dataset.orb === 'idle' );
 
-test( 'light theme: the moon is never shown or downloaded, the sun is there from the start', async ( { page } ) => {
+test( 'light theme: the moon is never shown, and not downloaded before the sun has arrived', async ( { page } ) => {
 	await watch( page, { theme: 'light' } );
 	await page.goto( '/' );
 	await settled( page );
 
 	await expect( visibleOrb( page ) ).toHaveAttribute( 'data-theme-only', 'light' );
 	await expect( page.locator( '.brand__name:visible' ) ).toHaveText( 'Blazing Sun' );
-	expect( page.imageRequests.filter( ( path ) => path.includes( '/moon-' ) ), 'moon files requested in light mode' ).toEqual( [] );
+	expect( await fetchedEarly( page, '/moon-' ), 'moon files requested during the entrance in light mode' ).toEqual( [] );
 	// The brand name was correct from the first parse: no JS text swap (no element ever had "White Moon" visible).
 	expect( await page.evaluate( () => window.__htmlClasses[ 0 ] ?? document.documentElement.className ) ).toContain( 'light' );
 } );
 
-test( 'dark theme: the sun is not downloaded until the theme is switched', async ( { page } ) => {
+test( 'dark theme: the sun is not downloaded before the moon has arrived, and is there after a switch', async ( { page } ) => {
 	await watch( page );
 	await page.goto( '/' );
 	await settled( page );
-	expect( page.imageRequests.filter( ( path ) => path.includes( '/sun-' ) ) ).toEqual( [] );
+	expect( await fetchedEarly( page, '/sun-' ) ).toEqual( [] );
 
 	await page.getByRole( 'button', { name: 'Toggle between Blazing Sun and White Moon' } ).click();
 	await expect( visibleOrb( page ) ).toHaveAttribute( 'data-theme-only', 'light' );
