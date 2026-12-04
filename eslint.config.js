@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-	{ ignores: [ 'dist/', 'node_modules/', 'server/vendor/', 'playwright-report/', 'test-results/' ] },
+	{ ignores: [ 'dist/', 'old/', 'slotm/', 'node_modules/', 'server/vendor/', 'playwright-report/', 'test-results/' ] },
 	js.configs.recommended,
 	{
 		languageOptions: {

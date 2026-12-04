@@ -2,7 +2,7 @@
 
 /** Text and rich-text fields are stored per language ({ iso2: text }); every other type is one string. */
 export function isTranslated( field ) {
-	return field.type === 'text' || field.type === 'rich';
+	return field.type === 'text' || field.type === 'rich' || field.type === 'long';
 }
 
 /** Empty value for a new item: {} for translated fields, '' otherwise (a select gets its first option). */

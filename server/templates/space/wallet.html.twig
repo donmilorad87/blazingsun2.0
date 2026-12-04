@@ -1,0 +1,81 @@
+{% extends 'space/base.html.twig' %}
+{% block title %}Wallet{% endblock %}
+{# Shown in the Wallet tab of /profile/ (src/account/ProfileApp.js): no sky and no controls. #}
+{% block background %}{% endblock %}
+{% block controls %}{% endblock %}
+{% block main %}
+	<main class="wallet-page">
+		<section class="wallet-balance-card">
+			<h1>Wallet</h1>
+			<p class="wallet-balance-value"><span id="walletBalance">{{ credits }}</span> credits</p>
+			<p class="wallet-muted">Stripe configured: {{ stripe_configured ? 'yes' : 'no' }}</p>
+			<p class="flash-msg" id="walletFlash">{{ flash }}</p>
+		</section>
+
+		<section class="wallet-actions-card">
+			<h2>Add Credits</h2>
+			<div class="wallet-quick-actions">
+{% for amount in [500, 1000, 2500, 5000] %}
+				<button class="btn btn--primary wallet-topup-btn" data-amount="{{ amount }}">+{{ amount }}</button>
+{% endfor %}
+			</div>
+
+			<form id="customTopupForm" class="wallet-custom-form">
+				<label>
+					Custom credits
+					<input id="customTopupAmount" type="number" min="1" max="100000" value="1000">
+				</label>
+				<button class="btn btn--primary" type="submit">Pay with Stripe</button>
+			</form>
+
+			<div class="wallet-card-actions">
+				<button id="addCardBtn" class="btn btn--ghost" type="button">Add / Update Card</button>
+				<a class="btn btn--ghost" href="/games/slot/" target="_top">Play Slot Machine</a>
+				<a class="btn btn--ghost" href="/games/bingo/" target="_top">Play Bingo</a>
+			</div>
+		</section>
+
+		<section class="wallet-table-card">
+			<h2>Saved Cards</h2>
+			<table class="wallet-table">
+				<thead>
+					<tr><th>Brand</th><th>Card</th><th>Expiry</th><th>Status</th><th>Action</th></tr>
+				</thead>
+				<tbody>
+{% for card in cards %}
+					<tr>
+						<td>{{ card.brand }}</td>
+						<td>**** **** **** {{ card.last4 }}</td>
+						<td>{{ card.expiry }}</td>
+						<td>{{ card.default ? 'Default' : '' }}</td>
+						<td><button type="button" class="btn btn--ghost wallet-remove-card" data-payment-method-id="{{ card.id }}">Remove</button></td>
+					</tr>
+{% else %}
+					<tr><td colspan="5">No saved cards yet.</td></tr>
+{% endfor %}
+				</tbody>
+			</table>
+		</section>
+
+		<section class="wallet-table-card">
+			<h2>Transaction History</h2>
+			<table class="wallet-table">
+				<thead>
+					<tr><th>When</th><th>Type</th><th>Amount</th><th>Description</th><th>Provider</th></tr>
+				</thead>
+				<tbody id="walletTransactionsBody">
+					<tr><td colspan="5">Loading transactions...</td></tr>
+				</tbody>
+			</table>
+			<div class="wallet-history-status" id="walletHistoryStatus"></div>
+			<div class="wallet-history-controls">
+				<div class="wallet-history-pagination" id="walletHistoryPagination"></div>
+				<div class="wallet-history-jump">
+					<span>Page</span>
+					<input id="walletHistoryPageInput" type="number" min="1" step="1" value="1">
+					<button class="btn btn--ghost" id="walletHistoryGoPage" type="button">Go</button>
+				</div>
+			</div>
+		</section>
+	</main>
+{% endblock %}

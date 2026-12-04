@@ -1,0 +1,375 @@
+@use "glass" as *;
+
+// The snow page (/snow/). The scene's own rules (the wrapper, there called .snowDivWrapper, and its canvas) are the ones it had where it came from.
+.snow {
+	min-height: calc(100dvh - var(--header-h) - var(--footer-h)); // keeps the footer at the bottom of the window
+
+	canvas {
+		position: absolute;
+		top: 0;
+		left: 0;
+		display: block;
+		pointer-events: none;
+
+		// The canvas gets its own layer on the graphics card.
+		will-change: transform;
+		transform: translateZ(0);
+		backface-visibility: hidden;
+	}
+
+	&__scene {
+		// The scene fills the whole window, behind the site's see-through header and footer (as .space__frame does).
+		position: fixed;
+		inset: 0;
+		z-index: 0; // below the header (100) and the footer (90)
+		overflow: hidden;
+		background: transparent; // the canvas draws the background
+	}
+
+	&__text {
+		position: relative; // above the canvas
+		padding-block: calc(var(--header-h) + clamp(32px, 8vw, 96px)) var(--footer-h);
+		color: #fff;
+		text-shadow: 0 1px 3px rgb(0 0 0 / 70%);
+	}
+
+	&__title {
+		margin: 0 0 12px;
+		font-size: clamp(2rem, 6vw, 3.5rem);
+	}
+
+	&__lead {
+		max-width: 46ch;
+		margin: 0;
+	}
+}
+
+// The scene's control panel (#snow-control-panel, built with its own styles by the scene's code): here it
+// fills the right side between the site's header and footer, in the header's see-through glass. `html` in front: the
+// panel's own rules come later in the page and would win otherwise.
+html #snow-control-panel {
+	@include glass;
+
+	top: var(--header-h);
+
+	// shortcut: the phone's footer is taller than --footer-h, measure it in script if the panel hides behind it.
+	bottom: var(--footer-h);
+	z-index: 80; // above the scene, below the footer (90) and the header (100) and their menus
+	max-width: 100vw;
+	height: auto;
+	border-block: 0;
+	border-right: 0;
+	color: var(--text);
+}
+
+// The record player, in the window's lower left corner, above the footer: a wooden box with a record, an arm to put on it by hand, on its
+// left the master switch (top corner) and the small knob that turns the record on and off (bottom corner), and on
+// its right a volume fader as tall as the box.
+.snow__sound {
+	position: fixed;
+
+	// Above the footer, whose real height the script measures (--snow-footer). Once it has been dragged somewhere,
+	// the script places it with left and top.
+	bottom: calc(var(--snow-footer, var(--footer-h)) + 16px);
+	left: 16px;
+	cursor: move; // the wood is the handle to drag it by
+	touch-action: none;
+	z-index: 70; // under the control panel (80)
+	// Small while it is off, large while the record turns (below); the two sizes are settings of the control panel.
+	width: clamp(129px, 43vw, var(--snow-sound-off, 220px));
+	aspect-ratio: 136 / 80;
+	container-type: inline-size; // its controls' small parts are sized by its width
+	border-radius: 12px;
+	filter: drop-shadow(0 4px 10px rgb(0 0 0 / 45%));
+
+	&[hidden] {
+		display: none;
+	}
+
+	&:has(.snow__sound-seek:focus-visible) {
+		outline: 3px solid #fff;
+		outline-offset: 4px;
+	}
+
+	&-icon {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	// Both are drawn around their own turning point (the record's middle, the arm's pivot).
+	&-record,
+	&-arm {
+		transform-origin: 0 0;
+	}
+
+	// --arm, set by the script: -10 off the record, 10.2 with the needle at the record's edge, 36.3 at its label.
+	&-arm {
+		transform: rotate(calc(var(--arm, -10) * 1deg));
+		filter: drop-shadow(0.9px 1.3px 0.7px rgb(0 0 0 / 50%)); // it stands above the record: its shadow
+		cursor: grab;
+		touch-action: none;
+	}
+
+	// A wide, unseen line along the arm: easier to take hold of than the arm itself.
+	&-grip {
+		stroke: transparent;
+		stroke-width: 12;
+		stroke-linecap: round;
+		pointer-events: stroke;
+	}
+
+	// The switch: a knob that points right when the player is off and left when it is on, with a small lamp in its
+	// middle, red when off and green when on.
+	&-power {
+		position: absolute;
+		top: 78%; // the box's lower left corner
+		left: 3.84%;
+		width: 7.68%;
+		aspect-ratio: 1;
+		padding: 0;
+		border: 2px solid #111318;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 35%), transparent 70%), var(--snow-g-knob, #2a2d35);
+		box-shadow: 0 2px 3px rgb(0 0 0 / 50%);
+		cursor: pointer;
+		transform: rotate(55deg);
+
+		// The mark on its rim that shows where it points.
+		&::before {
+			content: "";
+			position: absolute;
+			top: 5%;
+			left: 44%;
+			width: 12%;
+			height: 28%;
+			border-radius: 2px;
+			background: #f1f3f8;
+		}
+
+		// The lamp.
+		&::after {
+			content: "";
+			position: absolute;
+			inset: 36%;
+			border-radius: 50%;
+			background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 70%), transparent 60%), var(--snow-g-spin-off, #e02020);
+		}
+
+		&[aria-pressed="true"] {
+			transform: rotate(-55deg);
+		}
+
+		&:focus-visible {
+			outline: 3px solid #fff;
+			outline-offset: 2px;
+		}
+	}
+
+	// The volume: a slider that runs up and down its slot in the wood (the slot is drawn in the picture).
+	&-volume {
+		position: absolute;
+		top: 15%; // as tall as the box
+		left: 72.76%;
+		width: 9.55%;
+		height: 77%;
+		margin: 0;
+
+		// The lit part of the slot, from the bottom up to the fader: how loud it is (--volume, set by the script).
+		background: linear-gradient(to top, var(--snow-g-volume-bar, #ffb02e) var(--volume, 80%), transparent var(--volume, 80%)) center / 14% 94% no-repeat;
+		cursor: pointer;
+		appearance: none;
+		writing-mode: vertical-lr;
+		direction: rtl; // up is louder
+
+		&::-webkit-slider-runnable-track {
+			background: none;
+		}
+
+		&::-moz-range-track {
+			background: none;
+		}
+
+		&::-webkit-slider-thumb {
+			width: 7.7cqw; // of the player's width (see container-type on it)
+			height: 3.84cqw;
+			border: 1px solid #111318;
+			border-radius: 2px;
+			background: linear-gradient(rgb(255 255 255 / 80%), transparent 45%, rgb(0 0 0 / 65%) 50%, transparent 55%, rgb(255 255 255 / 45%)), var(--snow-g-volume-handle, #9aa0ad);
+			appearance: none;
+		}
+
+		&::-moz-range-thumb {
+			width: 7.7cqw; // of the player's width (see container-type on it)
+			height: 3.84cqw;
+			border: 1px solid #111318;
+			border-radius: 2px;
+			background: linear-gradient(rgb(255 255 255 / 80%), transparent 45%, rgb(0 0 0 / 65%) 50%, transparent 55%, rgb(255 255 255 / 45%)), var(--snow-g-volume-handle, #9aa0ad);
+		}
+
+		&:focus-visible {
+			outline: 3px solid #fff;
+			outline-offset: 2px;
+		}
+	}
+
+	// The master switch, a rocker: nothing plays or turns without it. Its upper half lights up when it is on.
+	&-master {
+		position: absolute;
+		top: 14%; // the box's top left corner
+		left: 3.67%;
+		width: 8.1%;
+		aspect-ratio: 4 / 5;
+		padding: 0;
+		border: 2px solid #111318;
+		border-radius: 3px;
+		background: linear-gradient(var(--snow-g-power-off, #2a2d35) 50%, #50555f 50%);
+		box-shadow: 0 2px 3px rgb(0 0 0 / 50%);
+		cursor: pointer;
+
+		&[aria-pressed="true"] {
+			background: linear-gradient(var(--snow-g-power-on, #ff6a3d) 50%, #1c1e24 50%);
+		}
+
+		&:focus-visible {
+			outline: 3px solid #fff;
+			outline-offset: 2px;
+		}
+	}
+
+	// The equalizer: the last strip of the player's board, right of the volume, with three round knobs (low, mid, high).
+	// Each knob is a range input (0 to 10, dragged or pressed left to right) under a drawn knob that turns with it:
+	// 0 at seven o'clock, 10 at five o'clock.
+	&-eq {
+		position: absolute;
+		top: 13%;
+		left: 85.3%;
+		display: flex;
+		flex-direction: column-reverse; // low at the bottom, high at the top
+		justify-content: space-evenly;
+		width: 12.5%;
+		height: 80%;
+	}
+
+	&-knob {
+		position: relative;
+		display: block;
+		width: 72%;
+		margin: 0 auto;
+		aspect-ratio: 1;
+		border-radius: 50%;
+
+		// The scale: eleven marks, 0 to 10, from seven o'clock round the top to five o'clock.
+		background: conic-gradient(from 208deg, rgb(0 0 0 / 55%) 0deg 4deg, transparent 4deg 30deg, rgb(0 0 0 / 55%) 30deg 34deg, transparent 34deg 60deg, rgb(0 0 0 / 55%) 60deg 64deg, transparent 64deg 90deg, rgb(0 0 0 / 55%) 90deg 94deg, transparent 94deg 120deg, rgb(0 0 0 / 55%) 120deg 124deg, transparent 124deg 150deg, rgb(0 0 0 / 55%) 150deg 154deg, transparent 154deg 180deg, rgb(0 0 0 / 55%) 180deg 184deg, transparent 184deg 210deg, rgb(0 0 0 / 55%) 210deg 214deg, transparent 214deg 240deg, rgb(0 0 0 / 55%) 240deg 244deg, transparent 244deg 270deg, rgb(0 0 0 / 55%) 270deg 274deg, transparent 274deg 300deg, rgb(0 0 0 / 55%) 300deg 304deg, transparent 304deg 360deg);
+
+		input {
+			position: absolute;
+			inset: 0;
+			z-index: 1;
+			width: 100%;
+			height: 100%;
+			margin: 0;
+			cursor: ew-resize;
+			opacity: 0;
+		}
+
+		span {
+			position: absolute;
+			inset: 16%;
+			border-radius: 50%;
+			background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 35%), transparent 70%), var(--snow-g-knob, #2a2d35);
+			box-shadow: 0 0.4cqw 0.8cqw rgb(0 0 0 / 55%);
+			rotate: calc((var(--turn, 5) * 30 - 150) * 1deg);
+
+			&::after { // the pointer
+				content: "";
+				position: absolute;
+				top: 6%;
+				left: 44%;
+				width: 12%;
+				height: 36%;
+				border-radius: 1cqw;
+				background: #f1f3f8;
+			}
+		}
+
+		input:focus-visible + span {
+			outline: 2px solid #fff;
+			outline-offset: 1px;
+		}
+
+		small {
+			position: absolute;
+			top: 84%;
+			left: 0;
+			width: 100%;
+			color: #fff;
+			font-size: 2.6cqw;
+			font-weight: 700;
+			line-height: 1;
+			text-align: center;
+			text-shadow: 0 0 2px #000;
+		}
+	}
+
+	// The arm for the keyboard: there, but not seen.
+	&-seek {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		opacity: 0;
+		pointer-events: none;
+	}
+}
+
+// The lamp in the knob is green only while the record really turns (the knob on, and power).
+.snow__sound--turning .snow__sound-power::after {
+	background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 75%), transparent 60%), var(--snow-g-spin-on, #1fc04a);
+}
+
+// On: it grows.
+.snow__sound--on { // the master switch is on: large, whether the record turns or not
+	width: clamp(188px, 75vw, var(--snow-sound-on, 408px));
+}
+
+.snow__sound-record {
+	cursor: grab;
+	touch-action: none;
+
+	// Stopped, the record stays where it is: the turning is only paused, never started over. On top of that it is
+	// turned by hand (scratching), --record degrees in all, set by the script.
+	animation: snow-sound-turn var(--snow-sound-turn, 1.8s) linear infinite paused;
+	rotate: calc(var(--record, 0) * 1deg);
+}
+
+.snow__sound--turning:not(.snow__sound--scratching) .snow__sound-record {
+	animation-play-state: running;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.snow__sound {
+		transition: width 0.45s ease-in-out;
+	}
+
+	.snow__sound-power {
+		transition: transform 0.25s ease-in-out;
+	}
+
+	// Not while it is held: then it follows the hand at once.
+	.snow__sound:not(.snow__sound--held) .snow__sound-arm {
+		transition: transform 0.5s ease-in-out;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.snow__sound--turning .snow__sound-record {
+		animation: none;
+	}
+}
+
+@keyframes snow-sound-turn {
+	to {
+		transform: rotate(1turn);
+	}
+}

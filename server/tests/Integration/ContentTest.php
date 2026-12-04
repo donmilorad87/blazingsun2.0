@@ -48,6 +48,23 @@ final class ContentTest extends DatabaseTestCase
         self::assertCount(6, $this->repository->snapshot()->itemIds('stack', 'items'));
     }
 
+    public function testSettingsAddedAfterTheFirstSeedAreFilledInOnceAndNeverOverwritten(): void
+    {
+        $seeder = new ContentSeeder($this->repository, dirname(__DIR__, 2) . '/content/seed.json');
+        self::assertSame('Terms and Conditions', $this->repository->snapshot()->text('legal', 'terms_title', 'en'));
+
+        // A database seeded before the terms existed: the next run adds them.
+        $this->connection->pdo->exec("DELETE FROM content_values WHERE scope = 'legal'");
+        self::assertSame('', $this->repository->snapshot()->text('legal', 'terms_title', 'en'));
+        self::assertFalse($seeder->run());
+        self::assertStringContainsString('## Accounts', $this->repository->snapshot()->text('legal', 'terms_text', 'en'));
+
+        // What an admin saved stays.
+        $this->repository->setValue('legal', 'terms_title', 'en', 'House rules');
+        self::assertFalse($seeder->run());
+        self::assertSame('House rules', $this->repository->snapshot()->text('legal', 'terms_title', 'en'));
+    }
+
     public function testSavingASectionCreatesUpdatesDeletesAndReordersItems(): void
     {
         $before = $this->repository->snapshot();
@@ -55,7 +72,6 @@ final class ContentTest extends DatabaseTestCase
 
         $this->editor()->saveSection('hero', [
             'values' => [
-                'before_title' => ['en' => 'Engineer'],
                 'title' => ['en' => 'New <em>title</em>', 'sr' => 'Novi naslov'],
                 'description' => ['en' => 'Lead'],
                 'info' => ['en' => ''],

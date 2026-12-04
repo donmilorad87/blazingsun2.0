@@ -105,19 +105,38 @@
 	}
 }
 
+// "Log in", or the username once logged in: a text control, cut short on narrow screens.
+.account-link {
+	width: auto;
+	max-width: 120px;
+	padding: 0 10px;
+	overflow: hidden;
+	font-size: 0.85rem;
+	font-weight: 650;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	display: block;
+	line-height: 32px;
+}
+
 // The glass dropdown under a header button (language picker, Products menu).
 @mixin dropdown-menu {
 	@include glass;
 
 	position: absolute;
-	top: 38px;
+	top: 42px; // the button's 34px and the same 8px that separates the header's controls
 	right: 0;
 	display: grid;
 	gap: 3px;
 	min-width: 132px;
 	padding: 4px;
 	overflow: hidden;
-	border-radius: 20px; // concentric with the pill rows: 32px / 2 + 4px padding
+	border-radius: 9px; // the same as the button it opens under
+	// The header's glass over the header's own dark edge; a menu hangs over the page, so it frosts it more.
+	background-color: var(--control-bg);
+	backdrop-filter: blur(18px) saturate(140%);
+	white-space: nowrap;
 
 	&[hidden] {
 		display: none;
@@ -131,7 +150,7 @@
 		gap: 8px;
 		height: 32px;
 		padding: 0 12px 0 9px;
-		border-radius: 999px; // same pill as the nav hover
+		border-radius: 5px; // concentric with the menu: 9px - 4px padding
 		background-color: transparent;
 		color: var(--text);
 		font: 600 0.82rem system-ui, sans-serif;
@@ -148,12 +167,24 @@
 	z-index: 31;
 
 	&__current {
-		border-radius: 8px;
+		width: auto;
+		padding: 0 8px;
 	}
 
 	&__menu {
 		@include dropdown-menu;
 	}
+}
+
+// The mouse crosses the gap between a button and its menu without leaving the dropdown.
+.lang-picker::after,
+.products-menu::after {
+	position: absolute;
+	top: 100%;
+	right: 0;
+	width: 132px;
+	height: 8px;
+	content: "";
 }
 
 // The Products dropdown: the same glass menu as the language picker, under a text button.
@@ -169,6 +200,55 @@
 
 	&__list {
 		@include dropdown-menu;
+	}
+}
+
+// Logged in: the Games menu replaces the links to the page's sections, and the profile's menu (the username, at the
+// far right) replaces "Log in".
+.games-menu,
+.account-menu {
+	z-index: 33;
+
+	:root:not(.logged) & {
+		display: none;
+	}
+}
+
+.account-menu__toggle {
+	display: block;
+	max-width: 120px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+:root.logged .site-nav__links,
+:root.logged .account-link {
+	display: none;
+}
+
+// On a phone the header has no room for both the brand's name and the menus of a logged-in user.
+@media (max-width: $breakpoint-phone) {
+	:root.logged {
+		.brand__name {
+			display: none;
+		}
+
+		.brand {
+			flex: none;
+		}
+
+		.site-nav__controls {
+			gap: 5px;
+		}
+
+		.products-menu__toggle {
+			padding: 0 7px;
+		}
+
+		.account-menu__toggle {
+			max-width: 64px;
+		}
 	}
 }
 

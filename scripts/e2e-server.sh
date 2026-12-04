@@ -12,6 +12,8 @@ port="${E2E_PORT:-4173}"
 [[ -f dist/asset-manifest.json ]] || { echo "dist/ is missing — run npm run build first" >&2; exit 1; }
 
 work="$(mktemp -d)"
+# Activation e-mails are written here (no SMTP in tests); the bingo E2E test reads the link from the file.
+mail="$PWD/server/storage/e2e-mail"
 server=""
 trap '[[ -n "$server" ]] && kill "$server" 2>/dev/null; rm -rf "$work"' EXIT
 trap 'exit 0' INT TERM
@@ -20,9 +22,10 @@ scripts/write-api-config.sh "$work/config.php" > /dev/null
 # Local paths for this run: its own uploads, page cache, chat rooms and no Vite dev server.
 php -r '
 	$config = require $argv[1];
-	$config["paths"] = ["dist" => $argv[2], "uploads" => $argv[3] . "/uploads", "cache" => $argv[3] . "/cache", "chat" => $argv[3] . "/chat", "hot" => $argv[3] . "/no-hot-file"];
+	$config["paths"] = ["dist" => $argv[2], "uploads" => $argv[3] . "/uploads", "cache" => $argv[3] . "/cache", "chat" => $argv[3] . "/chat", "mail" => $argv[4], "hot" => $argv[3] . "/no-hot-file"];
 	file_put_contents($argv[1], "<?php\nreturn " . var_export($config, true) . ";\n");
-' "$work/config.php" "$PWD/dist" "$work"
+' "$work/config.php" "$PWD/dist" "$work" "$mail"
+rm -rf "$mail"
 mkdir -p "$work/uploads"
 
 export BLAZINGSUN_API_CONFIG="$work/config.php"

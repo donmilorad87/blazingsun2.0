@@ -101,4 +101,25 @@ final class ConfigTest extends TestCase
         $this->expectException(ConfigException::class);
         (void) Config::fromArray([...$this->validValues(), 'site_url' => 'https://example.com/blog']);
     }
+
+    public function testMailIsOffByDefaultAndUsesImplicitTlsWhenConfigured(): void
+    {
+        $base = ['db' => ['host' => 'h', 'port' => '3306', 'name' => 'n', 'user' => 'u', 'password' => 'p']];
+
+        self::assertNull(Config::fromArray($base)->mail());
+        self::assertSame(
+            ['transport' => 'ssl://smtp.example.test:465', 'username' => 'bingo@example.test', 'password' => 'secret', 'from_address' => 'bingo@example.test', 'from_name' => 'Blazing Sun'],
+            Config::fromArray([...$base, 'mail' => ['host' => 'smtp.example.test', 'username' => 'bingo@example.test', 'password' => 'secret']])->mail(),
+        );
+        self::assertSame('ssl://smtp.example.test:2465', Config::fromArray([...$base, 'mail' => ['host' => 'smtp.example.test', 'port' => 2465]])->mail()['transport'] ?? null);
+    }
+
+    public function testStripeKeysAreOptional(): void
+    {
+        $config = Config::fromArray($this->validValues());
+        self::assertSame(['', ''], [$config->stripeSecret(), $config->stripeWebhookSecret()]);
+
+        $config = Config::fromArray([...$this->validValues(), 'stripe' => ['secret' => 'sk_test_1', 'webhook_secret' => 'whsec_1']]);
+        self::assertSame(['sk_test_1', 'whsec_1'], [$config->stripeSecret(), $config->stripeWebhookSecret()]);
+    }
 }

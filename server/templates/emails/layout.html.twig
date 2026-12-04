@@ -1,0 +1,8 @@
+{#
+  Shared frame of every e-mail. Each e-mail extends it and defines two blocks: `subject` (plain text) and `body`.
+  Keep the wording plain and every link visible as its own address: the hosting's outgoing spam filter blocked
+  promotional-looking mail ("credits to play with", "Good luck!", a link hidden behind a button text).
+#}
+<p>Hello {{ username }},</p>
+{% block body %}{% endblock %}
+<p>Blazing Sun</p>

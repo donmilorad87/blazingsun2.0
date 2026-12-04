@@ -1,0 +1,13 @@
+{# Blazing Sun in Space needs the site's account: the frame sends the whole window to the login page. #}
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Log in | Blazing Sun in Space</title>
+</head>
+<body style="background:#141718;color:#fff;font-family:sans-serif">
+	<p><a href="{{ next }}" target="_top" style="color:#ffb300" data-login>Log in to play Blazing Sun in Space</a></p>
+	<script>window.top.location.replace(document.querySelector('[data-login]').href)</script>
+</body>
+</html>

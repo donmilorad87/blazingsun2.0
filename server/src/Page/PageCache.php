@@ -42,7 +42,7 @@ final readonly class PageCache
 
     private function file(string $key, string $version, int $year): string
     {
-        assert(preg_match('/^(main|[a-z]{2})(-chat|-video-chat)?$/', $key) === 1, 'cache key is "main" or an iso2 code, plus the product page');
+        assert(preg_match('/^(main|[a-z]{2})(-[a-z0-9]+(-[a-z0-9]+)*)?$/', $key) === 1, 'cache key is "main" or an iso2 code, plus the product page');
 
         return sprintf('%s/page-%s-%s-%d.html', $this->directory, $key, preg_replace('/[^a-z0-9]/i', '', $version), $year);
     }

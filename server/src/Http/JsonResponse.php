@@ -20,7 +20,14 @@ final readonly class JsonResponse
         private int $status,
         private array $payload,
         private array $headers = [],
+        private ?string $html = null,
     ) {
+    }
+
+    /** A whole HTML document instead of JSON (the pages of Blazing Sun in Space, shown in a frame of this site). */
+    public static function html(int $status, string $html): self
+    {
+        return new self($status, [], ['Content-Type' => 'text/html; charset=utf-8', 'X-Frame-Options' => 'SAMEORIGIN', 'Referrer-Policy' => 'strict-origin-when-cross-origin'], $html);
     }
 
     public static function error(int $status, string $message): self
@@ -53,7 +60,7 @@ final readonly class JsonResponse
 
     public function body(): string
     {
-        return json_encode($this->payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        return $this->html ?? json_encode($this->payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
     public function send(): void

@@ -16,7 +16,7 @@ async function openUser( browser, path, personalPassword ) {
 
 async function unlock( page, personalPassword ) {
 	await page.getByLabel( 'Personal password' ).fill( personalPassword );
-	await page.getByRole( 'button', { name: 'Unlock' } ).click();
+	await page.getByRole( 'button', { name: 'Continue' } ).click();
 }
 
 async function enter( page, { nick, room, password = '', create } ) {
@@ -51,16 +51,17 @@ test( 'the Products menu on the main page links to the chat pages', async ( { pa
 	await toggle.click();
 
 	await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
-	await expect( page.locator( '#products-menu a' ) ).toHaveText( [ 'Chat', 'Video chat' ] );
+	await expect( page.locator( '#products-menu a' ) ).toHaveText( [ 'All products', 'Chat', 'Video chat', 'Bingo', 'Blazing Sun in Space', 'Snow', 'Blazing Sun Old', 'Slot Machine Old', 'Talkila', 'Takovoberry', 'Fotobook' ] );
+	await expect( page.getByRole( 'link', { name: 'Fotobook' } ) ).toHaveAttribute( 'href', 'https://fotobook.blazingsun.space/' );
 	await page.getByRole( 'link', { name: 'Chat', exact: true } ).click();
 	await expect( page ).toHaveURL( /\/chat\/$/ );
 	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Private chat rooms' );
 
-	// The chat page is part of the site: same header (menu links lead back home) and footer.
+	// The chat page is part of the site: same header (without the home page's section links) and footer.
 	await expect( page.locator( '.site-header .brand' ) ).toBeVisible();
-	await expect( page.locator( '.site-nav__links a' ).first() ).toHaveAttribute( 'href', '/#about' );
+	await expect( page.locator( '.site-nav__links' ) ).toHaveCount( 0 );
 	await expect( page.locator( '.site-footer' ) ).toContainText( '©' );
-	await expect( page.getByRole( 'button', { name: 'Unlock' } ) ).toBeVisible();
+	await expect( page.getByRole( 'button', { name: 'Continue' } ) ).toBeVisible();
 } );
 
 test( 'two people chat in a password room; messages are saved encrypted and can be erased', async ( { browser }, testInfo ) => {
@@ -80,6 +81,18 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 	await expect( ana.getByRole( 'log' ) ).toContainText( 'Bob joined.', { timeout: 30_000 } );
 	await expect( bob.getByRole( 'log' ) ).toContainText( 'Ana joined.', { timeout: 30_000 } );
 
+	// The user list: yourself first, then everyone connected.
+	await expect( ana.locator( '[data-peers] li' ) ).toHaveText( [ 'Ana (you)', 'Bob (connected)' ] );
+	await expect( bob.locator( '[data-peers] li' ) ).toHaveText( [ 'Bob (you)', 'Ana (connected)' ] );
+	await expect( ana.getByRole( 'heading', { name: 'People in this room (2)' } ) ).toBeVisible();
+
+	if ( ana.viewportSize().width > 850 ) {
+		// Desktop: the user list sits to the right of the messages.
+		const people = await ana.locator( '.chat__people' ).boundingBox();
+		const log = await ana.getByRole( 'log' ).boundingBox();
+		expect( people.x ).toBeGreaterThanOrEqual( log.x + log.width );
+	}
+
 	await say( ana, 'Hello Bob <b>not bold</b>' );
 	await expect( bob.getByRole( 'log' ) ).toContainText( 'Hello Bob <b>not bold</b>' );
 	await say( bob, 'Hi Ana' );
@@ -94,6 +107,8 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 	// After a reload the personal password brings the history back; a wrong one does not.
 	await bob.reload();
 	await expect( ana.getByRole( 'log' ) ).toContainText( 'Bob left.', { timeout: 30_000 } );
+	await expect( ana.locator( '[data-peers] li' ) ).toHaveText( [ 'Ana (you)' ] );
+	await expect( ana.getByRole( 'heading', { name: 'People in this room (1)' } ) ).toBeVisible();
 	await unlock( bob, 'not-my-password' );
 	await expect( bob.getByRole( 'status' ) ).toHaveText( 'Wrong password' );
 	await unlock( bob, 'bob-local-password' );
@@ -112,6 +127,30 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 	await bob.context().close();
 } );
 
+test( 'with "Do not save any messages" no personal password is needed and nothing is written to the browser', async ( { page }, testInfo ) => {
+	const room = `Unsaved ${ testInfo.project.name } ${ Date.now() }`;
+	await page.goto( '/chat/' );
+	await expect( page.getByText( 'never stored in a database' ) ).toBeVisible();
+
+	await page.getByLabel( 'Do not save any messages' ).check();
+	await expect( page.getByLabel( 'Personal password' ) ).toBeHidden();
+	await expect( page.getByRole( 'button', { name: 'Erase all messages' } ) ).toBeHidden();
+	await page.getByRole( 'button', { name: 'Continue' } ).click();
+
+	await enter( page, { nick: 'Ana', room, password: 'room-secret', create: true } );
+	await expect( page.getByRole( 'log' ) ).toContainText( 'Messages are not being saved' );
+	await expect( page.getByRole( 'button', { name: 'Erase all messages' } ) ).toBeHidden();
+	await say( page, 'This is not kept' );
+	await expect( page.getByRole( 'log' ) ).toContainText( 'This is not kept' );
+	expect( await page.evaluate( async () => ( await indexedDB.databases() ).map( ( database ) => database.name ) ) ).toEqual( [] );
+
+	// Leaving and coming back: the message is gone.
+	await page.getByRole( 'button', { name: 'Leave room' } ).click();
+	await enter( page, { nick: 'Ana', room, password: 'room-secret', create: true } );
+	await expect( page.getByRole( 'log' ) ).toContainText( 'Messages are not being saved' );
+	await expect( page.getByRole( 'log' ) ).not.toContainText( 'This is not kept' );
+} );
+
 test( 'two people see each other in a video room', async ( { browser }, testInfo ) => {
 	const room = `Call ${ testInfo.project.name } ${ Date.now() }`;
 	const ana = await openUser( browser, '/video-chat/', 'ana-local-password' );
@@ -125,6 +164,17 @@ test( 'two people see each other in a video room', async ( { browser }, testInfo
 		// The other person's picture is really arriving.
 		await expect.poll( () => page.locator( '.chat__tile:not([data-tile="self"]) video' ).evaluate( ( video ) => video.videoWidth ), { timeout: 30_000 } ).toBeGreaterThan( 0 );
 	}
+	await expect( bob.locator( '[data-peers] li' ) ).toHaveText( [ 'Bob (you)', 'Ana (connected)' ] );
+
+	// Bob switches to another microphone: his own stream uses it and Ana stays connected.
+	const microphone = bob.getByLabel( 'Microphone' );
+	const other = await microphone.locator( 'option:not(:checked)' ).first().getAttribute( 'value' );
+	await microphone.selectOption( other );
+	await expect.poll( () => bob.locator( '[data-tile="self"] video' ).evaluate( ( video ) => video.srcObject.getAudioTracks()[ 0 ].getSettings().deviceId ) ).toBe( other );
+	await expect( bob.getByLabel( 'Camera' ).locator( 'option' ) ).not.toHaveCount( 0 );
+	await expect.poll( () => ana.locator( '.chat__tile:not([data-tile="self"]) video' ).evaluate( ( video ) => video.srcObject.getAudioTracks()[ 0 ].readyState ) ).toBe( 'live' );
+	await expect( bob.getByRole( 'status' ) ).toHaveText( '' );
+
 	await say( bob, 'Text works here too' );
 	await expect( ana.getByRole( 'log' ) ).toContainText( 'Text works here too' );
 

@@ -1,0 +1,34 @@
+// Blazing Sun in Space (/space/): the product's own pages in a frame that fills the window; the site's glass header
+// and footer lie over its sky.
+.space {
+	min-height: calc(100dvh - var(--header-h) - var(--footer-h)); // keeps the footer at the bottom of the window
+
+	&__frame {
+		position: fixed;
+		inset: 0;
+		z-index: 0; // above the site's own sky and sun/moon, below the header (100) and footer (90)
+		width: 100%;
+		height: 100%;
+		border: 0;
+		background: #141718;
+	}
+}
+
+// The slot machine's full-screen mode (shell.js).
+.space-fullscreen {
+	.site-header,
+	.site-footer,
+	.back-to-top {
+		display: none;
+	}
+}
+
+// The page's heading is for screen readers and search: the product shows its own inside the frame.
+.space__title {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

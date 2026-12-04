@@ -31,6 +31,8 @@
 }
 
 .theme-orb {
+	--orb-opacity: 0.72;
+
 	position: fixed;
 	top: 50%;
 	right: clamp(24px, 8vw, 140px);
@@ -39,9 +41,9 @@
 	place-items: center;
 	width: var(--orb-size);
 	aspect-ratio: 1;
-	opacity: 0.72;
 	transform: translateY(-50%);
 	pointer-events: none;
+
 
 	// The glow comes from behind the disc: a disc-sized circle under the image casts it. A static box-shadow
 	// is drawn once (a drop-shadow filter would be re-computed on every frame of the animated sun).
@@ -55,12 +57,14 @@
 		margin: auto;
 		border-radius: 50%;
 		box-shadow: var(--orb-glow);
+		opacity: var(--orb-opacity);
 	}
 
 	&__image {
 		grid-area: 1 / 1;
 		width: 100%;
 		height: auto;
+		opacity: var(--orb-opacity);
 	}
 
 	// The sun's body is slightly left of its image centre: keep the glow exactly behind it.
@@ -68,9 +72,24 @@
 		translate: calc(var(--orb-size) * #{$sun-disc-offset-x}) 0;
 	}
 
+	// The moon is in front of the stars: dimmed instead of see-through, so no star ever shows through it.
+	&[data-theme-only="dark"] &__image {
+		opacity: 1;
+		filter: brightness(var(--orb-opacity));
+	}
+
 	// Same diameter as the sun's body (not its flares): the moon disc fills more of its image, so it is shown smaller.
 	&[data-theme-only="dark"] &__image {
 		width: math.div($sun-disc, $moon-disc) * 100%;
+	}
+
+	// Desktop, pages without a hero: where the home page's glow spot is (the right column of its .wrap grid,
+	// centred between header and footer), so the orb never moves between pages. Keep in step with .hero__grid's gap.
+	@media (min-width: $breakpoint-tablet + 1) {
+		top: calc(50svh + (var(--header-h) - var(--footer-h)) / 2);
+		right: auto;
+		left: calc(50% + (min(var(--max), 100% - 42px) + 55px) / 4);
+		transform: translate(-50%, -50%);
 	}
 
 	// Desktop: centred on the hero's glow spot (ThemeOrb.js), still fixed while scrolling.
@@ -105,10 +124,10 @@
 
 	@media (max-width: $breakpoint-orb) {
 		--orb-size: min(330px, 72vw);
+		--orb-opacity: 0.62;
 
 		top: 44%;
 		right: 50%;
-		opacity: 0.62;
 		transform: translate(50%, -50%);
 	}
 }
@@ -136,5 +155,13 @@ main,
 	to {
 		opacity: 0;
 		translate: 0 -75vh;
+	}
+}
+
+// Pages with a sky of their own (the snow scenes, Blazing Sun in Space): no site sky and no big sun/moon behind them.
+html:has(main[data-own-sky]) {
+	.sky,
+	.theme-orb {
+		display: none;
 	}
 }

@@ -1,0 +1,33 @@
+{#
+  A page of Blazing Sun in Space, in the design of the project it came from. Shown in a frame of the site
+  (src/space/shell.js), whose header has the Games link and the account and whose footer is the only one; the links
+  stay inside the frame, except the ones that leave the product (target="_top"). The page's bundle (src/space/{page}.js) starts everything.
+#}
+<!doctype html>
+<html lang="en"{% block html_attributes %}{% endblock %}>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="{% block viewport %}width=device-width, initial-scale=1{% endblock %}">
+	<title>{% block title %}{% endblock %} | Blazing Sun in Space</title>
+	<meta name="robots" content="noindex, nofollow">
+	<link rel="icon" type="image/gif" href="/blazing-sun-in-space.gif">
+{% for css in assets.css %}
+	<link rel="stylesheet" href="{{ css }}">
+{% endfor %}
+</head>
+<body class="theme-blazing-sun{% block body_class %}{% endblock %}"{% block body_attributes %}{% endblock %} data-space-page="{{ page }}" data-space-address="{{ address }}">
+{% block background %}
+	<canvas id="space" aria-hidden="true"></canvas>
+{% endblock %}
+{% block before_header %}{% endblock %}
+{% block controls %}
+	<!-- The background's buttons (Space Controlls, Opening Crawl, Win Animation) are put here by its script. -->
+	<aside class="topbar space-side" aria-label="Space controls"></aside>
+{% endblock %}
+{% block main %}{% endblock %}
+{% for js in assets.js %}
+	<script type="module" src="{{ js }}"></script>
+{% endfor %}
+{% block after %}{% endblock %}
+</body>
+</html>

@@ -27,4 +27,12 @@ final class JsonResponseTest extends TestCase
     {
         self::assertSame('{"name":"Đuković"}', (new JsonResponse(200, ['name' => 'Đuković']))->body());
     }
+
+    public function testAnHtmlDocumentIsSentAsItIsAndOnlyFramedByThisSite(): void
+    {
+        $response = JsonResponse::html(200, '<!doctype html><p>Đ</p>');
+
+        self::assertSame('<!doctype html><p>Đ</p>', $response->body());
+        self::assertSame(['text/html; charset=utf-8', 'SAMEORIGIN', 'no-store'], [$response->headers()['Content-Type'], $response->headers()['X-Frame-Options'], $response->headers()['Cache-Control']]);
+    }
 }

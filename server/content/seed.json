@@ -137,20 +137,15 @@
 	"main": "en",
 	"values": {
 		"section:hero": {
-			"before_title": {
-				"en": "Senior Full Stack Web Engineer",
-				"sr": "Senior full-stack web inženjer",
-				"fr": "Ingénieur web full-stack senior"
-			},
 			"title": {
 				"en": "Building <em>digital</em> systems",
 				"sr": "Gradimo <em>digitalne</em> sisteme",
 				"fr": "Construire des systèmes <em>numériques</em>"
 			},
 			"description": {
-				"en": "Milorad Đuković is a senior full-stack engineer with 15+ years of experience building high-performance web applications, APIs, products and creative technology.",
-				"sr": "Milorad Đuković je senior full-stack inženjer sa više od 15 godina iskustva u razvoju brzih web aplikacija, API-ja, digitalnih proizvoda i kreativnih tehnoloških rešenja.",
-				"fr": "Milorad Đuković est un ingénieur full-stack senior fort de plus de 15 ans d’expérience dans la conception d’applications web performantes, d’API, de produits numériques et de technologies créatives."
+				"en": "Milorad Đuković is a senior full-stack engineer building high-performance web applications, APIs, products and creative technology.",
+				"sr": "Milorad Đuković je senior full-stack inženjer koji razvija brze web aplikacije, API-je, digitalne proizvode i kreativna tehnološka rešenja.",
+				"fr": "Milorad Đuković est un ingénieur full-stack senior qui conçoit des applications web performantes, des API, des produits numériques et des technologies créatives."
 			},
 			"info": {
 				"en": "Based in Gornji Milanovac, Serbia · Available for ambitious builds",
@@ -290,7 +285,7 @@
 				"fr": "Construisons quelque chose de solide."
 			},
 			"description": {
-				"en": "For a serious project, a technical challenge, or an idea that deserves great architecture — get in touch.",
+				"en": "Solutions Architect · System Design · API & Integration Architecture · SaaS · Full-Stack Engineering · Founder, RockStar & Senior Full Stack Web Application Engineer @ Blazing Sun. For a serious project, a technical challenge, or an idea that deserves great architecture — get in touch.",
 				"sr": "Za ozbiljan projekat, tehnički izazov ili ideju koja zaslužuje dobru arhitekturu — javite se.",
 				"fr": "Pour un projet sérieux, un défi technique ou une idée qui mérite une bonne architecture, contactez-moi."
 			},
@@ -331,7 +326,7 @@
 				"en": "Milorad Đuković | Blazing Sun"
 			},
 			"meta_description": {
-				"en": "Milorad Đuković — Senior Full Stack Web Engineer with 15+ years of experience."
+				"en": "Milorad Đuković — Solutions Architect · System Design · API & Integration Architecture · SaaS · Full-Stack Engineering · Founder, RockStar & Senior Full Stack Web Application Engineer @ Blazing Sun. 15+ years of experience."
 			},
 			"nav_label": {
 				"en": "Main",
@@ -347,6 +342,24 @@
 				"en": "Back to top",
 				"sr": "Nazad na vrh",
 				"fr": "Retour en haut"
+			}
+		},
+		"legal": {
+			"terms_title": {
+				"en": "Terms and Conditions",
+				"sr": "Uslovi korišćenja",
+				"fr": "Conditions générales"
+			},
+			"terms_text": {
+				"en": "Last updated: 3 December 2026\n\nThese terms apply to blazingsun.space and to the products on it: Chat, Video chat and Bingo. By creating an account or using a product you agree to them. If you do not agree, please do not use the products.\n\n## Who runs this site\n\nBlazing Sun is a personal portfolio site with a few demonstration products. You can reach its owner through the contact details on the home page.\n\n## Accounts\n\n- A Blazing Sun account needs a username, an e-mail address and a password. The e-mail address must be yours: we send a confirmation link to it.\n- Keep your password to yourself. You are responsible for what happens in your account.\n- One person, one account. Accounts that are not confirmed within a day are removed.\n- You must be at least 18 years old to create an account.\n\n## Bingo is a game with play credits\n\n- Bingo uses play credits only. Credits are free, **have no monetary value** and cannot be bought, sold, transferred or exchanged for money, goods or services.\n- Nothing can be won or lost except play credits. Bingo is entertainment, not gambling.\n- We may change the rules, the odds or the credit balances, or reset them, at any time.\n\n## Chat and video chat\n\n- Messages, audio and video travel directly between the browsers of the people in a room. They are not stored on our server.\n- You are responsible for what you send. Do not use the rooms for anything illegal, to harass others or to share content you have no right to share.\n- A room is only as private as its password and the people you share it with.\n\n## Acceptable use\n\nDo not try to break, overload or misuse the site: no automated registrations, no attempts to access other people's accounts or data, no interference with the service.\n\n## Availability and liability\n\nThe products are provided as they are, free of charge and without any guarantee that they are always available or free of errors. To the extent the law allows, the owner is not liable for any loss that results from using them.\n\n## Closing an account\n\nYou can stop using the site at any time and ask us to delete your account. We may suspend or delete accounts that break these terms.\n\n## Changes\n\nWe may update these terms. The date at the top shows the latest version. If you keep using the products after a change, the new terms apply."
+			},
+			"privacy_title": {
+				"en": "Privacy Policy",
+				"sr": "Politika privatnosti",
+				"fr": "Politique de confidentialité"
+			},
+			"privacy_text": {
+				"en": "Last updated: 3 December 2026\n\nThis page explains what blazingsun.space stores about you and why. In short: as little as possible, and nothing is sold or used for advertising.\n\n## Who is responsible\n\nThe owner of Blazing Sun, reachable through the contact details on the home page.\n\n## What we store\n\n- **Blazing Sun account:** your username, your e-mail address, a one-way hash of your password (never the password itself), your play credit balance and the dates the account was created and confirmed.\n- **Login and registration protection:** failed logins and registrations are counted against a hashed form of the network address for a short time, to stop abuse.\n- **Visit counter:** one number per day for the whole site. It is not connected to any visitor.\n- **Chat and video rooms:** while a room is open, the server keeps its name, the display names in it and the short technical messages browsers need to find each other. They are deleted shortly after the room empties. Messages, audio and video never pass through or stay on our server.\n\n## What stays in your browser\n\n- Your theme choice.\n- Chat messages, if you chose to save them: encrypted with your personal password, on your device only. The \"Erase all messages\" button deletes them.\n- Session cookies that keep you logged in to Bingo or in a chat room. They are needed for the products to work and are not used for tracking.\n\n## What we do not do\n\nNo advertising, no analytics trackers, no selling or sharing of your data for marketing.\n\n## Who else is involved\n\n- **Hosting and e-mail:** the site and its mailbox run at our hosting provider, which processes the data on our behalf. The confirmation e-mail is sent through it.\n- **Connecting browsers:** to connect two browsers directly, your browser asks a public address-discovery (STUN) server, operated by Google, for your public network address. The people you connect to can see that address, as with any direct connection.\n\n## How long we keep it\n\nAn account is kept until you ask us to delete it. Unconfirmed accounts are removed after a day. Abuse counters expire within hours.\n\n## Your rights\n\nYou can ask what we store about you, have it corrected or have your account and its data deleted. Write to us through the contact details on the home page. You can also complain to the data protection authority of your country.\n\n## Changes\n\nWe may update this policy. The date at the top shows the latest version."
 			}
 		}
 	},

@@ -10,23 +10,23 @@ final class MigrationsTest extends DatabaseTestCase
     {
         $applied = $this->migrator()->run();
 
-        self::assertSame(['001_create_page_visits.sql', '002_create_content.sql'], $applied);
+        self::assertSame(['001_create_page_visits.sql', '002_create_content.sql', '003_create_users.sql', '004_drop_stored_procedures.sql', '005_create_old_blazing_sun.sql', '006_create_space.sql'], $applied);
         self::assertSame($applied, $this->migrator()->run());
     }
 
-    public function testCreatesTheTableAndProcedures(): void
+    public function testCreatesTheTablesAndRemovesTheStoredProceduresOfEarlierVersions(): void
     {
         $pdo = $this->connection->pdo;
-        $routines = $pdo->query(
-            "SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE() ORDER BY ROUTINE_NAME"
-        );
-        self::assertNotFalse($routines);
+        // An existing database still has procedures; the migrations drop them.
+        $pdo->exec('CREATE PROCEDURE sp_page_visit_total() SELECT 1');
+        $this->migrator()->run();
 
-        $names = $routines->fetchAll(\PDO::FETCH_COLUMN);
-        foreach (['sp_page_visit_record', 'sp_page_visit_total', 'sp_value_set', 'sp_language_save', 'sp_item_create'] as $procedure) {
-            self::assertContains($procedure, $names);
-        }
+        $routines = $pdo->query('SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE()');
+        self::assertNotFalse($routines);
+        self::assertSame([], $routines->fetchAll(\PDO::FETCH_COLUMN));
         self::assertNotFalse($pdo->query('SELECT visit_date, visits FROM page_visits LIMIT 1'));
         self::assertNotFalse($pdo->query('SELECT scope, field, lang, value FROM content_values LIMIT 1'));
+        self::assertNotFalse($pdo->query('SELECT username, credits, avatar FROM users LIMIT 1'));
+        self::assertNotFalse($pdo->query('SELECT user_id, kind, amount, balance FROM credit_transactions LIMIT 1'));
     }
 }

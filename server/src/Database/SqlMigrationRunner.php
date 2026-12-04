@@ -10,7 +10,7 @@ use RuntimeException;
  * Runs every migrations/*.sql file in name order, on every deploy.
  * Migrations MUST be idempotent (IF NOT EXISTS / DROP ... IF EXISTS), so no tracking table is needed.
  * Statements inside a file are separated by a line containing only "-- statement-break"
- * (procedure bodies contain semicolons, so files can't be split on ";").
+ * (so a statement may itself contain ";").
  */
 final readonly class SqlMigrationRunner implements MigrationRunner
 {

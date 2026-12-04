@@ -1,0 +1,127 @@
+// Bingo page (/games/bingo/). Only the game's own styles: panels, forms and buttons come from chat.scss, loaded with it.
+@use "tokens" as *;
+
+.bingo {
+	&__game {
+		display: grid;
+		gap: 18px;
+	}
+
+	&__credits {
+		font-size: 1.1rem;
+
+		strong {
+			color: var(--gold);
+			font-variant-numeric: tabular-nums;
+		}
+	}
+
+	&__numbers {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+		gap: 8px;
+	}
+
+	&__number,
+	&__ball {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 1;
+		border: 1px solid var(--glass-border);
+		border-radius: 50%;
+		background: var(--control-bg);
+		color: var(--text);
+		font: 750 1rem var(--font-mono);
+	}
+
+	&__number {
+		min-width: 44px;
+		cursor: pointer;
+
+		&:hover {
+			border-color: var(--btn-hover-border);
+		}
+
+		&[aria-pressed="true"] {
+			border-color: transparent;
+			background: var(--btn-primary-bg);
+			color: var(--btn-primary-text);
+		}
+	}
+
+	&__balls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	&__ball {
+		width: 48px;
+		border-color: var(--gold);
+		animation: bingo-ball 0.4s var(--ease-out) backwards;
+		animation-delay: calc(var(--order) * 90ms);
+
+		@media (prefers-reduced-motion: reduce) {
+			animation: none;
+		}
+	}
+
+	&__tickets {
+		display: grid;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	&__ticket {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		align-items: center;
+		justify-content: space-between;
+		padding: 10px 14px;
+		border: 1px solid var(--glass-border);
+		border-radius: 14px;
+		color: var(--copy);
+		font-variant-numeric: tabular-nums;
+
+		&--won {
+			border-color: var(--gold);
+			color: var(--text);
+			font-weight: 750;
+		}
+	}
+
+	&__odds {
+		width: 100%;
+		border-collapse: collapse;
+		font-variant-numeric: tabular-nums;
+
+		th,
+		td {
+			padding: 8px 10px;
+			border-bottom: 1px solid var(--glass-border);
+			text-align: left;
+		}
+
+		th {
+			color: var(--muted);
+			font-size: 0.85rem;
+		}
+	}
+}
+
+@keyframes bingo-ball {
+	from {
+		opacity: 0;
+		transform: translateY(-14px) scale(0.6);
+	}
+}

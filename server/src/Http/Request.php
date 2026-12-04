@@ -82,6 +82,11 @@ final readonly class Request
         return $data;
     }
 
+    /** The body exactly as it was sent (a webhook's signature is made over it). */
+    public function body(): string
+    {
+        return $this->body;
+    }
 
     public function method(): string
     {

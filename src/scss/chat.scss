@@ -60,7 +60,8 @@
 			font-weight: 600;
 		}
 
-		input {
+		input,
+		select {
 			width: 100%;
 			min-height: 44px;
 			padding: 0 14px;
@@ -70,6 +71,28 @@
 			color: var(--text);
 			font: inherit;
 			font-size: 1rem; // 16px: iOS does not zoom the page on focus
+		}
+
+		// A checkbox with its text on one line.
+		.chat__check {
+			display: flex;
+			gap: 10px;
+			align-items: center;
+			color: var(--text);
+			font-size: 1rem;
+
+			input {
+				flex: none;
+				width: 20px;
+				min-height: 20px;
+				height: 20px;
+				padding: 0;
+				accent-color: var(--gold);
+			}
+		}
+
+		&--devices {
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
 		}
 
 		&--send {
@@ -84,12 +107,28 @@
 		gap: 10px;
 	}
 
+	// For screen readers and search only: the login, register, profile and bingo pages start with their app.
+	&__title--hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
 	&__button {
 		@include glass;
 
+		// Also used on links ("Log in", "Add credits"), which do not centre their text as buttons do.
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		min-height: 44px;
 		padding: 0 20px;
 		border-radius: 999px;
+		text-align: center;
+		text-decoration: none;
 		color: var(--text);
 		font: inherit;
 		font-weight: 750;
@@ -122,6 +161,31 @@
 		}
 	}
 
+	// Desktop: the user list is a column on the right of the conversation.
+	@media (min-width: $breakpoint-tablet + 1) {
+		&__panel--room {
+			grid-template-columns: minmax(0, 1fr) 200px;
+			column-gap: 24px;
+
+			> * {
+				grid-column: 1;
+			}
+
+			> .chat__people {
+				grid-row: 1 / span 3;
+				grid-column: 2;
+				align-content: start;
+				padding-left: 20px;
+				border-left: 1px solid var(--glass-border);
+			}
+
+			.chat__peers {
+				flex-direction: column;
+				align-items: flex-start;
+			}
+		}
+	}
+
 	&__room-header {
 		display: flex;
 		flex-wrap: wrap;
@@ -131,6 +195,18 @@
 
 		h2 {
 			overflow-wrap: anywhere;
+		}
+	}
+
+	&__people {
+		display: grid;
+		gap: 8px;
+
+		h3 {
+			margin: 0;
+			color: var(--muted);
+			font-size: 0.85rem;
+			font-weight: 750;
 		}
 	}
 
@@ -150,6 +226,7 @@
 		border-radius: 999px;
 		color: var(--muted);
 
+		&--self,
 		&[data-state="connected"] {
 			color: var(--text);
 		}

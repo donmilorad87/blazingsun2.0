@@ -1,0 +1,23 @@
+{% extends 'space/base.html.twig' %}
+{% block title %}Slot Machine{% endblock %}
+{% block html_attributes %} style="background:#141718"{% endblock %}
+{# The machine is laid out for a 1024px window. #}
+{% block viewport %}width=1024{% endblock %}
+{% block body_class %} slot-page-fit{% endblock %}
+{% block body_attributes %} style="background:#141718"{% endblock %}
+{% block background %}{% endblock %}
+{% block main %}
+	<main class="game-page">
+		<p class="flash-msg"></p>
+
+		<section class="game-page__content">
+			<section id="slotMachineRoot" class="slot-machine-root" data-balance="{{ credits }}" data-user-id="{{ user_id }}" data-jwt-token="" data-games-url="/api/space/page/games">
+				{{ source('space/slot-machine-markup.html')|raw }}
+			</section>
+		</section>
+
+	</main>
+{% endblock %}
+{% block after %}
+	<canvas id="space" aria-hidden="true"></canvas>
+{% endblock %}

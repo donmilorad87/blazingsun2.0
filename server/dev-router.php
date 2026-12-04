@@ -14,7 +14,7 @@ if ($path === '/api' || str_starts_with($path, '/api/')) {
     require __DIR__ . '/public/index.php';
     return true;
 }
-if (preg_match('~^/([a-z]{2}(/|$))?((chat|video-chat)/?)?$~', $path) === 1) {
+if (preg_match('~^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/slot|terms|privacy|space|snow)/?)?$~', $path) === 1) {
     require __DIR__ . '/public/page.php';
     return true;
 }
@@ -31,6 +31,36 @@ if (str_starts_with($path, '/uploads/')) {
     header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox");
     header('X-Content-Type-Options: nosniff');
     readfile($file);
+    return true;
+}
+// Blazing Sun Old (the 2019 project, built into dist/old): as old/.htaccess and nginx serve it.
+if ($path === '/old') {
+    header('Location: /old/', true, 301);
+    return true;
+}
+if (str_starts_with($path, '/old/')) {
+    $old = dirname(__DIR__) . '/dist/old';
+    if (str_starts_with($path, '/old/core')) {
+        http_response_code(404);
+        return true;
+    }
+    if ($path === '/old/controller.php' || $path === '/old/ajax.php') {
+        require $old . substr($path, strlen('/old'));
+        return true;
+    }
+    if (is_file($old . substr($path, strlen('/old'))) && !str_contains($path, '..')) {
+        return false;
+    }
+    readfile($old . '/index.html');
+    return true;
+}
+// Slot Machine Old (2020, built into dist/slotm): static files and its own controller.php.
+if ($path === '/slotm') {
+    header('Location: /slotm/', true, 301);
+    return true;
+}
+if ($path === '/slotm/controller.php') {
+    require dirname(__DIR__) . '/dist/slotm/controller.php';
     return true;
 }
 if ($path === '/adminportal') {

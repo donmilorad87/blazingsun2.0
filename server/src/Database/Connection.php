@@ -26,32 +26,52 @@ final class Connection
     }
 
     /**
-     * Calls a stored procedure and returns the first column of its first row.
-     * Application code only talks to the database through procedures.
-     *
-     * @param list<string|int|null> $params
-     */
-    public function callScalar(string $procedure, array $params = []): mixed
-    {
-        $rows = $this->call($procedure, $params);
-
-        return $rows === [] ? false : reset($rows[0]);
-    }
-
-    /**
-     * Calls a stored procedure with positional parameters and returns the rows of its first result set.
+     * Runs a SELECT with positional "?" parameters and returns its rows. Values never go into the SQL text.
      *
      * @param list<string|int|null> $params
      * @return list<array<string, mixed>>
      */
-    public function call(string $procedure, array $params = []): array
+    public function select(string $sql, array $params = []): array
     {
-        if (preg_match('/^sp_[a-z0-9_]+$/', $procedure) !== 1) {
-            throw new \InvalidArgumentException("Invalid procedure name: $procedure");
-        }
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->statement($sql, $params)->fetchAll();
 
-        $placeholders = implode(', ', array_fill(0, count($params), '?'));
-        $statement = $this->pdo->prepare("CALL $procedure($placeholders)");
+        return $rows;
+    }
+
+    /**
+     * The first column of the first row, or null when there is no row.
+     *
+     * @param list<string|int|null> $params
+     */
+    public function scalar(string $sql, array $params = []): mixed
+    {
+        $value = $this->statement($sql, $params)->fetchColumn();
+
+        return $value === false ? null : $value;
+    }
+
+    /**
+     * Runs an INSERT, UPDATE or DELETE and returns the number of rows it changed.
+     *
+     * @param list<string|int|null> $params
+     */
+    public function execute(string $sql, array $params = []): int
+    {
+        return $this->statement($sql, $params)->rowCount();
+    }
+
+    /** The id the last INSERT generated. */
+    public function lastInsertId(): int
+    {
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /** @param list<string|int|null> $params */
+    private function statement(string $sql, array $params): \PDOStatement
+    {
+        assert(substr_count($sql, '?') === count($params), 'one value per placeholder');
+        $statement = $this->pdo->prepare($sql);
         foreach ($params as $index => $value) {
             $statement->bindValue($index + 1, $value, match (true) {
                 is_int($value) => PDO::PARAM_INT,
@@ -60,14 +80,8 @@ final class Connection
             });
         }
         $statement->execute();
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $statement->columnCount() > 0 ? $statement->fetchAll() : [];
-        // CALL returns an extra status result set; drain it so the connection can run the next query.
-        while ($statement->nextRowset()) {
-        }
-        $statement->closeCursor();
 
-        return $rows;
+        return $statement;
     }
 
     /**

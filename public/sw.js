@@ -33,7 +33,9 @@ class OfflineCache {
 		const { request } = event;
 		const url = new URL( request.url );
 		// API answers are live data (chat polling, the admin session): always from the network, never cached.
-		if ( request.method !== 'GET' || url.origin !== scope.location.origin || url.pathname.startsWith( '/api/' ) ) {
+		// So are in-page visits (PageRouter): the page as JSON under the page's own address.
+		// Music (/audio/) is fetched in parts by the browser; a part cannot be stored in the cache.
+		if ( request.method !== 'GET' || url.origin !== scope.location.origin || url.pathname.startsWith( '/api/' ) || url.pathname.startsWith( '/audio/' ) || request.headers.has( 'X-Blazing-Visit' ) ) {
 			return;
 		}
 		event.respondWith( request.mode === 'navigate' ? this.networkFirst( request ) : this.staleWhileRevalidate( request ) );

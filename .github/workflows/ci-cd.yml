@@ -283,6 +283,11 @@ jobs:
 
       - run: npm ci
 
+      # The E2E server runs server/ itself, which loads Twig from server/vendor.
+      - name: Install PHP runtime dependencies
+        working-directory: server
+        run: composer install --no-dev --no-interaction --no-progress
+
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -386,6 +391,10 @@ jobs:
           MIGRATION_TOKEN: ${{ secrets.MIGRATION_TOKEN }}
           ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
         run: |
           key="$(mktemp)"
           trap 'rm -f "$key"' EXIT

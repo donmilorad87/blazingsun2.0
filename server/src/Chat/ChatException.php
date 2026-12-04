@@ -4,13 +4,9 @@ declare(strict_types=1);
 
 namespace BlazingSun\Api\Chat;
 
-use RuntimeException;
+use BlazingSun\Api\Http\HttpException;
 
-/** A chat request that cannot be served; the code is the HTTP status and the message is safe to show. */
-final class ChatException extends RuntimeException
+/** A chat request that cannot be served. */
+final class ChatException extends HttpException
 {
-    public function __construct(int $status, string $message)
-    {
-        parent::__construct($message, $status);
-    }
 }

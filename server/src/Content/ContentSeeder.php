@@ -25,12 +25,14 @@ final readonly class ContentSeeder
     /** @return bool true when the seed was applied now, false when it already had been */
     public function run(): bool
     {
-        if ($this->repository->meta(self::FLAG) !== null) {
-            return false;
-        }
         $seed = json_decode((string) file_get_contents($this->seedFile), true, 64, JSON_THROW_ON_ERROR);
         if (!is_array($seed)) {
             throw new RuntimeException("Invalid seed file {$this->seedFile}");
+        }
+        if ($this->repository->meta(self::FLAG) !== null) {
+            $this->addNewScopes($seed['values']);
+
+            return false;
         }
 
         $this->repository->transaction(function () use ($seed): void {
@@ -56,6 +58,22 @@ final readonly class ContentSeeder
         });
 
         return true;
+    }
+
+    /**
+     * Settings that were added to the site after this database was seeded (e.g. "legal") get their seed values.
+     * Only a scope without any stored value is filled, so nothing an admin saved is ever overwritten.
+     *
+     * @param array<string, array<string, string|array<string, string>>> $values scope => fields
+     */
+    private function addNewScopes(array $values): void
+    {
+        $content = $this->repository->snapshot();
+        foreach (Definitions::SETTING_SCOPES as $scope) {
+            if (!isset($content->values[$scope]) && isset($values[$scope])) {
+                $this->repository->transaction(fn () => $this->writeFields($scope, $values[$scope], []));
+            }
+        }
     }
 
     /**

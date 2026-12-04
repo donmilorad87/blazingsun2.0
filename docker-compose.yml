@@ -37,6 +37,14 @@ services:
       # Admin portal login, read from .env by docker compose.
       ADMIN_USERNAME: ${ADMIN_USERNAME:-blazingsun}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-blazingsun}
+      # Mail server for bingo activation e-mails, read from .env (empty: e-mails go to server/storage/mail).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      # Stripe test keys for the wallet of Blazing Sun in Space, read from .env (empty: no payments).
+      STRIPE_SECRET: ${STRIPE_SECRET:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Used by `composer test:integration` inside this container.
       TEST_DB_HOST: mysql
       TEST_DB_PORT: "3306"

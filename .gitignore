@@ -13,3 +13,6 @@ test-results/
 
 # Deploy log (scripts/deploy.sh)
 rsync.log
+
+# The snow page's music: a commercial recording, not for the public repository (see README).
+/public/audio/snow.mp3

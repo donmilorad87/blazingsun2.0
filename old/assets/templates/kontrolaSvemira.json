@@ -1,0 +1,14 @@
+﻿{
+"kontejner":"assideR3",
+"pomocniKontejner":"svemirControll",
+"elementi":[
+{"staKreirati":"h2","atributi":{"niz":[{"clan":["class","naslov"]}]},"innerHtml":"Kontrola svemira"},
+{"staKreirati":"label","atributi":{"niz":[{"clan":["for","brojZvezda"]}]},"innerHtml":"Broj zvezda: "},
+{"staKreirati":"input","atributi":{"niz":[{"clan":["type","text"]},{"clan":["id","brojZvezda"]}]}},
+{"staKreirati":"label","atributi":{"niz":[{"clan":["for","radiusZv"]}]},"innerHtml":"Radius zvezde: "},
+{"staKreirati":"input","atributi":{"niz":[{"clan":["type","text"]},{"clan":["id","radiusZv"]}]}},
+{"staKreirati":"label","atributi":{"niz":[{"clan":["for","focalLen"]}]},"innerHtml":"Razdaljina :"},
+{"staKreirati":"input","atributi":{"niz":[{"clan":["type","text"]},{"clan":["id","focalLen"]}]}},
+{"staKreirati":"button","atributi":{"niz":[{"clan":["id","butonSvemir"]}]},"innerHtml":"Učitaj nove zvezde"}
+]
+}

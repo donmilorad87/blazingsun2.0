@@ -32,7 +32,7 @@ Steps from scratch:
 ```bash
 npm run build          # builds the site and the admin portal into dist/
 npm run docker:up      # nginx + PHP + MySQL
-npm run db:migrate     # creates the tables and procedures, and seeds the original content (only the first time)
+npm run db:migrate     # creates the tables, and seeds the original content (only the first time)
 # open http://local.blazingsun.com/adminportal/
 ```
 
@@ -77,6 +77,7 @@ Log in, then pick a screen in the sidebar. The URL keeps the screen (`/adminport
 | **Home banner** | Before title, title, description, buttons (label, link, primary/ghost style) and the small info line under them. It is not in the main menu |
 | **Profile** | Section heading · stats (value + label) · profile description (the quote) · company description · company details (the tags) |
 | **Capabilities** | Section heading · cards (title + text) |
+| **Terms & privacy** | Title and text of the pages `/terms/` and `/privacy/` (linked from the footer, and from the registration form on `/login/`). Write the text in blocks separated by an empty line: `## ` starts a heading, lines starting with `- ` make a list, `**text**` is bold |
 | **Experience** | Section heading · jobs (period, role, company, description) |
 | **Selected work** | Section heading · projects (category, name, description, technologies, optional link) |
 | **Expanded CV** | Section heading · cards (title + text) |
@@ -196,7 +197,7 @@ The **Schema graph** screen draws these nodes and links and shows the raw JSON. 
 ```
 Visitor ── GET /sr/ ──▶ .htaccess / nginx ──▶ api/page.php
                                               ├─ cached page for "sr"? → send it (no database)
-                                              └─ else: load content (stored procedures) → render templates/page.php
+                                              └─ else: load content (ContentRepository) → render templates/page.html.twig (Twig)
                                                        → write the cache → send it
 
 Admin ── POST /api/admin/section ──▶ api/index.php ──▶ login + CSRF check ──▶ validate ──▶ save (one transaction)
@@ -204,7 +205,7 @@ Admin ── POST /api/admin/section ──▶ api/index.php ──▶ login + C
 ```
 
 - **Content model.** Sections and their fields are defined once in `server/src/Content/Definitions.php`. The API validates against it and the portal builds its forms from it. Every value is one database row: *where* (`section:about`, `item:12`, `header`, `footer`, `labels`), *which field*, *which language* (empty for values that aren't translated).
-- **Stored procedures.** The PHP code never sends raw SQL; every read and write is a `CALL sp_…` defined in `server/migrations/002_create_content.sql`.
+- **Plain SQL in the models.** Every query is a prepared statement with bound parameters in a model class (`server/src/Models/`); nothing else talks to the database.
 - **First deploy.** The migration step creates the tables, then fills the CMS **once** with the original page in English, Serbian and French (`server/content/seed.json`). Later deploys never re-seed, so items you delete stay deleted.
 - **Cache.** Rendered pages are files in `api/storage/cache/`. Every admin save deletes them; the next visit renders again (milliseconds). A deploy changes the CSS/JS file names and the year is part of the key, so stale pages are never served.
 - **Offline (PWA).** The service worker loads pages from the network first and keeps each language page for offline use, so admin changes show on a normal reload.

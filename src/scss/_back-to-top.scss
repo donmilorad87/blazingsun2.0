@@ -79,9 +79,9 @@
 		translate: 0 -2px;
 	}
 
-	// The footer stacks onto two lines on tablets and phones, so sit higher there.
+	// The footer stacks onto three lines (name, position, legal links) on tablets and phones, so sit higher there.
 	@media (max-width: $breakpoint-tablet) {
-		bottom: 112px;
+		bottom: 142px;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

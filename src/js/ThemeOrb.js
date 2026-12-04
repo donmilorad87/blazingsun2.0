@@ -10,6 +10,7 @@ const wait = ( ms ) => new Promise( ( resolve ) => window.setTimeout( resolve, m
  * The fixed sun/moon (.theme-orb wrapper with its image and glow, one per theme; CSS shows the current theme's).
  * - Placement: on desktop it is centred on the hero's glow spot (.hero__glow), via --orb-x/--orb-y on <html>.
  * - Entrance: hidden (html.orb-pending, set in <head>) until placed and loaded, then drops in from the top.
+ * - Preload: after the entrance the other theme's image is fetched too, ready for the first switch.
  * - Theme switch: leave() lets the current orb rise out; after the switch arrive() drops the new one in.
  * State for CSS/tests: <html data-orb="arriving|idle|leaving">. Both methods resolve when their animation has finished.
  */
@@ -22,13 +23,34 @@ export class ThemeOrb {
 	init() {
 		const place = () => this.place();
 		// Pages without a hero (chat, video chat) have no spot: the orb keeps its default place from the CSS.
+		this.observer = new ResizeObserver( place );
 		if ( this.spot ) {
-			new ResizeObserver( place ).observe( this.spot );
+			this.observer.observe( this.spot );
 		}
 		window.addEventListener( 'resize', place, { passive: true } );
 		DESKTOP.addEventListener( 'change', place );
 		place();
-		return this.arrive();
+		return this.arrive().then( () => this.preloadOtherTheme() );
+	}
+
+	/**
+	 * The hidden theme's orb image is lazy (never fetched while display: none). Once the page has settled,
+	 * fetch it too, so the first theme switch does not wait for a download.
+	 */
+	preloadOtherTheme() {
+		this.root.querySelectorAll( '.theme-orb img' ).forEach( ( img ) => {
+			img.loading = 'eager';
+		} );
+	}
+
+	/** Another page was swapped in: follow its glow spot (or none). */
+	setSpot( spot ) {
+		this.observer.disconnect();
+		this.spot = spot;
+		if ( spot ) {
+			this.observer.observe( spot );
+		}
+		this.place();
 	}
 
 	place() {

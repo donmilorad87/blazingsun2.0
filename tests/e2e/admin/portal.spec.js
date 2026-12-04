@@ -52,6 +52,28 @@ test( 'editing the home banner in two languages updates both pages', async ( { p
 	await expect( page.locator( 'h1' ) ).toHaveText( 'Brzi sistemi' );
 } );
 
+test( 'the terms and the privacy policy are written in the portal and linked from the footer', async ( { page } ) => {
+	await page.goto( '/' );
+	await page.locator( '.site-footer' ).getByRole( 'link', { name: 'Privacy Policy' } ).click();
+	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Privacy Policy' );
+	await expect( page.getByRole( 'heading', { name: 'What we store' } ) ).toBeVisible();
+
+	await login( page );
+	await open( page, 'Terms & privacy' );
+	await page.getByRole( 'textbox', { name: 'Terms and Conditions: title · English (main)', exact: true } ).fill( 'House rules' );
+	await page.getByRole( 'textbox', { name: 'Terms and Conditions: text · English (main)', exact: true } ).fill( 'Be kind.\n\n## Playing\n\n- Credits are **free**\n- <script>no</script>' );
+	await page.getByRole( 'button', { name: 'Save' } ).click();
+	await saved( page );
+
+	await page.goto( '/' );
+	await page.locator( '.site-footer' ).getByRole( 'link', { name: 'House rules' } ).click();
+	await expect( page ).toHaveURL( /\/terms\/$/ );
+	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'House rules' );
+	await expect( page.getByRole( 'heading', { level: 2, name: 'Playing' } ) ).toBeVisible();
+	await expect( page.locator( '.legal li' ) ).toHaveText( [ 'Credits are free', '<script>no</script>' ] );
+	await expect( page.locator( '.legal li b' ) ).toHaveText( 'free' );
+} );
+
 test( 'required fields are checked and marked', async ( { page } ) => {
 	await login( page );
 	await open( page, 'Experience' );

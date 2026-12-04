@@ -10,10 +10,26 @@ return [
         'password' => 'blazingsun',
     ],
     'migration_token' => 'local-dev-token',
-    'site_url' => 'http://local.blazingsun.com',
+    // The address the site is opened at (HTTPS reverse proxy); used in e-mail links and canonical URLs.
+    'site_url' => 'https://local.blazingsun.com',
     'paths' => [
         'dist' => '/var/www/dist',
         'uploads' => '/var/www/uploads',
+    ],
+    // Outgoing e-mail (bingo activation), from .env SMTP_* via docker-compose.yml. Empty SMTP_HOST: e-mails are
+    // written to server/storage/mail instead of being sent.
+    'mail' => [
+        'host' => getenv('SMTP_HOST') ?: '',
+        'port' => getenv('SMTP_PORT') ?: '465',
+        'username' => getenv('SMTP_USERNAME') ?: '',
+        'password' => getenv('SMTP_PASSWORD') ?: '',
+        'from_name' => 'Blazing Sun',
+    ],
+    // Stripe test keys for the wallet of Blazing Sun in Space, from .env STRIPE_SECRET / STRIPE_WEBHOOK_SECRET
+    // (empty: the wallet shows "Stripe configured: no" and takes no payments).
+    'stripe' => [
+        'secret' => getenv('STRIPE_SECRET') ?: '',
+        'webhook_secret' => getenv('STRIPE_WEBHOOK_SECRET') ?: '',
     ],
     // Local admin login from .env ADMIN_USERNAME / ADMIN_PASSWORD (docker-compose.yml passes them; default blazingsun / blazingsun).
     'admin' => [

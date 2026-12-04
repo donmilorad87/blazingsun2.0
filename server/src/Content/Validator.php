@@ -16,6 +16,9 @@ final class Validator
 {
     public const int MAX_TEXT_LENGTH = 5000;
 
+    /** For "long" fields. At 4 bytes per character it still fits the TEXT column (65,535 bytes). */
+    public const int MAX_LONG_LENGTH = 16000;
+
     public const int MAX_PLAIN_LENGTH = 500;
 
     /** @var array<string, string> path => message */
@@ -93,11 +96,11 @@ final class Validator
         $writes = [];
         foreach ($this->content->languages as $language) {
             $iso2 = $language['iso2'];
-            $text = $this->text($value[$iso2] ?? '', self::MAX_TEXT_LENGTH, "$path.$iso2");
+            $text = $this->text($value[$iso2] ?? '', $field['type'] === 'long' ? self::MAX_LONG_LENGTH : self::MAX_TEXT_LENGTH, "$path.$iso2");
             if ($text === null) {
                 continue;
             }
-            if ($field['type'] === 'rich' && ($error = RichText::nestingError($text)) !== null) {
+            if (($field['type'] === 'rich' || $field['type'] === 'long') && ($error = RichText::nestingError($text)) !== null) {
                 $this->errors["$path.$iso2"] = $error;
             }
             if ($field['required'] && $language['is_main'] && $text === '') {

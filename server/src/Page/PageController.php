@@ -6,11 +6,18 @@ namespace BlazingSun\Api\Page;
 
 use BlazingSun\Api\Content\Content;
 use Closure;
+use Dom\HTMLDocument;
 
 /**
- * Serves / (main language) and /{iso2}/ (the others), and under each the product pages chat/ and video-chat/
- * (same header and footer, the chat app in between). A cached page is returned without touching the database;
- * otherwise the content is loaded, rendered and cached. /{main}/ redirects to /, unknown paths are 404.
+ * Serves / (main language) and /{iso2}/ (the others), and under each the product pages chat/ and video-chat/, the
+ * games (games/ lists them: games/bingo/ and games/slot/), the account's pages, Blazing Sun in Space (space/; like
+ * games/slot/ a page whose script shows the product's own page in a frame), the list of products (products/) and
+ * the text pages terms/ and privacy/. A cached page is returned without touching the database; otherwise the content is
+ * loaded, rendered and cached. /{main}/ redirects to /, unknown paths are 404.
+ *
+ * In-page visits (the browser's PageRouter, like Inertia): a request with the header X-Blazing-Visit gets the same
+ * page as JSON instead of HTML: its address, language, title, bundles and the HTML of every element marked
+ * data-region, which the router swaps into the open page.
  *
  * @phpstan-type PageResponse array{status: int, headers: array<string, string>, body: string}
  */
@@ -30,29 +37,40 @@ final readonly class PageController
     ) {
     }
 
-    /** @return PageResponse */
-    public function handle(string $path): array
+    /** Pages with their own script (page => Vite entry); terms/ and privacy/ are plain text pages. */
+    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/slot' => 'src/space/shell.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'profile' => 'src/account/main.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js'];
+
+    public const string VISIT_HEADER = 'X-Blazing-Visit';
+
+    /**
+     * @param bool $visit true for an in-page visit (answers JSON)
+     * @return PageResponse
+     */
+    public function handle(string $path, bool $visit = false): array
     {
-        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat)/?)?$~', $path, $match) !== 1) {
+        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/slot|terms|privacy|space|snow)/?)?$~', $path, $match) !== 1) {
             return self::notFound();
         }
         $key = ($match[1] ?? '') === '' ? 'main' : $match[1];
-        $product = ($match[2] ?? '') === '' ? null : $match[2];
-        $cacheKey = $product === null ? $key : "$key-$product";
+        $slug = ($match[2] ?? '') === '' ? null : $match[2];
+        $product = $slug;
+        $cacheKey = $product === null ? $key : $key . '-' . str_replace('/', '-', $product);
         $assets = ($this->assets)('src/main.js');
-        if ($product !== null) {
-            $assets = $assets->with(($this->assets)('src/chat/main.js'));
+        $entry = self::APPS[$product ?? ''] ?? null;
+        if ($entry !== null) {
+            $assets = $assets->with(($this->assets)($entry));
         }
 
         $html = $this->cache->read($cacheKey, $assets->version, $this->year);
+        $address = ($key === 'main' ? '/' : "/$key/") . ($slug === null ? '' : "$slug/");
         if ($html !== null) {
-            return self::page($html);
+            return $visit ? self::visit($html, $address, $assets) : self::page($html);
         }
 
         $content = ($this->content)();
         $main = $content->mainLanguage();
         if ($key === $main) {
-            return ['status' => 301, 'headers' => ['Location' => $product === null ? '/' : "/$product/", 'Cache-Control' => 'no-cache'], 'body' => ''];
+            return ['status' => 301, 'headers' => ['Location' => $slug === null ? '/' : "/$slug/", 'Cache-Control' => 'no-cache'], 'body' => ''];
         }
         $lang = $key === 'main' ? $main : $key;
         if ($content->language($lang) === null) {
@@ -62,7 +80,7 @@ final readonly class PageController
         $html = $this->renderer->render(new PageView($content, $lang, $assets, $this->siteUrl, $this->year, $product));
         $this->cache->store($cacheKey, $assets->version, $this->year, $html);
 
-        return self::page($html);
+        return $visit ? self::visit($html, $address, $assets) : self::page($html);
     }
 
     /** @return PageResponse */
@@ -74,10 +92,45 @@ final readonly class PageController
                 'Content-Type' => 'text/html; charset=utf-8',
                 // Always revalidate: an admin save must show up on the next load.
                 'Cache-Control' => 'no-cache',
+                // The same address answers HTML or JSON (an in-page visit): caches must keep them apart.
+                'Vary' => self::VISIT_HEADER,
                 'X-Content-Type-Options' => 'nosniff',
                 'Referrer-Policy' => 'strict-origin-when-cross-origin',
             ],
             'body' => $html,
+        ];
+    }
+
+    /**
+     * The page as the JSON of an in-page visit, taken from its finished HTML.
+     * shortcut: the HTML is parsed on every visit (about a millisecond), cache the JSON next to the page if it shows up in profiles.
+     *
+     * @return PageResponse
+     */
+    private static function visit(string $html, string $address, Assets $assets): array
+    {
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $regions = [];
+        foreach ($document->querySelectorAll('[data-region]') as $element) {
+            $regions[(string) $element->getAttribute('data-region')] = $document->saveHtml($element);
+        }
+
+        return [
+            'status' => 200,
+            'headers' => [
+                'Content-Type' => 'application/json; charset=utf-8',
+                'Cache-Control' => 'no-store',
+                'Vary' => self::VISIT_HEADER,
+                self::VISIT_HEADER => 'true',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+            'body' => json_encode([
+                'url' => $address,
+                'lang' => (string) $document->documentElement?->getAttribute('lang'),
+                'title' => $document->title,
+                'assets' => ['css' => $assets->css, 'js' => $assets->js],
+                'regions' => $regions,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         ];
     }
 

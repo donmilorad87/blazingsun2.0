@@ -1,0 +1,127 @@
+{% extends 'space/base.html.twig' %}
+{% block title %}Home{% endblock %}
+{# The opening crawl covers the page until it ends or is skipped (src/space/opening-crawl.ts). #}
+{% block body_class %} sw-active{% endblock %}
+{% block before_header %}
+	<canvas id="swCrawlCanvas" class="sw-crawl-canvas" aria-label="Opening crawl animation"></canvas>
+	<button class="sw-skip" id="swSkip" type="button" aria-label="Skip intro">Skip</button>
+{% endblock %}
+{% block main %}
+	<main class="home-main">
+		<!-- Organization Scheme -->
+		<section class="org-scheme" aria-label="Organization structure">
+
+			<!-- Company Header -->
+			<div class="org-header">
+				<img class="org-header__logo" src="/images/responsive/sun-240.webp" srcset="/images/responsive/sun-135.webp 135w, /images/responsive/sun-240.webp 240w" sizes="88px" width="88" height="88" alt="Blazing Sun logo">
+				<h1 class="org-header__title">BLAZING SUN</h1>
+				<p class="org-header__full-name">
+					MILORAD ĐUKOVIĆ PR RAČUNARSKO PROGRAMIRANJE BLAZING SUN GORNJI MILANOVAC
+				</p>
+			</div>
+
+			<!-- Tree -->
+			<div class="org-tree">
+
+				<!-- Founder Card -->
+				<div class="org-card org-card--founder">
+					<span class="org-card__badge">Director &amp; Founder</span>
+					<h2 class="org-card__name">Milorad Đuković</h2>
+					<p class="org-card__role">Software Engineer</p>
+				</div>
+
+				<!-- Vertical Connector from Founder to Branches -->
+				<div class="org-connector org-connector--vertical" aria-hidden="true"></div>
+
+				<!-- Horizontal Connector across Branches -->
+				<div class="org-connector org-connector--horizontal" aria-hidden="true"></div>
+
+				<!-- Branch Cards -->
+				<div class="org-branches">
+
+					<!-- Contact -->
+					<div class="org-card org-card--branch">
+						<h3 class="org-card__section-title">Contact</h3>
+						<hr class="org-card__divider">
+						<div class="org-card__detail">
+							<span class="org-card__label">Address</span>
+							NH Svete Popovica 24
+						</div>
+						<hr class="org-card__divider">
+						<div class="org-card__detail">
+							<span class="org-card__label">City</span>
+							32300 Gornji Milanovac, Serbia
+						</div>
+						<hr class="org-card__divider">
+						<div class="org-card__detail">
+							<span class="org-card__label">Phone</span>
+							+381 62 961 6231
+						</div>
+					</div>
+
+					<!-- Company Info -->
+					<div class="org-card org-card--branch">
+						<h3 class="org-card__section-title">Company</h3>
+						<hr class="org-card__divider">
+						<div class="org-card__detail">
+							<span class="org-card__label">PIB</span>
+							114340949
+						</div>
+						<hr class="org-card__divider">
+						<div class="org-card__detail">
+							<span class="org-card__label">MB</span>
+							67500156
+						</div>
+						<hr class="org-card__divider">
+						<div class="org-card__detail">
+							<span class="org-card__label">Activity</span>
+							6201 — Computer Programming
+						</div>
+						<hr class="org-card__divider">
+						<div class="org-card__detail">
+							<span class="org-card__label">Founded</span>
+							April 26, 2024
+						</div>
+					</div>
+
+					<!-- Tech Stack -->
+					<div class="org-card org-card--branch">
+						<h3 class="org-card__section-title">Tech Stack</h3>
+						<hr class="org-card__divider">
+						<div class="org-card__tags">
+							<span class="org-tag">System Architecture</span>
+							<span class="org-tag">OOP</span>
+							<span class="org-tag">Rust</span>
+							<span class="org-tag">Actix-web</span>
+							<span class="org-tag">PHP</span>
+							<span class="org-tag">Laravel</span>
+							<span class="org-tag">Node.js</span>
+							<span class="org-tag">Express.js</span>
+							<span class="org-tag">PostgreSQL</span>
+							<span class="org-tag">MySQL</span>
+							<span class="org-tag">Prisma</span>
+							<span class="org-tag">MongoDB</span>
+							<span class="org-tag">Redis</span>
+							<span class="org-tag">Vanilla JS</span>
+							<span class="org-tag">TypeScript</span>
+							<span class="org-tag">HTML</span>
+							<span class="org-tag">CSS / SCSS</span>
+							<span class="org-tag">Vite</span>
+							<span class="org-tag">React.js</span>
+							<span class="org-tag">Remix.js</span>
+							<span class="org-tag">WordPress</span>
+							<span class="org-tag">Shopify</span>
+							<span class="org-tag">Thirty Bees</span>
+							<span class="org-tag">Kafka</span>
+							<span class="org-tag">RabbitMQ</span>
+							<span class="org-tag">WebSocket</span>
+							<span class="org-tag">WebRTC</span>
+							<span class="org-tag">Docker</span>
+						</div>
+					</div>
+
+				</div>
+			</div>
+		</section>
+	</main>
+{% endblock %}

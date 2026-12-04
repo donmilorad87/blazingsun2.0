@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use BlazingSun\Api\Account\AccountMails;
+use BlazingSun\Api\Account\Accounts;
+use BlazingSun\Api\Account\Avatars;
 use BlazingSun\Api\Auth\AdminAuth;
 use BlazingSun\Api\Auth\NativeSession;
 use BlazingSun\Api\Chat\ChatRooms;
@@ -11,20 +14,32 @@ use BlazingSun\Api\Content\ContentSeeder;
 use BlazingSun\Api\Controllers\Admin\AuthController;
 use BlazingSun\Api\Controllers\Admin\ContentController;
 use BlazingSun\Api\Controllers\Admin\MediaController;
+use BlazingSun\Api\Controllers\AccountController;
+use BlazingSun\Api\Controllers\BingoController;
 use BlazingSun\Api\Controllers\ChatController;
 use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
+use BlazingSun\Api\Controllers\SpaceController;
+use BlazingSun\Api\Controllers\SpacePageController;
 use BlazingSun\Api\Controllers\VisitController;
 use BlazingSun\Api\Database\Connection;
 use BlazingSun\Api\Database\SqlMigrationRunner;
 use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
 use BlazingSun\Api\Http\Router;
+use BlazingSun\Api\Mail\FileMailer;
+use BlazingSun\Api\Mail\SmtpMailer;
 use BlazingSun\Api\Media\MediaStore;
+use BlazingSun\Api\Models\Users;
+use BlazingSun\Api\View\Templates;
 use BlazingSun\Api\Models\ContentRepository;
 use BlazingSun\Api\Models\LoginFailures;
 use BlazingSun\Api\Models\PageVisit;
+use BlazingSun\Api\Models\SpaceStore;
+use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
+use BlazingSun\Api\Space\Stripe;
+use BlazingSun\Api\Space\Wallet;
 
 /** Registers every API route. Paths are relative to /api. */
 return static function (Router $router, Config $config, string $root): void {
@@ -89,4 +104,52 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/chat/poll', [$chat, 'poll']);
     $router->add('POST', '/chat/signal', [$chat, 'signal']);
     $router->add('POST', '/chat/leave', [$chat, 'leave']);
+
+    // Blazing Sun accounts (/login/, /profile/): one login for the whole site, with e-mail activation, a profile
+    // and play credits. Like the chat, the SameSite=Strict session cookie is the CSRF protection.
+    $smtp = $config->mail();
+    $mailer = $smtp === null
+        ? new FileMailer($config->path('mail', $root . '/storage/mail'))
+        : new SmtpMailer($smtp['transport'], $smtp['username'], $smtp['password'], $smtp['from_address'], $smtp['from_name']);
+    $users = new Users($connection);
+    $templates = new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig');
+    $accounts = new Accounts(
+        $users,
+        new NativeSession($secure, 'blazing_account', '/api'),
+        new LoginFailures($connection),
+        new AccountMails($mailer, $templates, $config->siteUrl()),
+        static fn (): int => time(),
+    );
+    $account = new AccountController($accounts, $users, new Avatars($config->path('uploads', $dist . '/uploads') . '/avatars'), is_uploaded_file(...));
+    $router->add('GET', '/account/session', [$account, 'session']);
+    $router->add('GET', '/account/transactions', [$account, 'transactions']);
+    foreach (['register', 'activate', 'login', 'logout', 'forgot', 'reset', 'username', 'password', 'avatar', 'credits'] as $action) {
+        $router->add('POST', "/account/$action", [$account, $action]);
+    }
+    $router->add('POST', '/account/avatar/remove', [$account, 'removeAvatar']);
+
+    // Bingo (/bingo/): the game for the logged-in account.
+    $bingo = new BingoController($accounts, $users, random_int(...));
+    $router->add('GET', '/bingo/session', [$bingo, 'session']);
+    $router->add('POST', '/bingo/play', [$bingo, 'play']);
+
+    // Blazing Sun in Space (/space/): the slot machine with its mini game and the wallet (Stripe), for the logged-in
+    // account. Its pages are whole documents shown in a frame of the site; the webhook is called by Stripe.
+    $store = new SpaceStore($connection);
+    $wallet = new Wallet(new Stripe($config->stripeSecret(), Stripe::send(...)), $store, $users, $config->siteUrl(), static function (string $message): void {
+        error_log($message);
+    });
+    $space = new SpaceController($accounts, $users, $store, $wallet, random_int(...), $config->stripeWebhookSecret(), static fn (): int => time());
+    $spacePages = new SpacePageController($accounts, $wallet, $templates, static fn (string $entry): Assets => Assets::load($dist . '/asset-manifest.json', $config->path('hot', $root . '/storage/hot'), $entry));
+    foreach (array_keys(SpacePageController::PAGES) as $page) {
+        $router->add('GET', "/space/page/$page", [$spacePages, 'show']);
+    }
+    $router->add('POST', '/space/games/slot-machine', [$space, 'game']);
+    $router->add('GET', '/space/games/slot-machine/history', [$space, 'spins']);
+    $router->add('GET', '/space/wallet/balance', [$space, 'balance']);
+    $router->add('GET', '/space/wallet/transactions', [$space, 'transactions']);
+    $router->add('POST', '/space/wallet/create-checkout-session', [$space, 'checkout']);
+    $router->add('POST', '/space/wallet/create-setup-session', [$space, 'setup']);
+    $router->add('POST', '/space/wallet/remove-card', [$space, 'removeCard']);
+    $router->add('POST', '/space/wallet/stripe/webhook', [$space, 'webhook']);
 };

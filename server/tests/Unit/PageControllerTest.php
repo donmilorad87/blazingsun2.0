@@ -9,6 +9,7 @@ use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
 use BlazingSun\Api\Page\PageController;
 use BlazingSun\Api\Page\PageRenderer;
+use BlazingSun\Api\View\Templates;
 use PHPUnit\Framework\TestCase;
 
 final class PageControllerTest extends TestCase
@@ -21,7 +22,7 @@ final class PageControllerTest extends TestCase
     {
         $this->directory = sys_get_temp_dir() . '/blazing-page-' . bin2hex(random_bytes(4));
         mkdir($this->directory);
-        file_put_contents("$this->directory/asset-manifest.json", '{"src/main.js":{"file":"assets/main-abc.js","css":["assets/main-abc.css"]},"src/chat/main.js":{"file":"assets/chat-abc.js","css":["assets/chat-abc.css"]}}');
+        file_put_contents("$this->directory/asset-manifest.json", '{"src/main.js":{"file":"assets/main-abc.js","css":["assets/main-abc.css"]},"src/chat/main.js":{"file":"assets/chat-abc.js","css":["assets/chat-abc.css"]},"src/bingo/main.js":{"file":"assets/bingo-abc.js","css":["assets/bingo-abc.css"]},"src/space/shell.js":{"file":"assets/space-abc.js","imports":["_shared.js"]},"src/snow/main.js":{"file":"assets/snow-abc.js","css":["assets/snow-abc.css"]},"_shared.js":{"file":"assets/shared-abc.js","css":["assets/shared-abc.css"],"imports":["src/space/shell.js"]}}');
     }
 
     protected function tearDown(): void
@@ -41,7 +42,7 @@ final class PageControllerTest extends TestCase
             },
             fn (string $entry): Assets => Assets::load("$this->directory/asset-manifest.json", "$this->directory/hot", $entry),
             new PageCache("$this->directory/cache"),
-            new PageRenderer(dirname(__DIR__, 2) . '/templates/page.php'),
+            new PageRenderer(new Templates(dirname(__DIR__, 2) . '/templates')),
             'https://example.test',
             2026,
         );
@@ -72,7 +73,7 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<link rel="alternate" hreflang="sr" href="https://example.test/sr/">', $html);
         self::assertStringContainsString('<link rel="stylesheet" href="/assets/main-abc.css">', $html);
         self::assertStringContainsString('/images/responsive/flag-gb-24.webp 24w', $html);
-        self::assertStringContainsString('© 2026', $html);
+        self::assertStringContainsString('© 2015 - 2026', $html);
         self::assertStringNotContainsString('<script>alert', $html);
     }
 
@@ -87,16 +88,45 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<a href="/sr/" hreflang="sr" lang="sr" class="is-active" aria-current="page">', $html);
     }
 
+    public function testTermsAndPrivacyAreTextPagesWrittenInTheAdminAndLinkedFromTheFooter(): void
+    {
+        $content = ContentFixture::make([
+            'legal' => [
+                'terms_title' => ['en' => 'Terms & Conditions', 'sr' => 'Uslovi'],
+                'terms_text' => ['en' => "Be nice.\n\n## Accounts\n\n- One <script>x</script> each\n- **No** cheating"],
+                'privacy_title' => ['en' => 'Privacy Policy'],
+                'privacy_text' => ['en' => 'We store little.'],
+            ],
+        ]);
+        $controller = $this->controller($content);
+
+        $terms = $controller->handle('/terms/')['body'];
+        self::assertStringContainsString('<title>Terms &amp; Conditions | ', $terms);
+        self::assertStringContainsString("<h1>Terms &amp; Conditions</h1>\n\t\t\t<p>Be nice.</p>\n<h2>Accounts</h2>\n<ul>\n<li>One &lt;script&gt;x&lt;/script&gt; each</li>\n<li><b>No</b> cheating</li>\n</ul>", $terms);
+        self::assertStringNotContainsString('noindex', $terms);
+        self::assertStringNotContainsString('chat-abc', $terms, 'a text page loads no app');
+        self::assertStringContainsString('<a href="/terms/" aria-current="page">Terms &amp; Conditions</a>', $terms);
+        self::assertStringContainsString('<a href="/privacy/">Privacy Policy</a>', $terms);
+
+        $privacy = $controller->handle('/sr/privacy')['body'];
+        self::assertStringContainsString('<p>We store little.</p>', $privacy, 'falls back to the main language');
+        self::assertStringContainsString('<a href="/sr/terms/">Uslovi</a>', $privacy);
+        self::assertStringContainsString('<a href="/terms/">Terms &amp; Conditions</a>', $controller->handle('/')['body'], 'the home page footer links to them');
+        self::assertSame(404, $controller->handle('/terms/more')['status']);
+    }
+
     public function testChatPagesShareTheSiteHeaderAndFooterAndAddTheChatBundle(): void
     {
         $response = $this->controller($this->content())->handle('/chat/');
         $html = $response['body'];
 
         self::assertSame(200, $response['status']);
-        self::assertStringContainsString('<main id="top" class="wrap chat" data-kind="chat">', $html);
-        self::assertStringContainsString('<a href="/#about">About &amp; me</a>', $html, 'menu links lead back to the home page sections');
+        self::assertStringContainsString('<main id="top" class="wrap chat" data-region="main" data-kind="chat">', $html);
+        self::assertStringNotContainsString('site-nav__links', $html, 'the links to the sections are on the home page only');
         self::assertStringContainsString('<a href="/chat/" hreflang="en" class="is-active" aria-current="page">Chat</a>', $html);
         self::assertStringContainsString('<a href="/sr/chat/" hreflang="sr" lang="sr">', $html, 'the language picker stays on the chat page');
+        self::assertStringContainsString('<a href="https://talkila.blazingsun.space/" target="_blank" rel="noopener">Talkila</a>', $html);
+        self::assertStringContainsString('<a href="https://takovoberry.blazingsun.space/" target="_blank" rel="noopener">Takovoberry</a>', $html);
         self::assertStringContainsString('<footer class="site-footer">', $html);
         self::assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $html);
         self::assertStringContainsString('<link rel="canonical" href="https://example.test/chat/">', $html);
@@ -115,12 +145,18 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('data-kind="video"', $controller->handle('/video-chat')['body']);
         $serbian = $controller->handle('/sr/chat/')['body'];
         self::assertStringContainsString('<html lang="sr">', $serbian);
-        self::assertStringContainsString('<a href="/sr/#about">', $serbian);
+        self::assertStringContainsString('data-home="/sr/"', $serbian);
         self::assertStringContainsString('<a href="/sr/video-chat/" hreflang="en">Video chat</a>', $serbian);
         self::assertSame('/chat/', $controller->handle('/en/chat/')['headers']['Location'] ?? null);
         self::assertSame(404, $controller->handle('/de/chat/')['status']);
         self::assertSame(404, $controller->handle('/srchat')['status']);
         self::assertSame(404, $controller->handle('/chat/x')['status']);
+
+        $bingo = $controller->handle('/games/bingo/')['body'];
+        self::assertStringContainsString('<main id="top" class="wrap chat" data-region="main" data-bingo>', $bingo);
+        self::assertStringContainsString('"/assets/bingo-abc.js"', $bingo);
+        self::assertStringNotContainsString('chat-abc', $bingo);
+        self::assertStringContainsString('<a href="/games/bingo/" hreflang="en" class="is-active" aria-current="page">Bingo</a>', $bingo);
     }
 
     public function testServesFromTheCacheWithoutLoadingContent(): void
@@ -144,5 +180,108 @@ final class PageControllerTest extends TestCase
         self::assertSame(404, $controller->handle('/de/')['status']);
         self::assertSame(404, $controller->handle('/about')['status']);
         self::assertSame(404, $controller->handle('/sr/x')['status']);
+    }
+
+    public function testTheSnowPageHasItsCanvasAndBundle(): void
+    {
+        $html = $this->controller($this->content())->handle('/snow/')['body'];
+
+        self::assertStringContainsString('<main id="top" class="snow" data-region="main" data-snow data-own-sky>', $html);
+        self::assertStringContainsString('<canvas id="snow" aria-hidden="true"></canvas>', $html);
+        self::assertStringContainsString('<title>Snow |', $html);
+        self::assertStringContainsString('"/assets/snow-abc.js"', $html);
+        self::assertStringContainsString('/assets/snow-abc.css', $html);
+        self::assertStringContainsString('<div class="snow__sound" role="group" aria-label="Record player" hidden>', $html);
+    }
+
+    public function testBlazingSunInSpaceAndItsSlotMachineAreFramePages(): void
+    {
+        $controller = $this->controller($this->content());
+        $html = $controller->handle('/space/')['body'];
+
+        self::assertStringContainsString('<main id="top" class="space" data-region="main" data-space data-own-sky>', $html);
+        self::assertStringContainsString('<a href="/space/" hreflang="en" class="is-active" aria-current="page">Blazing Sun in Space</a>', $html);
+        self::assertStringContainsString('"/assets/space-abc.js"', $html);
+        self::assertStringContainsString('"/assets/shared-abc.css"', $html, 'the stylesheet of a chunk the bundle imports');
+        $slot = $controller->handle('/games/slot/')['body'];
+        self::assertStringContainsString('<main id="top" class="space" data-region="main" data-space data-own-sky>', $slot);
+        self::assertStringContainsString('<title>Slot Machine |', $slot);
+        self::assertSame('/sr/games/slot/', json_decode($controller->handle('/sr/games/slot/', true)['body'], true)['url']);
+        self::assertSame(404, $controller->handle('/space/games/')['status'], '/space/ is one page');
+        self::assertSame(404, $controller->handle('/bingo/')['status'], 'the games are under /games/');
+        self::assertSame(404, $controller->handle('/games/slot/x/')['status']);
+    }
+
+    public function testTheGamesPageListsEveryGameAndTheHeaderHasTheMenusOfALoggedInUser(): void
+    {
+        $html = $this->controller($this->content())->handle('/games/')['body'];
+
+        self::assertStringContainsString('<h1 class="products__title">Games</h1>', $html);
+        self::assertStringContainsString('<h3><a href="/games/slot/">Slot Machine</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/games/bingo/">Bingo</a></h3>', $html);
+        self::assertStringContainsString('<a href="/games/" hreflang="en">All games</a>', $html);
+        self::assertStringContainsString('<a href="/profile/#wallet">Wallet</a>', $html);
+        self::assertStringContainsString('<a href="/login/" data-logout>Log out</a>', $html);
+    }
+
+    public function testTheProductsPageListsTheAppsOfThisSiteAndTheProductsOnTheirOwnAddress(): void
+    {
+        $response = $this->controller($this->content())->handle('/products/');
+        $html = $response['body'];
+
+        self::assertSame(200, $response['status']);
+        self::assertStringContainsString('<title>Products | ', $html);
+        self::assertStringNotContainsString('noindex', $html);
+        self::assertStringContainsString('<main id="top" class="wrap products" data-region="main">', $html);
+        self::assertStringContainsString('<h3><a href="/chat/">Chat</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/games/bingo/">Bingo</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/space/">Blazing Sun in Space</a></h3>', $html);
+        self::assertStringNotContainsString('<h3><a href="/login/">', $html, 'the account pages are not products');
+        self::assertStringContainsString('<h3><a href="https://fotobook.blazingsun.space/" target="_blank" rel="noopener">Fotobook</a></h3>', $html);
+        self::assertStringContainsString('<a href="/products/" hreflang="en" class="is-active" aria-current="page">All products</a>', $html);
+        self::assertStringContainsString('<a href="/sr/products/" hreflang="sr" lang="sr">', $html);
+        self::assertStringNotContainsString('src="/assets/chat-abc.js"', $html, 'no app bundle');
+    }
+
+    public function testAnInPageVisitGetsThePageAsJsonWithItsRegionsAndBundles(): void
+    {
+        $controller = $this->controller($this->content());
+        $html = $controller->handle('/chat/');
+        $response = $controller->handle('/chat/', true);
+        $page = json_decode($response['body'], true, 8, JSON_THROW_ON_ERROR);
+
+        self::assertSame(200, $response['status']);
+        self::assertSame('application/json; charset=utf-8', $response['headers']['Content-Type']);
+        self::assertSame('true', $response['headers'][PageController::VISIT_HEADER]);
+        self::assertSame(PageController::VISIT_HEADER, $response['headers']['Vary']);
+        self::assertSame(PageController::VISIT_HEADER, $html['headers']['Vary'], 'caches keep the HTML and the JSON of one address apart');
+        self::assertSame(1, $this->loads, 'the visit is answered from the cached page');
+
+        self::assertSame(['url', 'lang', 'title', 'assets', 'regions'], array_keys($page));
+        self::assertSame(['/chat/', 'en'], [$page['url'], $page['lang']]);
+        self::assertStringStartsWith('Chat |', $page['title']);
+        self::assertSame(['css' => ['/assets/main-abc.css', '/assets/chat-abc.css'], 'js' => ['/assets/main-abc.js', '/assets/chat-abc.js']], $page['assets']);
+        self::assertSame(['nav', 'products-menu', 'languages', 'main', 'legal'], array_keys($page['regions']));
+        self::assertStringStartsWith('<main id="top" class="wrap chat" data-region="main" data-kind="chat">', $page['regions']['main']);
+        self::assertStringContainsString('<h1 class="chat__title">Private chat rooms</h1>', $page['regions']['main']);
+        self::assertStringNotContainsString('<a ', $page['regions']['nav']);
+        self::assertStringContainsString('aria-current="page">Chat</a>', $page['regions']['products-menu']);
+        self::assertStringContainsString('href="/sr/chat/"', $page['regions']['languages']);
+    }
+
+    public function testAnInPageVisitKeepsTextEscapedAndFollowsTheLanguageAndTheUsualStatuses(): void
+    {
+        $controller = $this->controller($this->content());
+
+        $home = json_decode($controller->handle('/', true)['body'], true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame('Site "title"', $home['title']);
+        self::assertStringContainsString('Building <em>digital</em> &lt;script&gt;alert(1)&lt;/script&gt;', $home['regions']['main']);
+        self::assertStringContainsString('<a href="#about">About &amp; me</a>', $home['regions']['nav']);
+
+        $serbian = json_decode($controller->handle('/sr/products/', true)['body'], true, 8, JSON_THROW_ON_ERROR);
+        self::assertSame(['/sr/products/', 'sr'], [$serbian['url'], $serbian['lang']]);
+
+        self::assertSame(301, $controller->handle('/en/chat/', true)['status']);
+        self::assertSame(404, $controller->handle('/nope/', true)['status']);
     }
 }

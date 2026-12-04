@@ -11,13 +11,17 @@ final readonly class Config
 {
     private const array REQUIRED_DB_KEYS = ['host', 'port', 'name', 'user', 'password'];
 
-    /** dist: the built site; uploads: admin uploads; cache: rendered pages; hot: the Vite dev-server file; chat: chat room files. */
-    private const array PATHS = ['dist', 'uploads', 'cache', 'hot', 'chat'];
+    /** dist: the built site; uploads: admin uploads; cache: rendered pages; hot: the Vite dev-server file; chat: chat room files; mail: e-mails written to disk when no SMTP server is configured. */
+    private const array PATHS = ['dist', 'uploads', 'cache', 'hot', 'chat', 'mail'];
+
+    private const array MAIL_KEYS = ['host', 'port', 'username', 'password', 'from_address', 'from_name'];
 
     /**
      * @param array<string, string> $db
      * @param array<string, string> $paths optional overrides, see PATHS
      * @param array{username: string, password_hash: string} $admin empty strings disable the admin login
+     * @param array<string, string> $mail SMTP settings, see MAIL_KEYS; an empty host means "do not send"
+     * @param array{secret: string, webhook_secret: string} $stripe empty strings: the wallet takes no payments
      */
     private function __construct(
         private array $db,
@@ -25,6 +29,8 @@ final readonly class Config
         private string $siteUrl,
         private array $paths,
         private array $admin,
+        private array $mail,
+        private array $stripe,
     ) {
     }
 
@@ -55,6 +61,8 @@ final readonly class Config
         }
         $paths = is_array($values['paths'] ?? null) ? $values['paths'] : [];
         $admin = is_array($values['admin'] ?? null) ? $values['admin'] : [];
+        $mail = is_array($values['mail'] ?? null) ? $values['mail'] : [];
+        $stripe = is_array($values['stripe'] ?? null) ? $values['stripe'] : [];
 
         return new self(
             array_map(static fn (mixed $value): string => (string) $value, array_intersect_key($db, array_flip(self::REQUIRED_DB_KEYS))),
@@ -62,6 +70,8 @@ final readonly class Config
             $siteUrl,
             array_filter(array_map(static fn (mixed $path): string => self::string($path, ''), array_intersect_key($paths, array_flip(self::PATHS))), static fn (string $path): bool => $path !== ''),
             ['username' => self::string($admin['username'] ?? null, ''), 'password_hash' => self::string($admin['password_hash'] ?? null, '')],
+            array_map(static fn (string $key): string => self::string(is_int($mail[$key] ?? null) ? (string) $mail[$key] : ($mail[$key] ?? null), ''), array_combine(self::MAIL_KEYS, self::MAIL_KEYS)),
+            ['secret' => self::string($stripe['secret'] ?? null, ''), 'webhook_secret' => self::string($stripe['webhook_secret'] ?? null, '')],
         );
     }
 
@@ -116,6 +126,39 @@ final readonly class Config
     public function adminPasswordHash(): string
     {
         return $this->admin['password_hash'];
+    }
+
+    /**
+     * SMTP settings for outgoing e-mail, or null when no mail server is configured.
+     * The connection uses implicit TLS (port 465 by default).
+     *
+     * @return array{transport: string, username: string, password: string, from_address: string, from_name: string}|null
+     */
+    public function mail(): ?array
+    {
+        if ($this->mail['host'] === '') {
+            return null;
+        }
+
+        return [
+            'transport' => sprintf('ssl://%s:%d', $this->mail['host'], (int) ($this->mail['port'] !== '' ? $this->mail['port'] : '465')),
+            'username' => $this->mail['username'],
+            'password' => $this->mail['password'],
+            'from_address' => $this->mail['from_address'] !== '' ? $this->mail['from_address'] : $this->mail['username'],
+            'from_name' => $this->mail['from_name'] !== '' ? $this->mail['from_name'] : 'Blazing Sun',
+        ];
+    }
+
+    /** Stripe secret key (sk_…) for the wallet of Blazing Sun in Space; empty: no payments. */
+    public function stripeSecret(): string
+    {
+        return $this->stripe['secret'];
+    }
+
+    /** Signing secret of the Stripe webhook (whsec_…); empty: the webhook answers 503. */
+    public function stripeWebhookSecret(): string
+    {
+        return $this->stripe['webhook_secret'];
     }
 
     private static function string(mixed $value, string $default): string

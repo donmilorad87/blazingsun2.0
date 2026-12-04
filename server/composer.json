@@ -5,10 +5,12 @@
     "license": "proprietary",
     "require": {
         "php": ">=8.5",
+        "ext-dom": "*",
+        "ext-json": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
-        "ext-json": "*",
-        "ext-uri": "*"
+        "ext-uri": "*",
+        "twig/twig": "^3"
     },
     "require-dev": {
         "phpunit/phpunit": "^12.4",

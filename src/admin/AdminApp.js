@@ -13,6 +13,7 @@ const SCREENS = [
 	{ id: 'cv', label: 'Expanded CV', section: 'cv' },
 	{ id: 'contact', label: 'Contact', section: 'contact' },
 	{ id: 'footer', label: 'Footer' },
+	{ id: 'legal', label: 'Terms & privacy' },
 	{ id: 'languages', label: 'Languages & labels' },
 	{ id: 'schema', label: 'Schema graph' },
 ];
@@ -122,6 +123,8 @@ export class AdminApp {
 					menuScreen( this ) );
 			case 'footer':
 				return settingsScreen( this, 'footer', 'Footer', 'Shown as “© {year} {name} · {company}” and “{position} · {country}”.' );
+			case 'legal':
+				return settingsScreen( this, 'legal', 'Terms & privacy', 'The pages /terms/ and /privacy/, linked from the footer. Leave an empty line between blocks. A block starting with “## ” is a heading, lines starting with “- ” make a list, **text** is bold.' );
 			case 'languages':
 				return languagesScreen( this );
 			default:

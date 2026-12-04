@@ -1,20 +1,27 @@
+import { Page } from '../js/Page.js';
 import { ChatCrypto } from './ChatCrypto.js';
 import { MessageVault } from './MessageVault.js';
 import { PeerMesh } from './PeerMesh.js';
 import { Signaling } from './Signaling.js';
 
 const MAX_TEXT_LEN = 2000;
+// Small video: in a mesh everyone uploads their picture once per other person.
+const VIDEO_QUALITY = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } };
 
 // Static markup only: every user-supplied value is added later with textContent.
 const TEMPLATE = `
 	<p class="chat__status" role="status" aria-live="polite" data-status></p>
 	<section class="chat__panel" data-view="unlock" aria-labelledby="chat-unlock-title">
-		<h2 id="chat-unlock-title">Unlock your messages</h2>
-		<p>Messages are saved only in this browser, encrypted with your personal password. The first password you
-		enter becomes your password. It cannot be recovered: if you forget it, erase all messages and start again.</p>
+		<h2 id="chat-unlock-title">Your messages</h2>
+		<p>Messages are never stored in a database or on any server. They are saved only in this browser, encrypted
+		with your personal password. The first password you enter becomes your password. It cannot be recovered:
+		if you forget it, erase all messages and start again.</p>
+		<p>If you want nothing saved at all, not even in this browser, tick the box below. Then you need no personal
+		password, and messages disappear when you leave the room.</p>
 		<form class="chat__form" data-form="unlock">
-			<label>Personal password <input type="password" name="password" required autocomplete="current-password"></label>
-			<button class="chat__button chat__button--primary" type="submit">Unlock</button>
+			<label class="chat__check"><input type="checkbox" name="nosave"> Do not save any messages</label>
+			<label data-password-field>Personal password <input type="password" name="password" required autocomplete="current-password"></label>
+			<button class="chat__button chat__button--primary" type="submit">Continue</button>
 		</form>
 	</section>
 	<section class="chat__panel" data-view="lobby" aria-labelledby="chat-lobby-title" hidden>
@@ -37,9 +44,16 @@ const TEMPLATE = `
 			<h2 id="chat-room-title" data-room-title></h2>
 			<button class="chat__button" type="button" data-leave>Leave room</button>
 		</header>
-		<ul class="chat__peers" aria-label="People in this room" data-peers></ul>
+		<section class="chat__people" aria-labelledby="chat-people-title">
+			<h3 id="chat-people-title">People in this room (<span data-people-count>1</span>)</h3>
+			<ul class="chat__peers" data-peers></ul>
+		</section>
 		<div class="chat__media" data-media hidden>
 			<div class="chat__videos" data-videos></div>
+			<div class="chat__form chat__form--devices" data-devices hidden>
+				<label>Camera <select data-device="video"></select></label>
+				<label>Microphone <select data-device="audio"></select></label>
+			</div>
 			<div class="chat__actions">
 				<button class="chat__button" type="button" aria-pressed="false" data-mute="audio">Mute microphone</button>
 				<button class="chat__button" type="button" aria-pressed="false" data-mute="video">Turn camera off</button>
@@ -67,13 +81,19 @@ export class ChatApp {
 	start() {
 		// After the page's own title and intro.
 		this.root.insertAdjacentHTML( 'beforeend', TEMPLATE );
-		this.#form( 'unlock', ( form ) => this.#unlock( form.password.value ) );
+		this.#form( 'unlock', ( form ) => this.#unlock( form ) );
+		this.root.querySelector( '[name="nosave"]' ).addEventListener( 'change', () => this.#syncUnlockForm() );
 		this.#form( 'enter', ( form, submitter ) => this.#enter( form.room.value.trim(), form.nick.value.trim(), form.password.value, submitter?.value === '1' ) );
 		this.#form( 'send', ( form ) => this.#send( form ) );
 		this.#find( 'leave' ).addEventListener( 'click', () => this.#leave() );
 		this.#find( 'erase' ).addEventListener( 'click', () => this.#guard( () => this.#erase() ) );
 		this.root.querySelectorAll( '[data-mute]' ).forEach( ( button ) => button.addEventListener( 'click', () => this.#toggleTrack( button ) ) );
+		this.root.querySelectorAll( '[data-device]' ).forEach( ( select ) => select.addEventListener( 'change', () => this.#guard( () => this.#switchDevice( select ) ) ) );
+		// A camera or headset was plugged in or removed.
+		navigator.mediaDevices?.addEventListener( 'devicechange', () => this.#guard( () => this.#listDevices() ) );
 		// Tell the others right away when the page closes (otherwise they wait for the timeout).
+		// Leaving for another page without a reload: end the calls and the camera, and tell the others.
+		document.addEventListener( Page.LEAVING, () => this.#closeRoom( true ), { once: true } );
 		window.addEventListener( 'pagehide', () => this.session && this.signaling.leave( this.session.room ).catch( () => {} ) );
 	}
 
@@ -113,10 +133,20 @@ export class ChatApp {
 		this.root.querySelector( `[data-view="${ view }"] input:not([type="hidden"])` )?.focus();
 	}
 
-	async #unlock( password ) {
-		this.vault = await MessageVault.unlock( password );
-		this.root.querySelector( '[data-form="unlock"]' ).reset();
+	/** With "Do not save any messages" ticked there is no vault (and no personal password): nothing is written to this browser. */
+	async #unlock( form ) {
+		this.vault = form.nosave.checked ? null : await MessageVault.unlock( form.password.value );
+		// The checkbox keeps its state: it is the mode until the page is reloaded.
+		form.password.value = '';
 		await this.#showLobby();
+	}
+
+	/** The personal password and the erase button only make sense when messages are saved. */
+	#syncUnlockForm() {
+		const form = this.root.querySelector( '[data-form="unlock"]' );
+		this.#find( 'password-field' ).hidden = form.nosave.checked;
+		form.password.disabled = form.nosave.checked;
+		this.#find( 'erase' ).hidden = form.nosave.checked;
 	}
 
 	async #showLobby() {
@@ -149,15 +179,21 @@ export class ChatApp {
 		} );
 
 		this.#find( 'room-title' ).textContent = room;
-		this.#find( 'peers' ).replaceChildren();
+		// The user list starts with this browser's own user; the others are added as they connect (#onPeer).
+		this.#find( 'peers' ).replaceChildren( Object.assign( document.createElement( 'li' ), { className: 'chat__peer chat__peer--self', textContent: `${ nick } (you)` } ) );
+		this.#countPeople();
 		this.#find( 'videos' ).replaceChildren();
 		this.#find( 'media' ).hidden = ! media;
 		this.root.querySelectorAll( '[data-mute]' ).forEach( ( button ) => button.setAttribute( 'aria-pressed', 'false' ) );
 		this.#find( 'messages' ).replaceChildren();
-		const history = ( await this.vault.all() ).filter( ( message ) => message.kind === this.kind && message.room === room );
+		const history = this.vault ? ( await this.vault.all() ).filter( ( message ) => message.kind === this.kind && message.room === room ) : [];
 		history.forEach( ( message ) => this.#render( message ) );
+		if ( ! this.vault ) {
+			this.#notice( 'Messages are not being saved. They disappear when you leave the room.' );
+		}
 		if ( media ) {
 			this.#video( 'self', `${ nick } (you)`, stream );
+			await this.#listDevices();
 		}
 		this.root.querySelector( '[data-form="enter"]' ).password.value = '';
 		this.#show( 'room' );
@@ -167,13 +203,55 @@ export class ChatApp {
 	/** Camera and microphone, or null (with an explanation) when they are unavailable or refused. */
 	async #camera() {
 		try {
-			// Small video: in a mesh everyone uploads their picture once per other person.
-			return await navigator.mediaDevices.getUserMedia( { audio: true, video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } } } );
+			return await navigator.mediaDevices.getUserMedia( { audio: true, video: VIDEO_QUALITY } );
 		} catch ( error ) {
 			console.warn( '[ChatApp] no camera or microphone', error );
 			this.#status( 'Camera and microphone are not available, so the others cannot see or hear you. You can still watch and write.' );
 			return null;
 		}
+	}
+
+	/** Fills the camera and microphone lists (device names are only known once access was granted). */
+	async #listDevices() {
+		const stream = this.session?.stream;
+		this.#find( 'devices' ).hidden = ! stream;
+		if ( ! stream ) {
+			return;
+		}
+		const devices = await navigator.mediaDevices.enumerateDevices();
+		this.root.querySelectorAll( '[data-device]' ).forEach( ( select ) => {
+			const kind = select.dataset.device;
+			const options = devices
+				.filter( ( device ) => device.kind === `${ kind }input` )
+				.map( ( device, index ) => new Option( device.label || `${ kind === 'video' ? 'Camera' : 'Microphone' } ${ index + 1 }`, device.deviceId ) );
+			select.replaceChildren( ...options );
+			select.value = stream.getTracks().find( ( track ) => track.kind === kind )?.getSettings().deviceId ?? '';
+		} );
+	}
+
+	/** Switches to the chosen camera or microphone; the others keep seeing and hearing without reconnecting. */
+	async #switchDevice( select ) {
+		const { stream, mesh } = this.session;
+		const kind = select.dataset.device;
+		const old = stream.getTracks().find( ( track ) => track.kind === kind );
+		const wanted = { deviceId: { exact: select.value }, ...( kind === 'video' && VIDEO_QUALITY ) };
+		const open = async () => ( await navigator.mediaDevices.getUserMedia( { [ kind ]: wanted } ) ).getTracks()[ 0 ];
+		let fresh;
+		try {
+			fresh = await open();
+		} catch ( error ) {
+			// Phones cannot open two cameras at once: release the current one and try again.
+			console.warn( '[ChatApp] device busy, releasing the current one first', error );
+			old?.stop();
+			fresh = await open();
+		}
+		fresh.enabled = old?.enabled ?? true; // stay muted / camera off
+		await mesh.replaceTrack( old, fresh );
+		if ( old ) {
+			old.stop();
+			stream.removeTrack( old );
+		}
+		stream.addTrack( fresh );
 	}
 
 	async #leave() {
@@ -227,11 +305,11 @@ export class ChatApp {
 		this.#keep( { nick, text, mine: false } ).catch( ( error ) => console.error( '[ChatApp] could not save a message', error ) );
 	}
 
-	/** Shows a message and saves it, encrypted, in this browser. */
+	/** Shows a message and, unless the user chose to save nothing, saves it encrypted in this browser. */
 	async #keep( { nick, text, mine } ) {
 		const message = { kind: this.kind, room: this.session.room, nick, text, mine, at: Date.now() };
 		this.#render( message );
-		await this.vault.add( message );
+		await this.vault?.add( message );
 	}
 
 	#render( { nick, text, mine, at } ) {
@@ -272,9 +350,15 @@ export class ChatApp {
 				item.remove();
 			}
 		}
+		this.#countPeople();
 		if ( this.kind === 'video' ) {
 			this.#video( id, nick, state === 'connected' || state === 'connecting' ? stream : null );
 		}
+	}
+
+	/** People actually in the conversation: this user plus everyone connected. */
+	#countPeople() {
+		this.#find( 'people-count' ).textContent = String( 1 + this.#find( 'peers' ).querySelectorAll( '[data-state="connected"]' ).length );
 	}
 
 	/** Adds, updates or (stream null) removes one video tile. */

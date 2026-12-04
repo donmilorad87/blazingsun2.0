@@ -61,6 +61,12 @@ export class PeerMesh extends EventTarget {
 		}
 	}
 
+	/** Swaps this browser's camera or microphone track on every connection (no reconnect needed). */
+	async replaceTrack( oldTrack, newTrack ) {
+		const senders = [ ...this.peers.values() ].flatMap( ( peer ) => peer.pc.getSenders() ).filter( ( sender ) => sender.track === oldTrack );
+		await Promise.all( senders.map( ( sender ) => sender.replaceTrack( newTrack ) ) );
+	}
+
 	async #poll() {
 		try {
 			const { peers, signals } = await this.signaling.poll( this.room );

@@ -1,0 +1,47 @@
+import '../scss/space.scss';
+import { Page } from '../js/Page.js';
+
+// Blazing Sun in Space keeps the design of the project it came from: its pages are whole documents of their own
+// (server/templates/space), shown in a frame that fills the window, behind this site's header and footer.
+const PAGES = { '/space/': 'home', '/games/slot/': 'slot-machine' };
+// The slot machine is laid out for a 1024px window (its page sets that viewport): on a narrower one it is its own page.
+const SLOT_MIN_WIDTH = 980; // the same test as in frame.js
+
+Page.mount( '[data-space]', ( root ) => {
+	const page = PAGES[ window.location.pathname.replace( /^\/[a-z]{2}(?=\/(space|games)\/)/, '' ) ] ?? 'home';
+	const source = `/api/space/page/${ page }${ window.location.search }`;
+	if ( page === 'slot-machine' && Math.min( window.screen.width, window.innerWidth ) < SLOT_MIN_WIDTH ) {
+		window.location.replace( source );
+		return;
+	}
+	const frame = Object.assign( document.createElement( 'iframe' ), { className: 'space__frame', src: source, title: 'Blazing Sun in Space' } );
+	// Links inside the frame change only the frame: the address bar follows, so a reload opens the same page.
+	frame.addEventListener( 'load', () => {
+		const shown = frame.contentWindow.location.pathname.match( /^\/api\/space\/page\/([a-z-]+)$/ )?.[ 1 ];
+		const address = Object.keys( PAGES ).find( ( path ) => PAGES[ path ] === shown );
+		if ( address && root.isConnected ) {
+			window.history.replaceState( window.history.state, '', address );
+		}
+	} );
+	// The frame fills the window behind the site's header and footer, so the sky is seen through them; its page
+	// keeps its content between them (--site-top and --site-bottom in main.css).
+	const inset = () => {
+		const page = frame.contentDocument?.documentElement;
+		page?.style.setProperty( '--site-top', `${ document.querySelector( '.site-header' )?.offsetHeight ?? 0 }px` );
+		page?.style.setProperty( '--site-bottom', `${ document.querySelector( '.site-footer' )?.offsetHeight ?? 0 }px` );
+	};
+	// The slot machine's full-screen mode takes the whole window: the header and footer step aside.
+	const fullscreen = new MutationObserver( () => document.documentElement.classList.toggle( 'space-fullscreen', frame.contentDocument.body.classList.contains( 'slot-canvas-fullscreen' ) ) );
+	frame.addEventListener( 'load', () => {
+		inset();
+		fullscreen.disconnect();
+		fullscreen.observe( frame.contentDocument.body, { attributes: true, attributeFilter: [ 'class' ] } );
+	} );
+	window.addEventListener( 'resize', inset );
+	document.addEventListener( Page.LEAVING, () => {
+		window.removeEventListener( 'resize', inset );
+		fullscreen.disconnect();
+		document.documentElement.classList.remove( 'space-fullscreen' );
+	}, { once: true } );
+	root.append( frame );
+} );

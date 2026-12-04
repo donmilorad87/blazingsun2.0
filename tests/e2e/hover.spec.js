@@ -100,7 +100,7 @@ test( 'hover only adds background and border: the nav text colour stays the same
 	expect( await link.evaluate( ( el ) => getComputedStyle( el ).color ) ).toBe( before );
 } );
 
-test( 'language dropdown: hovered and active items have the same rounded shape as the nav hover', async ( { page, isMobile } ) => {
+test( 'language dropdown: hovered and active items have the same shape, concentric with the menu, which has its button\'s corners', async ( { page } ) => {
 	await page.locator( '.lang-picker__current' ).click();
 	const item = page.getByRole( 'link', { name: 'Français' } );
 	await item.hover();
@@ -108,16 +108,12 @@ test( 'language dropdown: hovered and active items have the same rounded shape a
 	const radius = ( locator ) => locator.evaluate( ( el ) => getComputedStyle( el ).borderRadius );
 	const hovered = await radius( item );
 	expect( await radius( page.locator( '.lang-picker__menu a.is-active' ) ) ).toBe( hovered );
-	if ( ! isMobile ) {
-		expect( await radius( page.locator( '.site-nav__links a' ).first() ) ).toBe( hovered );
-	}
-	// The dropdown's corners are concentric with its pill rows: item radius (half the row height) + padding.
-	const geometry = await page.locator( '.lang-picker__menu' ).evaluate( ( menu ) => {
-		const row = menu.querySelector( 'a' ).getBoundingClientRect().height;
-		const style = getComputedStyle( menu );
-		return { menuRadius: parseFloat( style.borderRadius ), expected: ( row / 2 ) + parseFloat( style.paddingTop ) };
-	} );
-	expect( Math.abs( geometry.menuRadius - geometry.expected ) ).toBeLessThanOrEqual( 1 );
+	const menu = page.locator( '.lang-picker__menu' );
+	expect( await radius( menu ) ).toBe( await radius( page.locator( '.lang-picker__current' ) ) );
+	expect( parseFloat( await radius( menu ) ) ).toBe( parseFloat( hovered ) + await menu.evaluate( ( el ) => parseFloat( getComputedStyle( el ).paddingTop ) ) );
+	// The menu hangs under its button by the gap between the header's controls.
+	expect( await menu.evaluate( ( el ) => el.getBoundingClientRect().top - el.parentElement.querySelector( 'button' ).getBoundingClientRect().bottom ) ).toBe( 8 );
+	expect( await page.locator( '.lang-picker__current' ).evaluate( ( el ) => getComputedStyle( el ).paddingLeft ) ).toBe( '8px' );
 } );
 
 test( 'contact links get the same hover glass, keeping their border (and text) colour', async ( { page, isMobile } ) => {

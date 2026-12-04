@@ -80,3 +80,18 @@ picture {
 		scroll-behavior: auto;
 	}
 }
+
+// An old project (/old/, /slotm/) shown over the open page: see PageRouter.
+.old-frame {
+	position: fixed;
+	inset: 0;
+	z-index: 2000;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	background: #000;
+}
+
+.has-old-frame {
+	overflow: hidden;
+}

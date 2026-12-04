@@ -14,8 +14,30 @@
 
 	.wrap {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
 		gap: 20px;
+	}
+
+	// Name and company, and below them position and country.
+	&__owner {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	&__legal {
+		display: flex;
+		gap: 16px;
+
+		a {
+			color: inherit;
+
+			&:hover,
+			&[aria-current] {
+				color: var(--text);
+			}
+		}
 	}
 
 	// Fixed height on desktop so the hero can fill exactly the space between header and footer.
@@ -24,17 +46,6 @@
 		align-items: center;
 		height: var(--footer-h);
 		padding-block: 0;
-	}
-
-	@media (max-width: $breakpoint-tablet) {
-		.wrap {
-			display: block;
-		}
-
-		span {
-			display: block;
-			margin-top: 7px;
-		}
 	}
 
 	@media (max-width: $breakpoint-phone) {
@@ -48,8 +59,14 @@
 			gap: 8px;
 		}
 
-		span {
+		span,
+		.site-footer__legal {
 			margin-top: 0;
+		}
+
+		.site-footer__owner {
+			align-items: center;
+			gap: 8px;
 		}
 	}
 }

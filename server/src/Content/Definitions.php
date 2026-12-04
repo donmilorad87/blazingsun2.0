@@ -12,6 +12,7 @@ namespace BlazingSun\Api\Content;
  *   text  — translated plain text           rich  — translated text, only <em> and <b> allowed
  *   plain — one value for every language    url   — link: https://…, http://…, mailto:…, tel:… or #anchor
  *   select — one of `options`               image — id of an uploaded media file
+ *   long  — translated long text in blocks (headings, paragraphs, lists), see LongText
  *
  * @phpstan-type Field array{name: string, label: string, type: string, required: bool, options?: list<string>}
  * @phpstan-type Group array{label: string, max: int, fields: list<Field>}
@@ -24,14 +25,13 @@ final class Definitions
 
     public const int MAX_LANGUAGES = 20;
 
-    public const array SETTING_SCOPES = ['header', 'footer', 'labels'];
+    public const array SETTING_SCOPES = ['header', 'footer', 'labels', 'legal'];
 
     /** @return array<string, Section> slug => section, in page order */
     public static function sections(): array
     {
         return [
             'hero' => self::section('Home banner', '', false, [
-                self::field('before_title', 'Before title', 'text', true),
                 self::field('title', 'Title', 'rich', true),
                 self::field('description', 'Description', 'text', true),
                 self::field('info', 'Small info (below the buttons)', 'text'),
@@ -113,6 +113,13 @@ final class Definitions
                 self::field('position', 'Position', 'text', true),
                 self::field('country', 'Base country', 'text', true),
             ],
+            // The pages /terms/ and /privacy/, linked from the footer.
+            'legal' => [
+                self::field('terms_title', 'Terms and Conditions: title', 'text', true),
+                self::field('terms_text', 'Terms and Conditions: text', 'long', true),
+                self::field('privacy_title', 'Privacy Policy: title', 'text', true),
+                self::field('privacy_text', 'Privacy Policy: text', 'long', true),
+            ],
             'labels' => [
                 self::field('meta_title', 'Page title (browser tab, search results)', 'text', true),
                 self::field('meta_description', 'Meta description', 'text', true),
@@ -125,7 +132,7 @@ final class Definitions
 
     public static function isTranslated(string $type): bool
     {
-        return $type === 'text' || $type === 'rich';
+        return $type === 'text' || $type === 'rich' || $type === 'long';
     }
 
     /**

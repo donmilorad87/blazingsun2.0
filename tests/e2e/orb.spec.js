@@ -75,7 +75,8 @@ test( 'the orb drops in from the top with an animation, then rests at its normal
 	expect( animationName ).toBe( 'orb-arrive' );
 
 	await settled( page );
-	const opacity = Number( await visibleOrb( page ).evaluate( ( img ) => getComputedStyle( img ).opacity ) );
+	// The moon is dimmed, not see-through: the stars are behind it.
+	const opacity = Number( await visibleOrb( page ).locator( '.theme-orb__image' ).evaluate( ( img ) => getComputedStyle( img ).filter.match( /brightness\(([\d.]+)\)/ )[ 1 ] ) );
 	expect( opacity ).toBeGreaterThan( 0.5 );
 	expect( opacity ).toBeLessThan( 0.8 );
 } );

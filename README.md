@@ -5,7 +5,7 @@ Portfolio site of **Milorad Đuković**, Senior Full Stack Web Engineer.
 | Part | Technology |
 |---|---|
 | Frontend | One page, **Vite**, **SCSS**, vanilla JavaScript as **ES6 classes**. Two themes (White Moon / Blazing Sun), one URL per language (`/`, `/sr/`, `/fr/`, …), offline PWA |
-| Backend | **PHP 8.5** (no framework, no runtime Composer dependencies) with **MySQL**; every database operation is a **stored procedure**. PHP renders the page from the CMS content and caches it on disk |
+| Backend | **PHP 8.5** (no framework; **Twig** is the only runtime Composer dependency) with **MySQL**; the SQL lives in the model classes as prepared statements. PHP renders the page from the CMS content with Twig templates and caches it on disk |
 | Admin | **`/adminportal`**: a CMS for every section, the header, footer, languages and labels (vanilla ES6 classes, its own Vite entry) |
 | Local dev | **Docker Compose**: nginx 1.31, PHP-FPM 8.5, MySQL 26.10 |
 | CI/CD | **GitHub Actions**: lint → unit → PHP API → build → E2E on every PR and push; deploy to Hostinger over SSH (rsync, changed files only, maintenance page while it runs) only for release tags (`vX.Y.Z`) |
@@ -52,7 +52,7 @@ npx playwright install chromium            # once, for E2E tests
 npm run build                              # dist/ (site + packaged API)
 npm run docker:up                          # nginx + PHP 8.5 + MySQL → http://local.blazingsun.com
 docker compose exec php composer install   # PHP dev tools (PHPUnit, PHPStan) into server/vendor
-npm run db:migrate                         # create table + stored procedures
+npm run db:migrate                         # create the tables
 
 npm run dev                                # http://localhost:5173, hot reload; /api goes to Docker
 ```
@@ -177,15 +177,15 @@ blazing_sun/
 │   │   ├── page.php              Page front controller: / and /{iso2}/ (cached HTML, else render)
 │   │   └── .htaccess             Sends every /api request to index.php; nothing else is reachable
 │   ├── routes/api.php            Route table (path → controller), admin routes behind AdminAuth
-│   ├── templates/page.php        The public page's HTML
+│   ├── templates/                Twig: page.html.twig (the public pages), emails/ (activate, forgot-password, password-updated)
 │   ├── content/seed.json         The original content, seeded once into an empty CMS
 │   ├── bin/migrate.php           CLI (not deployed): migrate + seed; --fresh wipes *_e2e / *_test databases
 │   ├── dev-router.php            Router for `php -S` (E2E), mirrors nginx/Apache
 │   ├── src/                      namespace BlazingSun\Api\
 │   │   ├── Application.php       Runs the router; turns unexpected errors into a logged, generic 500
-│   │   ├── autoload.php          PSR-4 autoloader for production (no vendor/ on the server)
+│   │   ├── autoload.php          Loads vendor/ (Twig) and the app's own classes
 │   │   ├── Config/               Config (validated settings), ConfigException
-│   │   ├── Database/             Connection (lazy PDO, calls procedures), SqlMigrationRunner
+│   │   ├── Database/             Connection (lazy PDO, prepared statements), SqlMigrationRunner
 │   │   ├── Http/                 Request, Router, JsonResponse
 │   │   ├── Controllers/          VisitController, HealthController, MigrationController, Admin/ (Auth, Content, Media)
 │   │   ├── Content/              Definitions (editable fields), Content (snapshot + fallback), Validator, RichText,
@@ -193,7 +193,9 @@ blazing_sun/
 │   │   ├── Page/                 PageController, PageView, PageRenderer, PageCache, Picture, Assets, SchemaGraph
 │   │   ├── Media/                MediaStore (GD resizing), SvgSanitizer
 │   │   ├── Auth/                 AdminAuth (login, CSRF, rate limit), NativeSession
-│   │   └── Models/               PageVisit, ContentRepository, LoginFailures — via stored procedures
+│   │   ├── Account/              Accounts (register, login, passwords, credits), AccountMails, Avatars, UserStore
+│   │   ├── View/                 Templates (Twig)
+│   │   └── Models/               PageVisit, ContentRepository, LoginFailures, Users — all SQL is here
 │   ├── migrations/               *.sql, all run on every deploy (must be idempotent)
 │   ├── config/config.example.php Template; the real config.php is git-ignored / written at deploy
 │   ├── tests/Unit, tests/Integration   PHPUnit
@@ -279,7 +281,7 @@ POST /api/visits
   → routes/api.php registers routes on Router
   → Application::handle(Request)                  exceptions → error_log + generic 500
   → Router → VisitController::record
-  → PageVisit::record() → CALL sp_page_visit_record()
+  → PageVisit::record() → INSERT … ON DUPLICATE KEY UPDATE
   ← {"total": 1234}   (Content-Type: application/json, Cache-Control: no-store)
 ```
 
@@ -294,23 +296,55 @@ POST /api/visits
 | `GET /api/admin/content` | Field definitions + every value, language, image and the schema graph | JSON |
 | `POST /api/admin/section`, `/settings`, `/menu`, `/languages`, `/languages/delete`, `/languages/main` | Save one form; answer is the new content, or `422 {"error","fields":{path: message}}` | JSON |
 | `POST /api/admin/media` | Upload an image (multipart `file`, `purpose` = `image` or `flag`) | `201 {"id","kind","url",…}` |
+| `GET /api/space/page/…`, `POST /api/space/games/slot-machine`, `GET /api/space/games/slot-machine/history`, `/api/space/wallet/…` | Blazing Sun in Space (see [below](#blazing-sun-in-space-space)) | HTML documents; `{"success","data"}` |
 | anything else | — | `404 {"error":"Not found"}` / `405` with an `Allow` header |
+
+### In-page navigation (SPA)
+
+Pages change without a reload, in the manner of Inertia. `src/js/PageRouter.js` catches clicks on links to other pages of this site and asks the server for the page with the header `X-Blazing-Visit: true`. `PageController` then answers JSON instead of HTML: `{ url, lang, title, assets: { css, js }, regions }`, where `regions` is the HTML of every element marked `data-region` in `server/templates/page.html.twig` (the main content and the parts of the header and footer that differ per page). The router swaps those elements, loads bundles the document does not have yet, and updates the address, title and history (Back, Forward and scroll positions).
+
+- A page's own bundle mounts with `Page.mount( selector, mount )` (`src/js/Page.js`), which runs on load and after every visit; `Page.LEAVING` tells an app to end what is running (the chat closes its room).
+- A normal page load happens when the language changes, when the site was deployed since the page was opened, or when the answer is not such a page. Links to other origins (Talkila, Takovoberry, Fotobook) are never touched.
+- To add a page: add its slug to the route patterns (`PageController`, `public/.htaccess`, `docker/nginx/default.conf`, `server/dev-router.php`, `vite.config.js`) and a branch in the template whose `<main>` has `data-region="main"`.
+
+### Blazing Sun Old (`/old/`)
+
+The 2019 project, kept as it was (its own design, script, accounts and Bingo), in `old/`: see `old/README.md` for the few changes that let it run under `/old/`. The build copies it to `dist/old/`. It has its own PHP backend (`old/controller.php`) and its own tables (`korisnik`, `stranica`, migration `005`); from the site it takes only the database and mail logins (the config file) and the mail classes. 
+
+### Slot Machine Old (`/slotm/`)
+
+The 2020 slot machine, kept as it was, in `slotm/` (see `slotm/README.md`); the build copies it to `dist/slotm/`. Its PHP backend is one file (`slotm/controller.php`), with no database.
+
+### Blazing Sun in Space (`/space/`)
+
+The slot machine project that used to be a Node.js + TypeScript app (Express, Prisma, PostgreSQL), now a product of this site with a PHP backend. Its frontend is kept as it was: the TypeScript and CSS in `src/space/` (Vite compiles them; the only edits are the API addresses, the Stripe redirect and one view transition) and its pages in `server/templates/space/` (the Handlebars views as Twig).
+
+- **Pages.** `/space/` (the opening crawl and the sky, for fun) and the slot machine at `/games/slot/` are pages of the site (`data-space`); `src/space/shell.js` shows the product's own document (`GET /api/space/page/{home|slot-machine}`, `SpacePageController`) in a frame that fills the window, behind the site's glass header and footer. The product has no header, account menu or footer of its own; the background's buttons (Space Controlls, Opening Crawl, Win Animation) stand in a rail on the left side. The slot machine is laid out for a 1024px window: on a narrower screen it opens as its own page, without the frame.
+- **Games.** `/games/` lists every game: the slot machine (`/games/slot/`) and Bingo (`/games/bingo/`). A logged-in user has them in the header's Games menu.
+- **Account and credits.** The player is the site's account (`/login/`, `/profile/`); there is no separate registration. The game is played with the account's credits (one slot coin = one credit), the same ones Bingo uses.
+- **Game.** `Space/SlotGame.php` (reels, lines, joker, odds) and `Space/MiniGame.php` (tickets, odds; the draw is `BingoGame::draw`) are pure functions pinned by the unit tests to the numbers of the Node and Rust versions. `POST /api/space/games/slot-machine` takes `{action: slot_spin | slot_minigame | slot_history | slot_stats}` and answers `{success, data}` or `{success: false, message}`, as the game's scripts expect.
+- **Wallet.** The site's one wallet, for Bingo and the slot machine: the **Wallet** tab of `/profile/` shows the product's wallet page (`GET /api/space/page/wallet`) in a frame. Credits are bought through Stripe Checkout (`Space/Stripe.php`, no SDK; `Space/Wallet.php`): one credit costs one cent. A paid session is credited once (`space_topups`), whether the player's return or the webhook (`POST /api/space/wallet/stripe/webhook`, signature checked) reports it first. Keys: `STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET` in `.env` (test keys for development). Without them the wallet shows "Stripe configured: no" and takes no payments; the deploy does not set them.
+- **Left out** of the Node project: its own login, registration and profile (the site's are used) and the Brand Compliance Checker.
+
+### Old projects and the in-page navigation
+
+Both old projects are whole documents with their own scripts and styles, so they cannot be swapped into the page. A link to `/old/` or `/slotm/` instead opens them in a full-screen frame over the open page (`PageRouter`, `.old-frame`): nothing reloads, the address and history follow, Back closes the frame. Their logo posts the message `blazing:home` to the site, which closes the frame and shows its home page. Opened directly or reloaded, they are their own page and the logo is a normal link.  On windows narrower than 980px they are not framed (both were laid out for a desktop window) and load as their own page. Page changes and the frame use view transitions (a cross-fade) where the browser has them and the visitor did not ask for reduced motion. While framed, the address bar stays at `/old/` or `/slotm/` whatever is open inside.
 
 ### Database
 
-All database access goes through **stored procedures** created by migrations. The application never sends ad-hoc SQL, and `Connection::call()` / `callScalar()` only accept names matching `sp_[a-z0-9_]+` (parameters are bound).
+All SQL is written in the model classes (`server/src/Models/`) as prepared statements with bound parameters, through `Connection::select()`, `scalar()` and `execute()`. Changes that span several statements run in `Connection::transaction()`.
 
-| Object | Definition |
+| Table | Definition |
 |---|---|
-| `page_visits` table | `visit_date DATE PK`, `visits INT UNSIGNED`, `updated_at`. One row per day, so the total is the sum and daily history comes for free |
-| `sp_page_visit_record()` | Adds 1 to today's row (insert or update) and returns the all-time total |
-| `sp_page_visit_total()` | Returns the all-time total |
-| `languages`, `sections`, `items`, `content_values`, `media`, `site_meta`, `login_failures` | CMS content (`002_create_content.sql`). Every text is a `content_values` row keyed by scope (`section:about`, `item:12`, `header`, `footer`, `labels`), field and language (`''` = not translated) |
-| `sp_language_*`, `sp_section_*`, `sp_item_*`, `sp_value_*`, `sp_media_*`, `sp_meta_*`, `sp_login_failure_*` | The only way the PHP code reads or changes them |
+| `page_visits` | `visit_date DATE PK`, `visits INT UNSIGNED`, `updated_at`. One row per day, so the total is the sum and daily history comes for free |
+| `languages`, `sections`, `items`, `content_values`, `media`, `site_meta`, `login_failures` | CMS content (`002_create_content.sql`). Every text is a `content_values` row keyed by scope (`section:about`, `item:12`, `header`, `footer`, `labels`, `legal`), field and language (`''` = not translated) |
+| `users` | Blazing Sun accounts (`003_create_users.sql`): username, e-mail, argon2id password hash, activation and reset token hashes, profile picture, play credits |
+| `credit_transactions` | Every change of an account's credits (welcome gift, added credits, each bingo draw, slot spin, mini game and Stripe top-up) with the balance after it: the wallet history on `/profile/` |
+| `space_spins`, `space_stripe_customers`, `space_topups` | Blazing Sun in Space (`006_create_space.sql`): every spin with its mini game, the Stripe customer and default card of an account, and the paid Checkout sessions already credited |
 
-Tables and every string procedure parameter are declared `utf8mb4_unicode_ci` explicitly: parameters otherwise take the database default, which differs between MySQL and MariaDB hosts and breaks `=` comparisons. The integration suite passes on MySQL 26.10 and MariaDB 11.4.
+Tables are declared `utf8mb4_unicode_ci` explicitly. The integration suite passes on MySQL 26.10 and MariaDB 11.4.
 
-**Migrations** (`server/migrations/*.sql`) all run, in name order, on every deploy. Every migration **must be idempotent**: use `CREATE TABLE IF NOT EXISTS`, `DROP PROCEDURE IF EXISTS` + `CREATE PROCEDURE`, `ADD COLUMN IF NOT EXISTS`, and so on. Separate the statements in a file with a line containing only `-- statement-break`, because procedure bodies contain `;`.
+**Migrations** (`server/migrations/*.sql`) all run, in name order, on every deploy. Every migration **must be idempotent**: use `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, and so on. Separate the statements in a file with a line containing only `-- statement-break`.
 
 ### PHP 8.5 features used
 
@@ -372,7 +406,7 @@ How it works:
 | Frontend unit | `node:test` | Node | PreferenceStore; image sets match the CMS seed; admin helpers (item moves, missing translations, schema graph) |
 | Frontend E2E | Playwright (Chromium desktop + Pixel 7, then admin) | built `dist/` + PHP + MySQL | Rendering, images, nav, theme, language URLs, hreflang/canonical, JSON-LD graph, valid HTML, mobile layout, service worker, visit counter; then the admin portal: login, edits in two languages, items, validation, menu, uploads, add/delete a language |
 | PHP unit | PHPUnit 12 | PHP 8.5 | Config, URI parsing, router, JSON, migration auth; validation, rich text, translation fallback, page rendering/escaping/cache, admin auth (CSRF, rate limit, idle timeout), SVG sanitizer, image detection |
-| PHP integration | PHPUnit 12 | PHP 8.5 + MySQL | Migrations idempotent; procedures; seed; saving sections/items/menu/settings; languages add/main/delete |
+| PHP integration | PHPUnit 12 | PHP 8.5 + MySQL | Migrations idempotent; accounts and credits; seed; saving sections/items/menu/settings; languages add/main/delete |
 | API smoke | `scripts/ci/api-smoke-test.sh` | `php -S` + MySQL over HTTP | Every endpoint, status code and body; config not reachable; `no-store` header |
 | PHP static | `php -l`, PHPStan level 8 | PHP 8.5 | Syntax, types, discarded `#[\NoDiscard]` results |
 
@@ -476,7 +510,7 @@ Optional: **Settings → Branches → Add rule for `master`**, then require the 
 ### One-time Hostinger setup
 
 1. **hPanel → Websites → blazingsun.space → Advanced → PHP Configuration**, and select **PHP 8.5**. The API uses PHP 8.5 syntax and won't run on older versions.
-2. Create the database and its user in hPanel → Databases (already done for this site). The deploy creates the tables and procedures and seeds the content itself.
+2. Create the database and its user in hPanel → Databases (already done for this site). The deploy creates the tables and seeds the content itself.
 3. In the PHP configuration, make sure **GD** is enabled (WebP variants of uploads; `/api/health` reports `"webp"`) and `upload_max_filesize` is at least **8M** (animated hero images).
 4. Add the [secrets](#github-repository-secrets), including `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
 
@@ -585,8 +619,8 @@ rsync sends only files whose content changed and never deletes anything: `public
 **Add an API endpoint**
 
 1. Write a PHPUnit test first.
-2. If it needs data, write a migration in `server/migrations/NNN_name.sql` with the table changes and an `sp_…` procedure.
-3. Add a model method that calls `Connection::call('sp_…', [$params])`.
+2. If it needs data, write a migration in `server/migrations/NNN_name.sql` with the table changes.
+3. Add a model method with the SQL (`Connection::select()` / `scalar()` / `execute()`, parameters always bound).
 4. Add a controller.
 5. Register the route in `server/routes/api.php`.
 6. Add a line to `scripts/ci/api-smoke-test.sh`.
@@ -630,3 +664,9 @@ Edit `src/scss/_tokens.scss` only.
 | Admin: `Too many failed logins` | 5 wrong passwords from your IP within 15 minutes; wait, or delete the rows in `login_failures` |
 | Upload: `413 Request Entity Too Large` | Raise `upload_max_filesize` / `post_max_size` in hPanel (≥ 8M) |
 | Stylelint complains about colour notation | `npx stylelint "src/**/*.scss" --fix` |
+
+## Snow page music
+
+`/snow/` plays `public/audio/snow.mp3` (button in the top right corner). The file is a commercial recording and is
+git-ignored: it is not in the repository, and a deploy carries it only if it is in `public/audio/` on the machine
+that builds. Without the file the button hides itself. Publishing the track needs a licence from its rights holders.

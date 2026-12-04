@@ -42,9 +42,15 @@ for ( const [ name, selector ] of [
 	} );
 }
 
-test( 'no wasted downloads: one large orb file at most, nothing requested twice, no fallback formats', async ( { page } ) => {
+test( 'the other theme\'s orb is fetched after the entrance, before any theme switch', async ( { page } ) => {
+	await expect.poll( () => page.imageRequests.filter( ( path ) => /\/sun-(240|330|426)\.webp$/.test( path ) ).length ).toBe( 1 );
+	expect( await orbFile( page ) ).toMatch( /\/moon-\d+\.webp$/ );
+} );
+
+test( 'no wasted downloads: one large orb file per theme at most, nothing requested twice, no fallback formats', async ( { page } ) => {
+	await page.waitForFunction( () => document.documentElement.dataset.orb === 'idle' );
 	const large = page.imageRequests.filter( ( path ) => /-(240|330|426)\./.test( path ) );
-	expect( large.length, large.join( ', ' ) ).toBeLessThanOrEqual( 1 );
+	expect( large.length, large.join( ', ' ) ).toBeLessThanOrEqual( 2 );
 	expect( new Set( page.imageRequests ).size ).toBe( page.imageRequests.length );
 	expect( page.imageRequests.filter( ( path ) => ! path.endsWith( '.webp' ) ) ).toEqual( [] );
 } );

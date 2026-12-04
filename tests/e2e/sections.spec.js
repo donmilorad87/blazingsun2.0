@@ -7,8 +7,10 @@ test.beforeEach( async ( { page } ) => {
 
 const chooseLanguage = async ( page, name ) => {
 	await page.locator( '.lang-picker__current' ).click();
+	const before = page.url();
 	await page.getByRole( 'link', { name } ).click();
-	await page.waitForLoadState( 'domcontentloaded' );
+	// A language is another address: wait for it (the load state alone can still be the old page's).
+	await page.waitForURL( ( url ) => url.href !== before, { waitUntil: 'domcontentloaded' } );
 };
 
 test( 'the expanded CV section is translated (Serbian and French)', async ( { page } ) => {
@@ -48,7 +50,6 @@ test( 'every section description sits below its title, left-aligned with it', as
 
 test( 'the hero banner reads naturally in every language', async ( { page } ) => {
 	const hero = {
-		kicker: page.locator( '.hero .eyebrow' ),
 		title: page.locator( '.hero h1' ),
 		lead: page.locator( '.hero__lead' ),
 		primary: page.locator( '.hero .btn--primary' ),
@@ -60,16 +61,15 @@ test( 'the hero banner reads naturally in every language', async ( { page } ) =>
 	await expect( hero.title.locator( 'em' ) ).toHaveText( 'digital' );
 
 	await chooseLanguage( page, 'Srpski' );
-	await expect( hero.kicker ).toHaveText( 'Senior full-stack web inženjer' );
+	await expect( page.locator( '.hero .eyebrow' ) ).toHaveCount( 0 );
 	await expect( hero.title ).toHaveText( 'Gradimo digitalne sisteme' );
 	await expect( hero.title.locator( 'em' ) ).toHaveText( 'digitalne' );
-	await expect( hero.lead ).toContainText( 'više od 15 godina iskustva' );
+	await expect( hero.lead ).toContainText( 'senior full-stack inženjer koji razvija' );
 	await expect( hero.primary ).toHaveText( 'Sarađujmo ↗' );
 	await expect( hero.secondary ).toHaveText( 'Pogledajte projekte' );
 	await expect( hero.available ).toHaveText( 'Iz Gornjeg Milanovca, Srbija · Otvoren za ambiciozne projekte' );
 
 	await chooseLanguage( page, 'Français' );
-	await expect( hero.kicker ).toHaveText( 'Ingénieur web full-stack senior' );
 	await expect( hero.title ).toHaveText( 'Construire des systèmes numériques' );
 	await expect( hero.title.locator( 'em' ) ).toHaveText( 'numériques' );
 	await expect( hero.primary ).toHaveText( 'Travaillons ensemble ↗' );
@@ -89,7 +89,8 @@ for ( const height of [ 900, 1200 ] ) {
 			return {
 				heroTop: Math.round( hero.top - header.bottom ),
 				heroFillsGap: Math.round( hero.height - ( window.innerHeight - header.height - footer.height ) ),
-				gridOffCentre: Math.round( ( grid.top + ( grid.height / 2 ) ) - ( hero.top + ( hero.height / 2 ) ) ),
+				// "|| 0": half a pixel above the centre rounds to -0, which is not equal to 0.
+				gridOffCentre: Math.round( ( grid.top + ( grid.height / 2 ) ) - ( hero.top + ( hero.height / 2 ) ) ) || 0,
 			};
 		} );
 		expect( await measure() ).toEqual( { heroTop: 0, heroFillsGap: 0, gridOffCentre: 0 } );

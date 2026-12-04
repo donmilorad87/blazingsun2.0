@@ -43,6 +43,28 @@ test( 'desktop: the orb follows the glow spot when the window is resized', async
 	} ).toBeLessThanOrEqual( 3 );
 } );
 
+test( 'desktop: the sun/moon is in the same place on every page, loaded directly or visited in-page', async ( { page, isMobile } ) => {
+	test.skip( isMobile, 'desktop layout only' );
+	const orbCentre = async () => {
+		await orbSettled( page );
+		const centre = await centreOf( page.locator( '.theme-orb:visible' ) );
+		return { x: Math.round( centre.x ), y: Math.round( centre.y ) };
+	};
+	await page.goto( '/' );
+	const home = await orbCentre();
+
+	// In-page visit to a page without a hero.
+	await page.getByRole( 'button', { name: 'Products' } ).click();
+	await page.locator( '#products-menu' ).getByRole( 'link', { name: 'Chat', exact: true } ).click();
+	await expect( page ).toHaveURL( /\/chat\/$/ );
+	expect( await orbCentre() ).toEqual( home );
+
+	for ( const path of [ '/terms/', '/chat/', '/games/bingo/', '/login/' ] ) {
+		await page.goto( path );
+		expect( await orbCentre(), path ).toEqual( home );
+	}
+} );
+
 test( 'the hero glow spot has no background blob or blur any more', async ( { page } ) => {
 	await page.goto( '/' );
 	const after = await page.locator( '.hero__glow' ).evaluate( ( el ) => {
@@ -63,16 +85,18 @@ test( 'moon glows pure white, sun glows the palest yellow', async ( { page } ) =
 	await expect.poll( glow ).toMatch( /^rgb\(255, 254, 240\)/ );
 } );
 
-test( 'cards, header, footer and language menu share the same light glass', async ( { page } ) => {
+test( 'cards, header and footer share the same light glass; a dropdown frosts the page under it more', async ( { page } ) => {
 	await page.goto( '/' );
 	await page.locator( '.lang-picker__current' ).click();
-	const glass = await page.evaluate( () => [ '.site-header::before', '.site-footer', '.lang-picker__menu', '.card', '.stat', '.job', '.quote', '.about__copy', '.project', '.cv-card', '.contact__box' ]
+	const glass = await page.evaluate( () => [ '.site-header::before', '.site-footer', '.card', '.stat', '.job', '.quote', '.about__copy', '.project', '.cv-card', '.contact__box' ]
 		.map( ( selector ) => {
 			const [ element, pseudo ] = selector.split( '::' );
 			const style = getComputedStyle( document.querySelector( element ), pseudo ? `::${ pseudo }` : null );
 			return { selector, background: style.backgroundColor, blur: style.backdropFilter };
 		} ) );
 
+	// A menu hangs over the page's content, not over the header's dark edge.
+	expect( await page.locator( '.lang-picker__menu' ).evaluate( ( menu ) => getComputedStyle( menu ).backdropFilter ) ).toMatch( /^blur\(18px\)/ );
 	const [ first ] = glass;
 	for ( const surface of glass ) {
 		expect( surface, surface.selector ).toEqual( { ...first, selector: surface.selector } );

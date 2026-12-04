@@ -39,7 +39,8 @@ test( 'the glow comes from behind the disc: a disc-sized circle behind the image
 		expect( Math.abs( glow.diameter - ( ( glow.orbWidth * SUN_DISC ) - ( 2 * GLOW_INSET ) ) ) ).toBeLessThanOrEqual( 2 );
 		expect( glow.diameter ).toBeLessThan( glow.orbWidth );
 		expect( glow.imgShadow ).toBe( 'none' );
-		expect( glow.imgFilter ).toBe( 'none' );
+		// No glow filter on the image; the moon is only dimmed (so the stars stay behind it), the animated sun has none.
+		expect( glow.imgFilter ).toMatch( theme === 'dark' ? /^brightness\(0\.\d+\)$/ : /^none$/ );
 	}
 } );
 

@@ -9,6 +9,7 @@ use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
 use BlazingSun\Api\Page\PageController;
 use BlazingSun\Api\Page\PageRenderer;
+use BlazingSun\Api\View\Templates;
 
 // Front controller for the public pages: / and /{iso2}/ (and chat/, video-chat/ under them) are rewritten here (root .htaccess, nginx, php -S router).
 // Deployed: public_html/api/page.php, so the built site is one level up. In the repo: server/public/page.php.
@@ -31,12 +32,13 @@ try {
         static fn () => (new ContentRepository(new Connection($config)))->snapshot(),
         static fn (string $entry) => Assets::load($dist . '/asset-manifest.json', $config->path('hot', $root . '/storage/hot'), $entry),
         new PageCache($config->path('cache', $root . '/storage/cache')),
-        new PageRenderer($root . '/templates/page.php'),
+        new PageRenderer(new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig')),
         $config->siteUrl(),
         (int) gmdate('Y'),
     );
     $uri = $_SERVER['REQUEST_URI'] ?? '/';
-    $response = $controller->handle((string) (parse_url(is_string($uri) ? $uri : '/', PHP_URL_PATH) ?: '/'));
+    // The browser's PageRouter asks for the page as JSON (an in-page visit) with this header.
+    $response = $controller->handle((string) (parse_url(is_string($uri) ? $uri : '/', PHP_URL_PATH) ?: '/'), ($_SERVER['HTTP_X_BLAZING_VISIT'] ?? '') === 'true');
     $send($response['status'], $response['headers'], $response['body']);
 } catch (Throwable $error) {
     error_log(sprintf('[page] %s in %s:%d', $error->getMessage(), $error->getFile(), $error->getLine()));

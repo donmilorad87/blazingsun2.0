@@ -128,9 +128,9 @@ export class FieldInput {
 	}
 
 	control( id, value ) {
-		const long = this.field.type === 'rich' || LONG_FIELDS.has( this.field.name );
+		const long = this.field.type === 'rich' || this.field.type === 'long' || LONG_FIELDS.has( this.field.name );
 		return long
-			? h( 'textarea', { id, class: 'field__input', rows: 3, value } )
+			? h( 'textarea', { id, class: 'field__input', rows: this.field.type === 'long' ? 24 : 3, value } )
 			: h( 'input', { id, class: 'field__input', type: 'text', value, autocomplete: 'off' } );
 	}
 

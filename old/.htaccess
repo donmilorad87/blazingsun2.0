@@ -1,0 +1,12 @@
+# 2026: Blazing Sun Old lives in this folder. Its own pages (naslovna, bingo, aktivacija-naloga) are drawn by
+# script.js, so every address that is not a file gets index.html. The PHP classes, config and SQL error logs in
+# core/ are never served.
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+	RewriteEngine On
+	RewriteRule ^core(/|$) - [F,L]
+	RewriteCond %{REQUEST_FILENAME} !-f
+	RewriteRule ^ index.html [L]
+</IfModule>
