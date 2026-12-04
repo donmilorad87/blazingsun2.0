@@ -14,7 +14,7 @@ if ($path === '/api' || str_starts_with($path, '/api/')) {
     require __DIR__ . '/public/index.php';
     return true;
 }
-if (preg_match('~^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/slot|terms|privacy|space|snow)/?)?$~', $path) === 1) {
+if (preg_match('~^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/slot|games/roulette|games/roulette-2|games/roulette-3|terms|privacy|space|snow)/?)?$~', $path) === 1) {
     require __DIR__ . '/public/page.php';
     return true;
 }

@@ -3,7 +3,9 @@ import { Page } from '../js/Page.js';
 
 // Blazing Sun in Space keeps the design of the project it came from: its pages are whole documents of their own
 // (server/templates/space), shown in a frame that fills the window, behind this site's header and footer.
-const PAGES = { '/space/': 'home', '/games/slot/': 'slot-machine' };
+const PAGES = { '/space/': 'home', '/games/slot/': 'slot-machine', '/games/roulette/': 'roulette', '/games/roulette-2/': 'roulette-2', '/games/roulette-3/': 'roulette-3' };
+// Roulette 3 is a table that takes the whole window: the site's header and footer step aside, as for a full screen.
+const BARE = [ 'roulette-3' ];
 // The slot machine is laid out for a 1024px window (its page sets that viewport): on a narrower one it is its own page.
 const SLOT_MIN_WIDTH = 980; // the same test as in frame.js
 
@@ -17,7 +19,7 @@ Page.mount( '[data-space]', ( root ) => {
 	const frame = Object.assign( document.createElement( 'iframe' ), { className: 'space__frame', src: source, title: 'Blazing Sun in Space' } );
 	// Links inside the frame change only the frame: the address bar follows, so a reload opens the same page.
 	frame.addEventListener( 'load', () => {
-		const shown = frame.contentWindow.location.pathname.match( /^\/api\/space\/page\/([a-z-]+)$/ )?.[ 1 ];
+		const shown = frame.contentWindow.location.pathname.match( /^\/api\/space\/page\/([a-z0-9-]+)$/ )?.[ 1 ];
 		const address = Object.keys( PAGES ).find( ( path ) => PAGES[ path ] === shown );
 		if ( address && root.isConnected ) {
 			window.history.replaceState( window.history.state, '', address );
@@ -31,8 +33,13 @@ Page.mount( '[data-space]', ( root ) => {
 		page?.style.setProperty( '--site-bottom', `${ document.querySelector( '.site-footer' )?.offsetHeight ?? 0 }px` );
 	};
 	// The slot machine's full-screen mode takes the whole window: the header and footer step aside.
-	const fullscreen = new MutationObserver( () => document.documentElement.classList.toggle( 'space-fullscreen', frame.contentDocument.body.classList.contains( 'slot-canvas-fullscreen' ) ) );
+	const aside = () => {
+		const shown = frame.contentWindow.location.pathname.split( '/' ).pop();
+		document.documentElement.classList.toggle( 'space-fullscreen', BARE.includes( shown ) || frame.contentDocument.body.classList.contains( 'slot-canvas-fullscreen' ) );
+	};
+	const fullscreen = new MutationObserver( aside );
 	frame.addEventListener( 'load', () => {
+		aside();
 		inset();
 		fullscreen.disconnect();
 		fullscreen.observe( frame.contentDocument.body, { attributes: true, attributeFilter: [ 'class' ] } );

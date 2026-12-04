@@ -10,7 +10,7 @@ final class MigrationsTest extends DatabaseTestCase
     {
         $applied = $this->migrator()->run();
 
-        self::assertSame(['001_create_page_visits.sql', '002_create_content.sql', '003_create_users.sql', '004_drop_stored_procedures.sql', '005_create_old_blazing_sun.sql', '006_create_space.sql'], $applied);
+        self::assertSame(['001_create_page_visits.sql', '002_create_content.sql', '003_create_users.sql', '004_drop_stored_procedures.sql', '005_create_old_blazing_sun.sql', '006_create_space.sql', '007_create_roulette.sql'], $applied);
         self::assertSame($applied, $this->migrator()->run());
     }
 

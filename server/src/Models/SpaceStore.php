@@ -8,14 +8,18 @@ use BlazingSun\Api\Database\Connection;
 use BlazingSun\Api\Space\SlotGame;
 
 /**
- * What Blazing Sun in Space keeps: the spins of the slot machine (space_spins), the Stripe customers and the paid
- * top-ups of the wallet, and the pages of an account's credit history (credit_transactions).
+ * What Blazing Sun in Space keeps: the spins of the slot machine (space_spins), what was played on the roulette
+ * (space_roulette_history), the Stripe customers and the paid top-ups of the wallet, and the pages of an account's
+ * credit history (credit_transactions).
  *
  * @phpstan-import-type SpinRequest from SlotGame
  * @phpstan-import-type SpinResult from SlotGame
  */
 final readonly class SpaceStore
 {
+    /** The "result" of a roulette history row that is not a spin: credits added from the game. */
+    public const string ROULETTE_CREDIT = 'credit';
+
     public function __construct(private Connection $connection)
     {
     }
@@ -82,6 +86,37 @@ final readonly class SpaceStore
             'reward_mode' => (string) $row['reward_mode'],
             'game_mode' => (string) $row['game_type'],
             'timestamp' => gmdate('Y-m-d\TH:i:s.000\Z', (int) $row['at']),
+        ], $rows)];
+    }
+
+    /**
+     * One row of the roulette's history: a spin with its result, or credits added from the game (ROULETTE_CREDIT).
+     *
+     * @param array{bets: list<array<string, mixed>>, meta: array<string, int>} $record
+     */
+    public function saveRoulette(int $userId, string $number, int $stake, int $payout, array $record): void
+    {
+        assert($stake >= 0 && $payout >= 0, 'amounts are never negative');
+        $this->connection->execute(
+            'INSERT INTO space_roulette_history (user_id, event_type, result_number, total_stake, payout, bets_json) VALUES (?, ?, ?, ?, ?, ?)',
+            [$userId, $number === self::ROULETTE_CREDIT ? 'credit' : 'game', $number, $stake, $payout, json_encode($record, JSON_THROW_ON_ERROR)],
+        );
+    }
+
+    /** @return array{total: int, items: list<array<string, mixed>>} one page of an account's roulette history, newest first, as the game's page reads it */
+    public function rouletteHistory(int $userId, int $limit, int $offset): array
+    {
+        assert($limit > 0 && $offset >= 0, 'a page of the history');
+        $rows = $this->connection->select('SELECT id, event_type, result_number, total_stake, payout, bets_json, UNIX_TIMESTAMP(created_at) AS at FROM space_roulette_history WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?', [$userId, $limit, $offset]);
+
+        return ['total' => (int) $this->connection->scalar('SELECT COUNT(*) FROM space_roulette_history WHERE user_id = ?', [$userId]), 'items' => array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'event_type' => (string) $row['event_type'],
+            'result_number' => (string) $row['result_number'],
+            'total_stake' => (int) $row['total_stake'],
+            'payout' => (int) $row['payout'],
+            'bets_json' => (string) $row['bets_json'],
+            'created_at' => gmdate('Y-m-d\TH:i:s.000\Z', (int) $row['at']),
         ], $rows)];
     }
 

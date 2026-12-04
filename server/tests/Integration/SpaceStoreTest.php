@@ -42,6 +42,19 @@ final class SpaceStoreTest extends DatabaseTestCase
         self::assertSame(0, $this->store->stats(2)['total_spins']);
     }
 
+    public function testTheRouletteHistoryKeepsSpinsAndAddedCreditsNewestFirst(): void
+    {
+        $this->store->saveRoulette(1, '00', 30, 0, ['bets' => [['type' => 'color', 'value' => 'red']], 'meta' => ['bet_multiplier' => 3]]);
+        $this->store->saveRoulette(1, SpaceStore::ROULETTE_CREDIT, 0, 1000, ['bets' => [], 'meta' => ['amount' => 1000]]);
+
+        $page = $this->store->rouletteHistory(1, 1, 0);
+        self::assertSame(2, $page['total']);
+        self::assertSame(['id' => 2, 'event_type' => 'credit', 'result_number' => 'credit', 'total_stake' => 0, 'payout' => 1000, 'bets_json' => '{"bets":[],"meta":{"amount":1000}}'], array_diff_key($page['items'][0], ['created_at' => 0]));
+        self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z$/', $page['items'][0]['created_at']);
+        self::assertSame(['game', '00', 30], array_values(array_intersect_key($this->store->rouletteHistory(1, 1, 1)['items'][0], ['event_type' => 0, 'result_number' => 0, 'total_stake' => 0])));
+        self::assertSame(['total' => 0, 'items' => []], $this->store->rouletteHistory(2, 16, 0));
+    }
+
     public function testTheCreditHistoryIsPagedAndATopupIsClaimedOnce(): void
     {
         (new Users($this->connection))->changeCredits(1, 'slot', 100, 0, 'Slot machine: staked 100, won 0', 10_000);

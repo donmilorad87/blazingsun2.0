@@ -24,11 +24,187 @@ async function logIn( page, username ) {
 	await post( 'login', { username, password: PASSWORD } );
 }
 
-test( 'visitors are sent to the login page and come back to the product', async ( { page } ) => {
+test( 'visitors see the slot machine; playing sends them to the login page, which leads back', async ( { page, isMobile } ) => {
+	test.setTimeout( 120_000 );
 	await page.goto( '/games/slot/' );
-	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/slot\/$/ );
-	expect( ( await page.request.post( '/api/space/games/slot-machine', { data: { action: 'slot_spin' } } ) ).status() ).toBe( 401 );
+	// On a phone the machine is its own page (see below); either way it shows what a new account starts with.
+	const machine = isMobile ? page.locator( '#slotMachineRoot' ) : page.frameLocator( 'iframe.space__frame' ).locator( '#slotMachineRoot' );
+	await expect( machine.locator( '#credits' ) ).toHaveText( String( GIFT ) );
+	await expect( page ).toHaveURL( isMobile ? /\/api\/space\/page\/slot-machine$/ : /\/games\/slot\/$/ );
+	const play = async ( action ) => page.request.post( '/api/space/games/slot-machine', { data: { action } } );
+	expect( ( await play( 'slot_spin' ) ).status() ).toBe( 401 );
+	expect( ( await play( 'slot_minigame' ) ).status() ).toBe( 401 );
+	expect( ( await ( await play( 'slot_stats' ) ).json() ).data.total_spins ).toBe( 0 );
 	expect( ( await page.request.get( '/api/space/wallet/balance' ) ).status() ).toBe( 401 );
+	expect( ( await page.request.get( '/api/space/page/wallet' ) ).status() ).toBe( 401 );
+	// A refused action of the game (here: asked for by the page itself) takes the whole window to the login page.
+	await ( isMobile ? page : page.frame( { url: /\/api\/space\/page\/slot-machine/ } ) ).evaluate( () => fetch( '/api/space/games/slot-machine', { method: 'POST', body: '{"action":"slot_spin"}' } ) );
+	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/slot\/$/ );
+} );
+
+test( '/space/ is open to visitors: the crawl and the product\'s page, without an account', async ( { page } ) => {
+	test.setTimeout( 120_000 );
+	await page.goto( '/space/' );
+	await expect( page ).toHaveURL( /\/space\/$/ );
+	const frame = page.frameLocator( 'iframe.space__frame' );
+	await frame.locator( '#swSkip' ).click();
+	await expect( frame.locator( '.org-header__title' ) ).toHaveText( 'BLAZING SUN' );
+} );
+
+test( 'the roulette is played in a frame of the site with the credits of the account', async ( { page }, testInfo ) => {
+	test.setTimeout( 120_000 );
+	const errors = [];
+	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+	// A visitor sees the game with what a new account starts with; its first action leads to the login page.
+	await page.goto( '/games/roulette/' );
+	const visitor = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette' );
+	await expect( visitor ).toHaveAttribute( 'data-credits', String( GIFT ) );
+	await visitor.locator( '#addCreditsBtn' ).click();
+	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette\/$/ );
+	// The game's page posts form fields, as it did to WordPress.
+	const play = async ( form ) => ( await page.request.post( '/api/space/games/roulette', { form } ) ).json();
+	expect( await play( { action: 'bonusfinder_mini_games_spin' } ) ).toEqual( { success: false, data: { message: 'Please log in' } } );
+
+	await logIn( page, `roulette_${ testInfo.project.name }_${ Date.now() % 100000 }` );
+	await page.goto( '/games/roulette/' );
+	await expect( page.locator( '.site-header .brand' ) ).toBeVisible();
+	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette' );
+	await expect( game ).toHaveAttribute( 'data-credits', String( GIFT ) );
+	// The game drew itself (its own markup is in its shadow root) and its texture comes from this site.
+	await expect( game.locator( '#addCreditsBtn' ) ).toBeVisible();
+	expect( ( await page.request.get( '/roulette/wood.jpg' ) ).headers()[ 'content-type' ] ).toBe( 'image/jpeg' );
+	// Opened on its own, the game's document goes back into the site.
+	await page.goto( '/api/space/page/roulette' );
+	await expect( page ).toHaveURL( /\/games\/roulette\/$/ );
+
+	// A spin: red and a sector of three numbers (a chip on each), doubled. The stake is taken, a win is paid.
+	const bets = JSON.stringify( [
+		{ type: 'color', value: 'red', key: 'color-red', tokens: 1, multiplier: 10 },
+		{ type: 'sector', value: 'zeroZone', key: 'sector-zeroZone', tokens: 1, multiplier: 5, targets: [ '0', '2', '14' ] },
+	] );
+	const placed = await play( { action: 'bonusfinder_mini_games_place_bet', bets, betMultiplier: 2 } );
+	expect( placed.data ).toMatchObject( { total: 50, credits: GIFT } );
+	const spin = await play( { action: 'bonusfinder_mini_games_spin', bets, betMultiplier: 2 } );
+	expect( spin.success ).toBe( true );
+	expect( spin.data.credits ).toBe( GIFT - 50 + spin.data.winnings );
+	expect( [ 'red', 'black', 'green' ] ).toContain( spin.data.color );
+	expect( ( await play( { action: 'bonusfinder_mini_games_spin', bets: '[{"type":"straight","key":"s","tokens":1,"multiplier":10,"targets":["1","2"]}]' } ) ).data.message ).toBe( 'Straight bets require exactly 1 number(s).' );
+	expect( ( await play( { action: 'bonusfinder_mini_games_spin', bets: JSON.stringify( Array.from( { length: 300 }, ( _, key ) => ( { type: 'color', value: 'red', key: `k${ key }`, tokens: 16, multiplier: 500 } ) ) ) } ) ).data.message ).toBe( 'Not enough credits to spin.' );
+
+	// The game's button adds credits; its history has both, newest first; the wallet has the same balance.
+	const added = await play( { action: 'bonusfinder_mini_games_add_credits', amount: 1000 } );
+	expect( added.data.credits ).toBe( spin.data.credits + 1000 );
+	expect( ( await play( { action: 'bonusfinder_mini_games_add_credits', amount: 100_001 } ) ).success ).toBe( false );
+	const history = await play( { action: 'bonusfinder_mini_games_history', page: 9 } );
+	expect( history.data ).toMatchObject( { total: 2, page: 1, total_pages: 1, rows: [ { event_type: 'credit', payout: 1000 }, { event_type: 'game', result_number: spin.data.number, total_stake: 50, payout: spin.data.winnings } ] } );
+	expect( ( await ( await page.request.get( '/api/account/session' ) ).json() ).user.credits ).toBe( added.data.credits );
+	expect( errors ).toEqual( [] );
+} );
+
+test( 'Roulette 2 is the roulette with its wheel in 3D: the same game, account and API', async ( { page } ) => {
+	test.setTimeout( 240_000 ); // the whole spin is drawn in software here, beside other tests
+	const errors = [];
+	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+	await page.goto( '/games/roulette-2/' );
+	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-3d' );
+	await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
+	const wheel = game.locator( '#wheelCanvas' );
+	await expect( wheel ).toBeVisible();
+	// The canvas on the page is the 3D one (WebGL, wider than high); the game's flat drawing is its texture.
+	expect( await wheel.evaluate( ( canvas ) => [ canvas.getContext( '2d' ), canvas.clientWidth > canvas.clientHeight ] ) ).toEqual( [ null, true ] );
+	// Something was drawn: the middle of the view is the lit wheel, not the empty room.
+	const lit = await wheel.evaluate( ( canvas, element ) => {
+		element.renderCanvasWheel();
+		const copy = Object.assign( document.createElement( 'canvas' ), { width: canvas.width, height: canvas.height } ).getContext( '2d' );
+		copy.drawImage( canvas, 0, 0 );
+		return copy.getImageData( canvas.width / 2, canvas.height / 2, 1, 1 ).data[ 3 ];
+	}, await game.elementHandle() );
+	expect( lit ).toBe( 255 );
+	// The ball is thrown (BallPhysics.js) and comes to rest in the pocket of the number the server drew.
+	expect( await game.evaluate( async ( element ) => {
+		await element.animateWheel( '17' );
+		const slice = Math.PI * 2 / 38;
+		const pocket = Math.floor( ( ( element.ballAngleOffset + Math.PI / 2 ) / slice % 38 + 38 ) % 38 );
+		return [ element.ballLanded, element.ballVisible, element.wheelOrder[ pocket ] ];
+	} ) ).toEqual( [ true, true, '17' ] );
+	// The info panel is cut off the table's canvas and shown under it, as wide as the game.
+	const panel = game.locator( 'canvas.info-panel' );
+	await expect( panel ).toBeVisible();
+	expect( await panel.evaluate( ( canvas ) => canvas.getBoundingClientRect().top >= canvas.getRootNode().querySelector( '#rouletteBoard' ).getBoundingClientRect().bottom - 1 ) ).toBe( true );
+	// Playing needs the account, as in the roulette.
+	await game.locator( '#addCreditsBtn' ).click();
+	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette-2\/$/ );
+	expect( errors ).toEqual( [] );
+} );
+
+
+test( 'Roulette 3 is one table: the wheel and the betting table on the same felt, bet on where it is clicked', async ( { page }, testInfo ) => {
+	test.skip( testInfo.project.name !== 'desktop', 'one table on wide screens only; narrow ones have the page of Roulette 2' );
+	test.setTimeout( 240_000 ); // the scene is drawn in software here, beside other tests
+	const errors = [];
+	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+	await page.setViewportSize( { width: 1440, height: 900 } );
+	await page.goto( '/games/roulette-3/' );
+	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
+	await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
+	const scene = game.locator( '#wheelCanvas' );
+	await expect( scene ).toBeVisible();
+	// The game's own table is not shown; the scene is as wide as the window.
+	await expect( game.locator( '#rouletteBoard' ) ).toBeHidden();
+	expect( await scene.evaluate( ( canvas ) => canvas.clientWidth ) ).toBe( 1440 );
+	// A click on the scene where number 17 lies on the felt is a bet on 17. The place is looked for on the right
+	// half of the scene, where the betting table lies, with the game's own geometry.
+	const placed = await game.evaluate( ( element ) => {
+		const canvas = element.shadowRoot.querySelector( '#wheelCanvas' );
+		const box = canvas.getBoundingClientRect();
+		const table = element.rouletteCanvas;
+		for ( let y = box.top; y < box.bottom; y += 6 ) {
+			for ( let x = box.left + box.width * 0.4; x < box.right; x += 6 ) {
+				const hit = element.wheel3d.pick( x, y );
+				const cell = hit && element.getBoardCell( hit.u * table.width, hit.v * table.height );
+				if ( cell && JSON.stringify( cell.targets ?? cell.numbers ?? [ cell.value ?? cell.number ] ) === '["17"]' ) {
+					const before = element.state.placements.length;
+					canvas.dispatchEvent( new MouseEvent( 'click', { clientX: x + 4, clientY: y + 4, bubbles: true } ) );
+					const bet = element.state.placements.at( -1 );
+					return [ element.state.placements.length - before, bet?.targets?.map( String ), x > box.left + box.width / 2, element.tableChips.map( ( chip ) => chip.layers.length ) ];
+				}
+			}
+		}
+		return 'number 17 is not on the scene';
+	} );
+	// The chip stands on the 3D table.
+	expect( placed ).toEqual( [ 1, [ '17' ], true, [ 1 ] ] );
+	// The chips to choose from and the buttons are under the table, flat: a click on the fifth chip chooses 20.
+	const controls = game.locator( 'canvas.controls-panel' );
+	await expect( controls ).toBeVisible();
+	const chosen = await controls.evaluate( ( canvas, element ) => {
+		const box = canvas.getBoundingClientRect();
+		// The game spreads its ten chips from 120 to 1880 of 2000, on the row 1445 of the strip that starts at 1380.
+		const [ x, y ] = [ ( 120 + 4 * 1760 / 9 ) / 2000 * box.width, ( 1445 - 1380 ) / 260 * box.height ];
+		canvas.dispatchEvent( new MouseEvent( 'click', { clientX: box.left + x, clientY: box.top + y, bubbles: true } ) );
+		return element.getClickedChip( 120 + 4 * 1760 / 9, 1445 );
+	}, await game.elementHandle() );
+	expect( chosen ).toBe( 20 );
+	// A second chip on 17, of the value chosen now, makes the stack two chips high: a 1 under a 20.
+	const stack = await game.evaluate( ( element ) => {
+		const cell = element.tableChips[ 0 ];
+		const box = element.rouletteCanvas.getBoundingClientRect();
+		element.handleRouletteClick( { clientX: box.left + cell.u * box.width, clientY: box.top + cell.v * box.height } );
+		element.drawRouletteCanvas();
+		return [ element.state.placements.map( ( bet ) => bet.multiplier ), element.tableChips.map( ( chip ) => chip.layers.length ), new Set( element.tableChips[ 0 ].layers.map( ( layer ) => layer.u ) ).size ];
+	} );
+	expect( stack ).toEqual( [ [ 1, 20 ], [ 2 ], 2 ] );
+	// The wheel is not where the betting table is.
+	expect( await game.evaluate( ( element ) => element.wheel3d.pick( 300, 400 ) ) ).toBeNull();
+	// The table is looked at from elsewhere with the arrow keys; 0 brings the first view back.
+	const eye = () => game.evaluate( ( element ) => element.wheel3d.view.eye.map( ( value ) => Math.round( value * 100 ) ) );
+	const first = await eye();
+	await scene.focus();
+	await scene.press( 'ArrowRight' );
+	expect( ( await eye() )[ 0 ] ).toBeGreaterThan( first[ 0 ] );
+	await scene.press( '0' );
+	expect( await eye() ).toEqual( first );
+	expect( errors ).toEqual( [] );
 } );
 
 test( 'the product keeps its own pages inside the site: home, games, slot machine with its mini game, and the wallet', async ( { page, isMobile }, testInfo ) => {
@@ -56,7 +232,7 @@ test( 'the product keeps its own pages inside the site: home, games, slot machin
 	// Logged in, the header has the Games menu (the same control as Products) in place of the sections' links.
 	await expect( page.locator( '.site-nav__links' ) ).toBeHidden();
 	await page.getByRole( 'button', { name: 'Games' } ).click();
-	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Bingo' ] );
+	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette 2', 'Roulette 3', 'Bingo' ] );
 	await expect( page.locator( '#games-menu a' ).nth( 1 ) ).toHaveAttribute( 'href', '/games/slot/' );
 	await page.keyboard.press( 'Escape' );
 	// The slot machine is a game of the site (/games/slot/); /space/ is this one page.

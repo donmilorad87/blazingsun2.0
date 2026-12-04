@@ -210,6 +210,12 @@ final class PageControllerTest extends TestCase
         self::assertSame(404, $controller->handle('/space/games/')['status'], '/space/ is one page');
         self::assertSame(404, $controller->handle('/bingo/')['status'], 'the games are under /games/');
         self::assertSame(404, $controller->handle('/games/slot/x/')['status']);
+        $roulette = $controller->handle('/games/roulette/')['body'];
+        self::assertStringContainsString('<main id="top" class="space" data-region="main" data-space data-own-sky>', $roulette);
+        self::assertStringContainsString('<title>Roulette |', $roulette);
+        self::assertStringContainsString('<title>Roulette 2 |', $controller->handle('/games/roulette-2/')['body']);
+        self::assertStringContainsString('<title>Roulette 3 |', $controller->handle('/games/roulette-3/')['body']);
+        self::assertStringContainsString('"/assets/space-abc.js"', $roulette);
     }
 
     public function testTheGamesPageListsEveryGameAndTheHeaderHasTheMenusOfALoggedInUser(): void
@@ -218,6 +224,9 @@ final class PageControllerTest extends TestCase
 
         self::assertStringContainsString('<h1 class="products__title">Games</h1>', $html);
         self::assertStringContainsString('<h3><a href="/games/slot/">Slot Machine</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/games/roulette/">Roulette</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/games/roulette-2/">Roulette 2</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/games/roulette-3/">Roulette 3</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/games/bingo/">Bingo</a></h3>', $html);
         self::assertStringContainsString('<a href="/games/" hreflang="en">All games</a>', $html);
         self::assertStringContainsString('<a href="/profile/#wallet">Wallet</a>', $html);

@@ -10,6 +10,9 @@
 	'video-chat': {label: 'Video chat', title: 'Private video rooms', intro: 'Video calls for up to four people, directly from browser to browser.', menu: true, tech: 'WebRTC · up to 4 people'},
 	'games/bingo': {label: 'Bingo', title: 'Blazing Sun Bingo', intro: 'The original Blazing Sun from 2019: pick your numbers, stake play credits and watch the draw.', menu: true, tech: 'Play credits · no money'},
 	'games/slot': {label: 'Slot Machine', title: 'Slot Machine', intro: 'Blazing Sun in Space: five reels, seven lines, a joker, five symbol sets and a mini game, played with the credits of your account.', menu: false},
+	'games/roulette': {label: 'Roulette', title: 'Roulette', intro: 'An American wheel with 0 and 00: inside and outside bets, a race track of sectors and a history of your spins, played with the credits of your account.', menu: false},
+	'games/roulette-2': {label: 'Roulette 2', title: 'Roulette 2', intro: 'The roulette with its wheel in 3D: seen from the side, lit, with a ball that rolls down into its pocket. Played with the credits of your account.', menu: false},
+	'games/roulette-3': {label: 'Roulette 3', title: 'Roulette 3', intro: 'The 3D roulette at its table: the wheel and the numbers you bet on lie on one table, seen in perspective. Played with the credits of your account.', menu: false},
 	'space': {label: 'Blazing Sun in Space', title: 'Blazing Sun in Space', intro: 'For fun: the opening crawl and a sky of stars to play with.', menu: true, tech: 'Canvas · WebGL · TypeScript'},
 	'snow': {label: 'Snow', title: 'Snow', intro: 'A winter sky drawn on canvas: snowflakes that fall and drift in the wind, with music, and a gear in the corner that opens every parameter. Day in the light theme, night in the dark one.', menu: true, tech: 'Canvas · WebGL · JavaScript classes'},
 	'login': {label: 'Log in', title: 'Your Blazing Sun account', intro: 'One account for everything on Blazing Sun. New accounts get play credits for the games.', menu: false},
@@ -32,6 +35,9 @@
 {% set games = page == 'games' %}
 {% set game_list = {
 	'games/slot': {label: 'Slot Machine', intro: apps['games/slot'].intro},
+	'games/roulette': {label: 'Roulette', intro: apps['games/roulette'].intro},
+	'games/roulette-2': {label: 'Roulette 2', intro: apps['games/roulette-2'].intro},
+	'games/roulette-3': {label: 'Roulette 3', intro: apps['games/roulette-3'].intro},
 	'games/bingo': {label: 'Bingo', intro: apps['games/bingo'].intro},
 } %}
 {% set games_intro = 'Every game on Blazing Sun, played with the credits of your account.' %}
@@ -182,7 +188,7 @@
 			{{ view.long('legal', legal ~ '_text') }}
 		</article>
 	</main>
-{% elseif page in ['space', 'games/slot'] %}
+{% elseif page in ['space', 'games/slot', 'games/roulette', 'games/roulette-2', 'games/roulette-3'] %}
 	<!-- Blazing Sun in Space keeps its own design: src/space/shell.js shows the product's page in a frame here. -->
 	<main id="top" class="space" data-region="main" data-space data-own-sky>
 		<h1 class="space__title">{{ app.title }}</h1>

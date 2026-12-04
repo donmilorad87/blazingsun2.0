@@ -1,0 +1,47 @@
+:root {
+	--bf-roulette-bg: #f8fafc;
+	--bf-roulette-bg-dark: #0f172a;
+	--bf-roulette-text: #0f172a;
+	--bf-roulette-card: #ffffff;
+	--bf-roulette-card-dark: #141926;
+	--bf-roulette-accent: #5b2abf;
+	--bf-roulette-accent-2: #f97316;
+}
+
+.bf-mini-roulette {
+	margin: 2rem auto;
+	max-width: 960px;
+	padding: 1rem;
+}
+.bf-mini-game-demo-accounts li:before{
+	width: 0!important;
+	height: 0!important;
+	margin-right: 0!important;
+	background-color: transparent!important;
+	background-image: none!important;
+}
+@media (max-width: 640px) {
+	.bf-mini-roulette {
+		padding: 0;
+	}
+}
+
+.bf-mini-game-login {
+	background: #fff1f2;
+	border: 1px solid #fecdd3;
+	border-radius: 12px;
+	padding: 1rem;
+	color: #be123c;
+	text-align: center;
+	font-weight: 600;
+}
+
+
+/* Everything above is the stylesheet of the game as it was written (bonusfinder-mini-games). Below: its page in the
+   frame of the site (shell.js), which keeps the content between the site's header and footer. */
+body {
+	margin: 0;
+	padding-top: var(--site-top, 0);
+	padding-bottom: var(--site-bottom, 0);
+	background: #141718; /* the dark of the other framed pages: the site's header and footer are drawn for it */
+}
