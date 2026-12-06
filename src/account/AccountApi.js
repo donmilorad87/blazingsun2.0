@@ -1,5 +1,5 @@
 /**
- * Calls the PHP API of the Blazing Sun account (/api/account) and of the games that use it (/api/bingo).
+ * Calls the PHP API of the Blazing Sun account (/api/account) and of the games that use it (/api/bingo, /api/dominoes).
  * Errors carry the server's message and HTTP status.
  */
 export class AccountApi {
@@ -101,5 +101,30 @@ export class AccountApi {
 	/** One bingo draw: { drawn, tickets: [ { hits, win } ], credits } */
 	playBingo( tickets ) {
 		return this.#call( 'POST', '/bingo/play', { tickets } );
+	}
+
+	/** Creates a dominoes room (size: the highest double of its set; target: the points that lose the game) or, without a size, joins one; resolves to the game. */
+	enterDominoes( room, password, size = null, target = 101 ) {
+		return this.#call( 'POST', '/dominoes/enter', { room, password, create: size !== null, size, target } );
+	}
+
+	/** The dominoes game as this player sees it now. */
+	dominoesState( room ) {
+		return this.#call( 'GET', `/dominoes/state?room=${ encodeURIComponent( room ) }` );
+	}
+
+	/**
+	 * The dominoes game as it changes: an open connection on which the server sends the game (JSON, as a message)
+	 * at once when either player did something. Closed (readyState 2) at once when live updates are not available.
+	 *
+	 * @return {EventSource}
+	 */
+	dominoesEvents( room ) {
+		return new EventSource( `${ this.base }/dominoes/events?room=${ encodeURIComponent( room ) }` );
+	}
+
+	/** One action in a dominoes game: 'play' (tile [ low, high ] at place [ x, y, direction ]), 'draw', 'pass' or 'next'; resolves to the game. */
+	playDominoes( room, action, tile = [ 0, 0 ], place = [ 0, 0, 0 ] ) {
+		return this.#call( 'POST', '/dominoes/act', { room, action, tile, place } );
 	}
 }

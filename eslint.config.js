@@ -22,7 +22,7 @@ export default [
 		languageOptions: { globals: { ...globals.serviceworker } },
 	},
 	{
-		files: [ 'tests/**', 'scripts/**', '*.config.js' ],
+		files: [ 'tests/**', 'scripts/**', 'hub/**', '*.config.js' ],
 		languageOptions: { globals: { ...globals.node } },
 	},
 ];

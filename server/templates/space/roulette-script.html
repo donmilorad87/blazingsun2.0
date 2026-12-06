@@ -46,6 +46,17 @@
 						['1','4','7','10','13','16','19','22','25','28','31','34']
 					];
 					this.wheelOrder = JSON.parse(this.dataset.wheelOrder || JSON.stringify(defaultWheel));
+					// Blazing Sun: Roulette 4's tables (data-wheel): american, french (one 0, the classic zones), triple (0, 00,
+					// 000) or mini (0 to 12, odd numbers red, a smaller table and racetrack); the other roulettes are American.
+					this.wheelName = this.dataset.wheel || 'american';
+					this.american = this.wheelName === 'american';
+					this.european = this.wheelName === 'french';
+					this.triple = this.wheelName === 'triple';
+					this.mini = this.wheelName === 'mini';
+					if (this.mini) {
+						this.redNumbers = ['1', '3', '5', '7', '9', '11'];
+						this.numberGrid = this.numberGrid.map((row) => row.slice(0, 4));
+					}
 					// Wheel stays where it stopped // Current wheel rotation in radians
 					this.history = {
 						perPage: parseInt(this.dataset.historyPerPage || '16', 10),
@@ -1303,7 +1314,7 @@
 					const startAngle = index * slice - Math.PI / 2;
 					const endAngle = startAngle + slice;
 					const midAngle = (startAngle + endAngle) / 2;
-					const isGreen = value === '0' || value === '00';
+					const isGreen = /^0+$/.test(value);
 					const isRed = this.redNumbers.includes(String(value));
 					const isBlack = !isGreen && !isRed;
 
@@ -1525,7 +1536,7 @@
 				// Third pass: Draw numbers
 				this.wheelOrder.forEach((value, index) => {
 					const startAngle = index * slice - Math.PI / 2;
-					const isGreen = value === '0' || value === '00';
+					const isGreen = /^0+$/.test(value);
 
 					const textAngle = startAngle + slice / 2;
 					const numberRadius = pocketOuter + (8 * scaleFactor);
@@ -2204,11 +2215,70 @@
 				if (!this.rouletteCanvas || !this.rouletteCtx) {
 					return;
 				}
-				this.rouletteTopNumbers = ['25', '29', '12', '8', '19', '31', '18', '6', '21', '33', '16', '4', '23', '35'];
-				this.rouletteBottomNumbers = ['36', '24', '3', '15', '34', '22', '5', '17', '32', '20', '7', '11', '30', '26'];
-				this.rouletteLeftSectorNums = ['13', '1', '00', '27', '10'];
-				this.rouletteRightSectorNums = ['14', '2', '0', '28', '9'];
-				this.rouletteRedNumbers = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+				// Blazing Sun: the racetrack follows the wheel. Its numbers go around it in the wheel's order: the left
+				// curve from the bottom up, the top row to the right, the right curve down, the bottom row to the left.
+				// A zone is the top row's cells [from, to), the bottom row's, and the band between them; the first zone
+				// has the left curve too, the last the right one. labelX: where its name is, from the track's start.
+				// Roulette 4's French track has its classic zones, with Jeu zéro as a pill inside Voisins.
+				const tracks = {
+					french: {
+						top: ['16', '33', '1', '20', '14', '31', '9', '22', '18', '29', '7', '28', '12', '35'],
+						bottom: ['30', '11', '36', '13', '27', '6', '34', '17', '25', '2', '21', '4', '19', '15'],
+						left: ['8', '23', '10', '5', '24'],
+						right: ['3', '26', '0', '32'],
+						zones: [
+							{ key: 'tiers', text: 'TIERS', top: [0, 2], bottom: [0, 5], labelX: 110, color: 'rgba(222, 170, 120, 0.5)' },
+							{ key: 'orphelins', text: 'ORPHELINS', top: [2, 7], bottom: [5, 8], labelX: 550, color: 'rgba(255, 255, 255, 0.22)' },
+							{ key: 'voisins', text: 'VOISINS DU ZÉRO', top: [7, 14], bottom: [8, 14], labelX: 935, color: 'rgba(110, 200, 110, 0.45)' },
+						],
+						pill: { key: 'zero', text: 'JEU 0', from: 1420, to: 1745, color: 'rgba(140, 235, 130, 0.8)' },
+					},
+					// The American zones, laid on the triple-zero wheel: its three zeros lie together on the right.
+					triple: {
+						top: ['16', '33', '1', '20', '14', '31', '9', '22', '18', '29', '7', '28', '12', '35'],
+						bottom: ['30', '11', '36', '13', '27', '6', '34', '17', '25', '2', '21', '4', '19', '15'],
+						left: ['8', '23', '10', '5', '24'],
+						right: ['3', '26', '0', '000', '00', '32'],
+						zones: [
+							{ key: 'siluette', text: 'SILUETTE', label: 'Siluette', top: [0, 4], bottom: [0, 2], labelX: 75 },
+							{ key: 'angelEyes', text: 'ANGEL EYES', label: 'Angel Eyes', top: [4, 7], bottom: [2, 7], labelX: 520 },
+							{ key: 'zeroZone', text: 'ZERO ZONE', label: 'Zero Zone', top: [7, 12], bottom: [7, 13], labelX: 980 },
+							{ key: 'tripleZero', text: 'TRIPLE ZERO', label: 'Triple Zero', top: [12, 14], bottom: [13, 14], labelX: 1345 },
+						],
+					},
+					// The mini wheel: a short track with zones of its own.
+					mini: {
+						top: ['2', '7', '6', '11'],
+						bottom: ['1', '10', '3', '12'],
+						left: ['8', '9'],
+						right: ['4', '0', '5'],
+						zones: [
+							{ key: 'sun', text: 'SUN', label: 'Sun', top: [0, 2], bottom: [0, 1], labelX: 40, color: 'rgba(250, 200, 80, 0.45)' },
+							{ key: 'moon', text: 'MOON', label: 'Moon', top: [2, 3], bottom: [1, 3], labelX: 205, color: 'rgba(170, 190, 255, 0.35)' },
+							{ key: 'star', text: 'STAR', label: 'Star', top: [3, 4], bottom: [3, 4], labelX: 375, color: 'rgba(255, 255, 255, 0.25)' },
+						],
+					},
+					american: {
+						top: ['25', '29', '12', '8', '19', '31', '18', '6', '21', '33', '16', '4', '23', '35'],
+						bottom: ['36', '24', '3', '15', '34', '22', '5', '17', '32', '20', '7', '11', '30', '26'],
+						left: ['13', '1', '00', '27', '10'],
+						right: ['14', '2', '0', '28', '9'],
+						zones: [
+							{ key: 'doubleZero', text: 'DOUBLE ZERO', label: 'Double Zero', top: [0, 4], bottom: [0, 2], labelX: 75 },
+							{ key: 'siluette', text: 'SILUETTE', label: 'Siluette', top: [4, 7], bottom: [2, 7], labelX: 520 },
+							{ key: 'angelEyes', text: 'ANGEL EYES', label: 'Angel Eyes', top: [7, 12], bottom: [7, 13], labelX: 980 },
+							{ key: 'zeroZone', text: 'ZERO ZONE', label: 'Zero Zone', top: [12, 14], bottom: [13, 14], labelX: 1355 },
+						],
+					},
+				};
+				const track = tracks[this.wheelName] ?? tracks.american;
+				this.rouletteTopNumbers = track.top;
+				this.rouletteBottomNumbers = track.bottom;
+				this.rouletteLeftSectorNums = track.left;
+				this.rouletteRightSectorNums = track.right;
+				this.trackZones = track.zones;
+				this.trackPill = track.pill ?? null;
+				this.rouletteRedNumbers = this.redNumbers.map(Number);
 
 				// Undo/Redo state
 				this.undoStack = [];
@@ -2278,167 +2348,107 @@
 			}
 
 			getRouletteColor(num) {
-				if (num === '0' || num === '00') return '#0a8a0a';
+				if (/^0+$/.test(num)) return '#0a8a0a';
 				if (this.rouletteRedNumbers.includes(parseInt(num))) return '#c41e3a';
 				return '#1a1a1a';
 			}
 
-			isInRouletteLeftCurve(x, y) {
-				const startX = 300; // Track straight portion start
-				const boardOffsetY = 80; // Race track starts at 80px from top + topBarHeight (140)
-				const centerY = 300 + boardOffsetY;
-				const outerRadius = 160;
-				const cellWidth = (1700 - 300) / 14; // Track width / 14 cells = 100px
-				const topY = 140 + boardOffsetY;
-				const midTopY = 240 + boardOffsetY;
-				const midBotY = 360 + boardOffsetY;
-				const botY = 460 + boardOffsetY;
-
-				const dx = x - startX;
-				const dy = y - centerY;
-				const dist = Math.sqrt(dx * dx + dy * dy);
-
-				// Left curved section
-				if (x < startX && dist <= outerRadius) return true;
-
-				// First column trapezoid (top part)
-				if (x >= startX && x <= startX + cellWidth && y >= topY && y <= midTopY) return true;
-				// First column trapezoid (diagonal middle)
-				if (y > midTopY && y < midBotY) {
-					const leftBoundary = startX + cellWidth - (cellWidth * (y - midTopY) / 120);
-					if (x >= startX && x < leftBoundary) return true;
-				}
-
-				// Top row columns 1-3 (indices 1,2,3 = cells at 29,12,8)
-				if (x >= startX + cellWidth && x <= startX + 4 * cellWidth && y >= topY && y <= midTopY) return true;
-
-				// Bottom row columns 0-1 (indices 0,1 = cells at 36,24)
-				if (x >= startX && x <= startX + 2 * cellWidth && y >= midBotY && y <= botY) return true;
-
-				// Middle section - trapezoid shape
-				// The diagonal goes from (2*cellWidth, midBotY) to (4*cellWidth, midTopY)
-				if (y > midTopY && y < midBotY) {
-					// Calculate the diagonal right boundary
-					// At midTopY (y=240+offset), x boundary is at 4*cellWidth
-					// At midBotY (y=360+offset), x boundary is at 2*cellWidth
-					const t = (y - midTopY) / (midBotY - midTopY); // 0 at top, 1 at bottom
-					const rightBoundary = startX + 4 * cellWidth - t * 2 * cellWidth;
-					const leftBoundary = startX + cellWidth - (cellWidth * (y - midTopY) / 120);
-					if (x >= leftBoundary && x <= rightBoundary) return true;
-				}
-
-				return false;
+			// Blazing Sun: the racetrack's geometry, as drawRouletteCanvas() draws it (cells 100 wide, 100 high).
+			// Blazing Sun: where the racetrack and the betting table lie on the canvas (2000 wide). The mini table is
+			// smaller (4 columns, a short track), in the middle, and has no dozens; on the triple-zero table the numbers
+			// start further right, behind 00 and 0 is 000: its outside bets take their row, as
+			// wide as the whole table. alignStartX to alignEndX: the row(s) of the outside bets; outsideY: their top.
+			tableLayout() {
+				return this.mini
+					? { trackStartX: 800, trackEndX: 1200, boardStartX: 610, numbersStartX: 725, boardEndX: 1285, alignStartX: 610, alignEndX: 1390, outsideY: 1110, outsideFont: 30 }
+					: { trackStartX: 300, trackEndX: 1700, boardStartX: 34, numbersStartX: this.triple ? 250 : 149, boardEndX: 1860, alignStartX: this.triple ? 241 : 140, alignEndX: 1860, outsideY: 1205, outsideFont: 38 };
 			}
 
-			isInRouletteRightCurve(x, y) {
-				const endX = 1700; // Track straight portion end
-				const startX = 300; // Track straight portion start
-				const boardOffsetY = 80; // Race track starts at 80px from top + topBarHeight (140)
-				const centerY = 300 + boardOffsetY;
-				const outerRadius = 160;
-				const cellWidth = (1700 - 300) / 14; // Track width / 14 cells = 100px
-				const topY = 140 + boardOffsetY;
-				const midTopY = 240 + boardOffsetY;
-				const midBotY = 360 + boardOffsetY;
-				const botY = 460 + boardOffsetY;
-
-				const dx = x - endX;
-				const dy = y - centerY;
-				const dist = Math.sqrt(dx * dx + dy * dy);
-
-				// Right curved section
-				if (x > endX && dist <= outerRadius) return true;
-
-				// Top row columns 12-13 (indices 12,13 = cells at 23,35)
-				if (x >= startX + 12 * cellWidth && x <= endX && y >= topY && y <= midTopY) return true;
-
-				// Bottom row column 13 (index 13 = cell at 26)
-				if (x >= startX + 13 * cellWidth && x <= endX && y >= midBotY && y <= botY) return true;
-
-				// Middle section - includes diagonal from angel eyes
-				// Diagonal goes from (12*cellWidth, midTopY) to (13*cellWidth, midBotY)
-				if (y > midTopY && y < midBotY) {
-					const t = (y - midTopY) / (midBotY - midTopY);
-					const leftBoundary = startX + 12 * cellWidth + t * cellWidth;
-					if (x >= leftBoundary && x <= endX) return true;
-				}
-
-				return false;
+			// The numbers of the betting table, three rows from the top (3, 6, 9 …): 12 columns, 4 on the mini wheel.
+			boardGrid() {
+				const columns = this.mini ? 4 : 12;
+				return Array.from({ length: 3 }, (_, row) => Array.from({ length: columns }, (_, col) => 3 * col + 3 - row));
 			}
 
-			isInRouletteZone2(x, y) {
-				// Siluette zone: top[4-6] + bottom[2-6] - trapezoid shape
-				const startX = 300; // Track straight portion start
-				const cellWidth = (1700 - 300) / 14; // Track width / 14 cells = 100px
-				const boardOffsetY = 80; // Race track starts at 80px from top + topBarHeight (140)
-				const topY = 140 + boardOffsetY;
-				const midTopY = 240 + boardOffsetY;
-				const midBotY = 360 + boardOffsetY;
-				const botY = 460 + boardOffsetY;
-
-				// Top row columns 4-6 (indices 4,5,6 = cells at 19,31,18)
-				if (x >= startX + 4 * cellWidth && x <= startX + 7 * cellWidth && y >= topY && y <= midTopY) return true;
-
-				// Bottom row columns 2-6 (indices 2,3,4,5,6 = cells at 3,15,34,22,5)
-				if (x >= startX + 2 * cellWidth && x <= startX + 7 * cellWidth && y >= midBotY && y <= botY) return true;
-
-				// Middle section - trapezoid
-				// Left boundary: diagonal from (2*cellWidth, midBotY) to (4*cellWidth, midTopY)
-				// Right boundary: straight line at 7*cellWidth
-				if (y > midTopY && y < midBotY) {
-					const t = (y - midTopY) / (midBotY - midTopY);
-					const leftBoundary = startX + 4 * cellWidth - t * 2 * cellWidth;
-					const rightBoundary = startX + 7 * cellWidth;
-					if (x > leftBoundary && x <= rightBoundary) return true;
-				}
-
-				return false;
+			trackGeometry() {
+				const boardOffsetY = 80;
+				const { trackStartX, trackEndX } = this.tableLayout();
+				return { startX: trackStartX, endX: trackEndX, cellWidth: 100, centerY: 300 + boardOffsetY, innerRadius: 60, outerRadius: 160, topY: 140 + boardOffsetY, midTopY: 240 + boardOffsetY, midBotY: 360 + boardOffsetY, botY: 460 + boardOffsetY };
 			}
 
-			isInRouletteZone3(x, y) {
-				// Angel Eyes zone: top[7-11] + bottom[7-12] - trapezoid shape
-				const startX = 300; // Track straight portion start
-				const cellWidth = (1700 - 300) / 14; // Track width / 14 cells = 100px
-				const boardOffsetY = 80; // Race track starts at 80px from top + topBarHeight (140)
-				const topY = 140 + boardOffsetY;
-				const midTopY = 240 + boardOffsetY;
-				const midBotY = 360 + boardOffsetY;
-				const botY = 460 + boardOffsetY;
-
-				// Top row columns 7-11 (indices 7,8,9,10,11 = cells at 6,21,33,16,4)
-				if (x >= startX + 7 * cellWidth && x <= startX + 12 * cellWidth && y >= topY && y <= midTopY) return true;
-
-				// Bottom row columns 7-12 (indices 7,8,9,10,11,12 = cells at 17,32,20,7,11,30)
-				if (x >= startX + 7 * cellWidth && x <= startX + 13 * cellWidth && y >= midBotY && y <= botY) return true;
-
-				// Middle section - trapezoid
-				// Left boundary: straight line at 7*cellWidth
-				// Right boundary: diagonal from (12*cellWidth, midTopY) to (13*cellWidth, midBotY)
-				if (y > midTopY && y < midBotY) {
-					const t = (y - midTopY) / (midBotY - midTopY);
-					const leftBoundary = startX + 7 * cellWidth;
-					const rightBoundary = startX + 12 * cellWidth + t * cellWidth;
-					if (x >= leftBoundary && x < rightBoundary) return true;
+			// The outline of a zone of the racetrack (see trackZones), as a path on ctx.
+			traceTrackZone(ctx, zone, index) {
+				const { startX, endX, cellWidth, centerY, outerRadius, topY, midTopY, midBotY, botY } = this.trackGeometry();
+				const at = (cell) => startX + cell * cellWidth;
+				ctx.beginPath();
+				ctx.rect(at(zone.top[0]), topY, (zone.top[1] - zone.top[0]) * cellWidth, midTopY - topY);
+				ctx.rect(at(zone.bottom[0]), midBotY, (zone.bottom[1] - zone.bottom[0]) * cellWidth, botY - midBotY);
+				ctx.moveTo(at(zone.top[0]), midTopY);
+				ctx.lineTo(at(zone.top[1]), midTopY);
+				ctx.lineTo(at(zone.bottom[1]), midBotY);
+				ctx.lineTo(at(zone.bottom[0]), midBotY);
+				ctx.closePath();
+				if (index === 0) {
+					ctx.moveTo(startX, centerY - outerRadius);
+					ctx.arc(startX, centerY, outerRadius, Math.PI * 1.5, Math.PI / 2, true);
+					ctx.closePath();
 				}
+				if (index === this.trackZones.length - 1) {
+					ctx.moveTo(endX, centerY - outerRadius);
+					ctx.arc(endX, centerY, outerRadius, -Math.PI / 2, Math.PI / 2);
+					ctx.closePath();
+				}
+			}
 
-				return false;
+			// The European track's Jeu zéro: a pill in the band of Voisins, as a path on ctx.
+			traceTrackPill(ctx) {
+				const { midTopY, midBotY } = this.trackGeometry();
+				const inset = 18;
+				ctx.beginPath();
+				ctx.roundRect(this.trackPill.from, midTopY + inset, this.trackPill.to - this.trackPill.from, midBotY - midTopY - 2 * inset, (midBotY - midTopY) / 2 - inset);
+			}
+
+			// The numbers of a zone of the racetrack (trackZones[index]): its cells of the rows, and of a curve at its end.
+			trackZoneNumbers(index) {
+				const zone = this.trackZones[index];
+				return [
+					...(index === 0 ? this.rouletteLeftSectorNums : []),
+					...this.rouletteTopNumbers.slice(...zone.top),
+					...this.rouletteBottomNumbers.slice(...zone.bottom),
+					...(index === this.trackZones.length - 1 ? this.rouletteRightSectorNums : []),
+				];
+			}
+
+			// The zone of the racetrack at (x, y), or null.
+			trackZoneAt(x, y) {
+				const ctx = this.rouletteCtx;
+				if (this.trackPill) {
+					this.traceTrackPill(ctx);
+					if (ctx.isPointInPath(x, y)) return this.trackPill.key;
+				}
+				const index = this.trackZones.findIndex((zone, i) => {
+					this.traceTrackZone(ctx, zone, i);
+					return ctx.isPointInPath(x, y, 'nonzero');
+				});
+				return index === -1 ? null : this.trackZones[index].key;
 			}
 
 			getRouletteZone(x, y) {
 				// Check outside bets first (bottom row with gaps)
-				const startX = 300; // Track straight portion start
-				const endX = 1700; // Track straight portion end
+				const layout = this.tableLayout();
+				const startX = layout.trackStartX; // Track straight portion start
+				const endX = layout.trackEndX; // Track straight portion end
 				const outerRadius = 160;
 				const lineLength = endX - startX;
-				const boardAlignStartX = 140; // Board alignment (track - outerRadius)
-				const boardAlignEndX = 1860; // Board alignment (track + outerRadius)
+				const boardAlignStartX = layout.alignStartX; // Board alignment (track - outerRadius)
+				const boardAlignEndX = layout.alignEndX; // Board alignment (track + outerRadius)
 				const outsideGap = 20;
 				const totalGaps = 5 * outsideGap;
 				const outsideStartX = boardAlignStartX; // Align with board numbers (140)
 				const outsideFullWidth = boardAlignEndX - boardAlignStartX; // Match board number grid width (1720)
 				const outsideWidth = (outsideFullWidth - totalGaps) / 6;
 				const boardOffsetY = 80; // Race track starts at 80px from top + topBarHeight (140)
-				const outsideY = 1205; // dozenY + dozenHeight + dozenGap // dozenY + dozenHeight + dozenGap // Below dozen row // Below dozen bets
+				const outsideY = layout.outsideY; // Below the dozens (the mini table has none)
 				const outsideHeight = 90; // Extra height for diamond padding
 
 				// Check dozen bets (row above outside bets)
@@ -2450,7 +2460,7 @@
 				const dozenStartX = boardAlignStartX; // Align with board numbers (140)
 				const dozenWidth = (fullTrackWidth - totalDozenGaps) / 3;
 
-				if (y >= dozenY && y <= dozenY + dozenHeight && x >= dozenStartX && x <= dozenStartX + fullTrackWidth) {
+				if (!this.mini && y >= dozenY && y <= dozenY + dozenHeight && x >= dozenStartX && x <= dozenStartX + fullTrackWidth) {
 					const dozenKeys = ['1st12', '2nd12', '3rd12'];
 					for (let i = 0; i < 3; i++) {
 						const cellX = dozenStartX + i * (dozenWidth + dozenGap);
@@ -2489,15 +2499,77 @@
 					}
 				}
 
-				if (this.isInRouletteLeftCurve(x, y)) return 'doubleZero';
-				if (this.isInRouletteRightCurve(x, y)) return 'zeroZone';
-				if (this.isInRouletteZone2(x, y)) return 'siluette';
-				if (this.isInRouletteZone3(x, y)) return 'angelEyes';
-				return null;
+				return this.trackZoneAt(x, y);
+			}
+
+			// Blazing Sun: the zeros of the betting table, left of the numbers ({number, x, y, w, h}). American: 00 above
+			// 0, each a row and a half. Triple zero: the same, with 000 as high as the three rows behind both. French
+			// and mini: one 0 as high as the three rows.
+			zeroCells() {
+				const bd = this.boardDimensions;
+				const x = bd.numbersStartX - bd.gap - bd.zeroWidth;
+				const half = bd.cellHeight * 1.5 + bd.gap * 0.5;
+				if (this.american || this.triple) {
+					const pair = [{ number: '00', x, y: bd.y, w: bd.zeroWidth, h: half }, { number: '0', x, y: bd.y + half + bd.gap, w: bd.zeroWidth, h: bd.totalHeight - half - bd.gap }];
+					return this.triple ? [{ number: '000', x: bd.startX, y: bd.y, w: x - bd.gap - bd.startX, h: bd.totalHeight }, ...pair] : pair;
+				}
+				return [{ number: '0', x, y: bd.y, w: bd.zeroWidth, h: bd.totalHeight }];
+			}
+
+			// Blazing Sun: the bets around the zeros. Beside 00 and 0 (American, triple zero): 00 with 3 and 2, 0 with 2
+			// and 1, the trio 0-00-2 in the middle of 2, 0 with 00, and the basket 0-00-1-2-3 below 1 (American) or,
+			// between 000 and the others, 000 with 00 and with 0 and the trio 0-00-000 (triple zero). Beside one 0:
+			// its splits in the middle of 3, 2 and 1, its trios where two rows meet, and the first four below 1.
+			zeroSpots() {
+				const bd = this.boardDimensions;
+				const edge = bd.numbersStartX - bd.gap / 2;
+				const row = (index) => bd.y + index * (bd.cellHeight + bd.gap);
+				const spot = (type, numbers, x, y, label) => ({ type, key: `${type}-${numbers.join('-')}`, label, targets: numbers, x, y });
+				if (this.american || this.triple) {
+					const [doubleZero, zero] = this.zeroCells().slice(-2);
+					const spots = [
+						spot('split', ['00', '3'], edge, row(0) + bd.cellHeight / 2, 'Split 00-3'),
+						spot('split', ['00', '2'], edge, row(1) + 15, 'Split 00-2'),
+						spot('street', ['0', '00', '2'], edge, row(1) + bd.cellHeight / 2, 'Basket 0-00-2'),
+						spot('split', ['0', '2'], edge, row(2) - bd.gap - 15, 'Split 0-2'),
+						spot('split', ['0', '1'], edge, row(2) + bd.cellHeight / 2, 'Split 0-1'),
+						spot('split', ['0', '00'], zero.x + zero.w / 2, zero.y - bd.gap / 2, 'Split 0-00'),
+					];
+					if (this.american) {
+						return [...spots, spot('basket', ['0', '00', '1', '2', '3'], edge, bd.y + bd.totalHeight, 'Top Line 0-00-1-2-3')];
+					}
+					const behind = zero.x - bd.gap / 2;
+					return [
+						...spots,
+						spot('split', ['000', '00'], behind, doubleZero.y + doubleZero.h / 2, 'Split 000-00'),
+						spot('split', ['000', '0'], behind, zero.y + zero.h / 2, 'Split 000-0'),
+						spot('street', ['0', '00', '000'], behind, zero.y - bd.gap / 2, 'Trio 0-00-000'),
+					];
+				}
+				return [
+					spot('split', ['0', '3'], edge, row(0) + bd.cellHeight / 2, 'Split 0-3'),
+					spot('street', ['0', '2', '3'], edge, row(1) - bd.gap / 2, 'Trio 0-2-3'),
+					spot('split', ['0', '2'], edge, row(1) + bd.cellHeight / 2, 'Split 0-2'),
+					spot('street', ['0', '1', '2'], edge, row(2) - bd.gap / 2, 'Trio 0-1-2'),
+					spot('split', ['0', '1'], edge, row(2) + bd.cellHeight / 2, 'Split 0-1'),
+					spot('corner', ['0', '1', '2', '3'], edge, bd.y + bd.totalHeight, 'First four 0-1-2-3'),
+				];
 			}
 
 			getBoardCell(x, y) {
 				if (!this.boardDimensions) return null;
+				{
+					const bd = this.boardDimensions;
+					const spot = this.zeroSpots().find((at) => Math.hypot(x - at.x, y - at.y) < 25);
+					if (spot) {
+						const { x: spotX, y: spotY, ...cell } = spot;
+						return cell;
+					}
+					const zero = this.zeroCells().find((cell) => x >= cell.x && x <= cell.x + cell.w && y >= cell.y && y <= cell.y + cell.h);
+					if (zero) {
+						return { type: 'straight', value: zero.number, key: `straight-${zero.number}`, label: zero.number, targets: [zero.number] };
+					}
+				}
 
 				const bd = this.boardDimensions;
 				const boardY = bd.y;
@@ -2512,37 +2584,21 @@
 				const boardTotalHeight = bd.totalHeight;
 				const colRailX = boardEndX + boardGap;
 
-				const boardNumbers = [
-					[3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36],
-					[2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35],
-					[1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34]
-				];
+				const boardNumbers = this.boardGrid();
+				const columns = boardNumbers[0].length;
 
 				// Check if outside board area
 				if (y < boardY - 10 || y > boardY + boardTotalHeight + 30) return null;
 				if (x < boardStartX - 10 || x > colRailX + boardColRailWidth + 10) return null;
 
 				// Check street bets (below the grid)
-				// Check "Top Line" bet (0, 00, 1, 2, 3) - at bottom left edge
 				if (y >= boardY + boardTotalHeight && y <= boardY + boardTotalHeight + 30) {
-					const topLineX = boardNumbersStartX - boardGap / 2;
-					if (Math.abs(x - topLineX) < 25) {
-						return {
-							type: 'line',
-							key: 'line-0-00-1-2-3',
-							label: 'Top Line 0-00-1-2-3',
-							targets: ['0', '00', '1', '2', '3']
-						};
-					}
-				}
-
-				if (y >= boardY + boardTotalHeight && y <= boardY + boardTotalHeight + 30) {
-					for (let col = 0; col < 12; col++) {
+					for (let col = 0; col < columns; col++) {
 						const spotX = boardNumbersStartX + col * (boardCellWidth + boardGap);
 						const spotCenterX = spotX + boardCellWidth / 2;
 
 						// Check line bets (between streets)
-						if (col < 11) {
+						if (col < columns - 1) {
 							const lineSpotX = boardNumbersStartX + (col + 1) * (boardCellWidth + boardGap) - boardGap / 2;
 							if (Math.abs(x - lineSpotX) < 15) {
 								const nums = [
@@ -2571,72 +2627,9 @@
 					}
 				}
 
-				// Check 0 cell
-				const zeroH = boardCellHeight * 1.5 + boardGap * 0.5;
-				if (x >= boardStartX && x <= boardStartX + boardZeroWidth && y >= boardY && y <= boardY + zeroH) {
-					return { type: 'straight', value: '0', key: 'straight-0', label: '0', targets: ['0'] };
-				}
-
-				// Check 00 cell
-				const doubleZeroY = boardY + zeroH + boardGap;
-				const doubleZeroH = boardTotalHeight - zeroH - boardGap;
-				if (x >= boardStartX && x <= boardStartX + boardZeroWidth && y >= doubleZeroY && y <= doubleZeroY + doubleZeroH) {
-					return { type: 'straight', value: '00', key: 'straight-00', label: '00', targets: ['00'] };
-				}
-
-				// Check zero layer splits (between 0/00 and numbers)
-				const zeroSplitX = boardNumbersStartX - boardGap / 2;
-				const zeroBorderY = boardY + zeroH; // Border between 0 and 00
-				const hitRadius = 25; // Hit detection radius
-
-				// Row Y positions
-				const row0CenterY = boardY + boardCellHeight / 2; // Center of row with 3
-				const row0BottomY = boardY + boardCellHeight; // Bottom of row with 3
-				const row1TopY = boardY + boardCellHeight + boardGap; // Top of row with 2
-				const row1CenterY = boardY + boardCellHeight + boardGap + boardCellHeight / 2; // Center of row with 2
-				const row1BottomY = boardY + 2 * boardCellHeight + boardGap; // Bottom of row with 2
-				const row2TopY = boardY + 2 * (boardCellHeight + boardGap); // Top of row with 1
-				const row2CenterY = row2TopY + boardCellHeight / 2; // Center of row with 1
-				const row2BottomY = boardY + boardTotalHeight; // Bottom of row with 1
-
-				// 1. 0-00 split (centered in zero area at the border)
-				if (x >= boardStartX && x <= boardStartX + boardZeroWidth) {
-					if (Math.abs(y - (boardY + boardTotalHeight / 2)) < hitRadius) { // Centered
-						return { type: 'split', key: 'split-0-00', label: 'Split 0-00', targets: ['0', '00'] };
-					}
-				}
-
-				// Check spots on the edge between zero area and numbers
-				if (Math.abs(x - zeroSplitX) < hitRadius) {
-					// 0-3 split (in middle of 3, half on 0)
-					if (Math.abs(y - row0CenterY) < hitRadius) {
-						return { type: 'split', key: 'split-0-3', label: 'Split 0-3', targets: ['0', '3'] };
-					}
-					// 0-2 split (between 0 and 2, at top of row 1 - not crossing to 3)
-					if (Math.abs(y - (row1TopY + 15)) < hitRadius) { // 0-2 moved down
-						return { type: 'split', key: 'split-0-2', label: 'Split 0-2', targets: ['0', '2'] };
-					}
-					// 0-00-2 basket/trio (in middle of 2, crossing 0 and 00)
-					if (Math.abs(y - row1CenterY) < hitRadius) {
-						return { type: 'street', key: 'street-0-00-2', label: 'Basket 0-00-2', targets: ['0', '00', '2'] };
-					}
-					// 00-2 split (at bottom of row 1, crossing with 00)
-					if (Math.abs(y - (row1BottomY - 15)) < hitRadius) { // 00-2 moved up
-						return { type: 'split', key: 'split-00-2', label: 'Split 00-2', targets: ['00', '2'] };
-					}
-					// 00-1 split (in middle of 1, half on 00)
-					if (Math.abs(y - row2CenterY) < hitRadius) {
-						return { type: 'split', key: 'split-00-1', label: 'Split 00-1', targets: ['00', '1'] };
-					}
-				}
 				// Check 2:1 column buttons
 				if (x >= colRailX && x <= colRailX + boardColRailWidth) {
 					const columnValues = ['col3', 'col2', 'col1'];
-					const columnTargets = {
-						'col1': ['1','4','7','10','13','16','19','22','25','28','31','34'],
-						'col2': ['2','5','8','11','14','17','20','23','26','29','32','35'],
-						'col3': ['3','6','9','12','15','18','21','24','27','30','33','36']
-					};
 					for (let row = 0; row < 3; row++) {
 						const cellY = boardY + row * (boardCellHeight + boardGap);
 						if (y >= cellY && y <= cellY + boardCellHeight) {
@@ -2646,7 +2639,7 @@
 								value: value,
 								key: `column-${value}`,
 								label: '2 to 1',
-								targets: columnTargets[value]
+								targets: boardNumbers[row].map(String)
 							};
 						}
 					}
@@ -2663,7 +2656,7 @@
 					const rowPlusGap = boardCellHeight + boardGap;
 
 					// Find which column gap we might be near (for vertical splits)
-					for (let gapCol = 0; gapCol < 11; gapCol++) {
+					for (let gapCol = 0; gapCol < columns - 1; gapCol++) {
 						const gapCenterX = (gapCol + 1) * cellPlusGap - boardGap / 2;
 
 						// Check for corner bets first (highest priority)
@@ -2709,7 +2702,7 @@
 						const gapCenterY = (gapRow + 1) * rowPlusGap - boardGap / 2;
 						if (Math.abs(relY - gapCenterY) < 25) {
 							const col = Math.floor(relX / cellPlusGap);
-							if (col >= 0 && col < 12) {
+							if (col >= 0 && col < columns) {
 								const topNum = boardNumbers[gapRow][col];
 								const bottomNum = boardNumbers[gapRow + 1][col];
 								const nums = [topNum, bottomNum].sort((a, b) => a - b);
@@ -2726,7 +2719,7 @@
 					// Straight number bet (lowest priority - only if not in a gap area)
 					const col = Math.floor(relX / cellPlusGap);
 					const row = Math.floor(relY / rowPlusGap);
-					if (col >= 0 && col < 12 && row >= 0 && row < 3) {
+					if (col >= 0 && col < columns && row >= 0 && row < 3) {
 						const num = boardNumbers[row][col];
 						return {
 							type: 'straight',
@@ -3119,43 +3112,32 @@
 				}
 
 				// Generate number ranges for outside bets
-				const lowNumbers = Array.from({length: 18}, (_, i) => String(i + 1));
-				const highNumbers = Array.from({length: 18}, (_, i) => String(i + 19));
-				const evenNumbers = Array.from({length: 36}, (_, i) => i + 1).filter(n => n % 2 === 0).map(String);
-				const oddNumbers = Array.from({length: 36}, (_, i) => i + 1).filter(n => n % 2 !== 0).map(String);
+				// Blazing Sun: the mini wheel has 12 numbers, its low half is 1 to 6.
+				const highest = this.mini ? 12 : 36;
+				const half = highest / 2;
+				const lowNumbers = Array.from({length: half}, (_, i) => String(i + 1));
+				const highNumbers = Array.from({length: half}, (_, i) => String(i + half + 1));
+				const evenNumbers = Array.from({length: highest}, (_, i) => i + 1).filter(n => n % 2 === 0).map(String);
+				const oddNumbers = Array.from({length: highest}, (_, i) => i + 1).filter(n => n % 2 !== 0).map(String);
 				const redNumbersList = this.redNumbers.map(String);
-				const blackNumbers = Array.from({length: 36}, (_, i) => String(i + 1)).filter(n => !this.redNumbers.includes(n));
+				const blackNumbers = Array.from({length: highest}, (_, i) => String(i + 1)).filter(n => !this.redNumbers.includes(n));
 
 				const zoneConfig = {
-					doubleZero: {
-						label: 'Double Zero',
-						numbers: [...this.rouletteLeftSectorNums, ...this.rouletteTopNumbers.slice(0, 4), ...this.rouletteBottomNumbers.slice(0, 2)],
-						type: 'sector'
-					},
-					siluette: {
-						label: 'Siluette',
-						numbers: this.rouletteTopNumbers.slice(4, 7).concat(this.rouletteBottomNumbers.slice(2, 7)),
-						type: 'sector'
-					},
-					angelEyes: {
-						label: 'Angel Eyes',
-						numbers: this.rouletteTopNumbers.slice(7, 12).concat(this.rouletteBottomNumbers.slice(7, 13)),
-						type: 'sector'
-					},
-					zeroZone: {
-						label: 'Zero Zone',
-						numbers: [...this.rouletteRightSectorNums, ...this.rouletteTopNumbers.slice(12), ...this.rouletteBottomNumbers.slice(13)],
-						type: 'sector'
-					},
+					// Blazing Sun: the European zones are the casino's bets; the server knows their splits, trios and
+					// corners. chips: what one click costs, in chips of the chosen value.
+					tiers: { label: 'Tiers du cylindre', numbers: ['27', '13', '36', '11', '30', '8', '23', '10', '5', '24', '16', '33'], type: 'sector', chips: 6 },
+					orphelins: { label: 'Orphelins', numbers: ['1', '20', '14', '31', '9', '17', '34', '6'], type: 'sector', chips: 5 },
+					voisins: { label: 'Voisins du zéro', numbers: ['22', '18', '29', '7', '28', '12', '35', '3', '26', '0', '32', '15', '19', '4', '21', '2', '25'], type: 'sector', chips: 9 },
+					zero: { label: 'Jeu zéro', numbers: ['12', '35', '3', '26', '0', '32', '15'], type: 'sector', chips: 4 },
 					low: {
-						label: '1 to 18',
+						label: `1 to ${half}`,
 						numbers: lowNumbers,
 						type: 'range',
 						betType: 'range',
 						betValue: 'low'
 					},
 					high: {
-						label: '19 to 36',
+						label: `${half + 1} to ${highest}`,
 						numbers: highNumbers,
 						type: 'range',
 						betType: 'range',
@@ -3212,8 +3194,13 @@
 					}
 				};
 
+				// Blazing Sun: the other zones of the racetrack are a chip on each of their numbers.
+				this.trackZones.forEach((track, index) => {
+					zoneConfig[track.key] ??= { label: track.label, numbers: this.trackZoneNumbers(index), type: 'sector' };
+				});
 				const config = zoneConfig[zone];
 				if (!config) return;
+				const sectorSize = config.chips ?? config.numbers.length;
 
 				// Determine bet key based on type
 				const isOutsideBet = ['low', 'high', 'even', 'odd', 'red', 'black', '1st12', '2nd12', '3rd12'].includes(zone);
@@ -3234,7 +3221,7 @@
 					type: isOutsideBet ? config.betType : 'sector',
 					value: isOutsideBet ? config.betValue : zone,
 					sectorKey: zone,
-					sectorSize: config.numbers.length,
+					sectorSize,
 					targets: config.numbers,
 					label: config.label,
 					key: zoneKey,
@@ -3261,7 +3248,8 @@
 					if (p.breakdown) {
 						p.breakdown.forEach(b => total += b.multiplier * b.count);
 					} else {
-						total += p.multiplier || 0;
+						// Blazing Sun: a racetrack zone costs a chip on each of its places.
+						total += (p.multiplier || 0) * (p.type === 'sector' ? (p.sectorSize || 1) : 1);
 					}
 				});
 				return total * multiplier;
@@ -3275,7 +3263,8 @@
 					if (p.breakdown) {
 						p.breakdown.forEach(b => total += b.multiplier * b.count);
 					} else {
-						total += p.multiplier || 0;
+						// Blazing Sun: a racetrack zone costs a chip on each of its places.
+						total += (p.multiplier || 0) * (p.type === 'sector' ? (p.sectorSize || 1) : 1);
 					}
 				});
 				return total;
@@ -3320,20 +3309,21 @@
 				const topBarHeight = 140;
 
 				// Track drawing coordinates (straight portion)
-				const trackStartX = 300;
-				const trackEndX = 1700;
+				const layout = this.tableLayout();
+				const trackStartX = layout.trackStartX;
+				const trackEndX = layout.trackEndX;
 				const startX = trackStartX; // For track drawing
 				const endX = trackEndX; // For track drawing
 				const lineLength = endX - startX;
-				const cellWidth = lineLength / 14;
+				const cellWidth = lineLength / this.rouletteTopNumbers.length;
 				const cellHeight = 100;
 				const boardOffsetY = -60 + topBarHeight; // Race track starts at 80px from top + top bar
 				const centerY = 300 + boardOffsetY;
 				const innerRadius = 60;
 				const outerRadius = 160;
 				// Board alignment coordinates (including curves)
-				const boardAlignStartX = trackStartX - outerRadius; // 140
-				const boardAlignEndX = trackEndX + outerRadius; // 1860
+				const boardAlignStartX = layout.alignStartX; // 140
+				const boardAlignEndX = layout.alignEndX; // 1860
 
 				// Background
 				ctx.fillStyle = '#0a3d0a';
@@ -3519,9 +3509,9 @@
 					const num = parseInt(winningNumber);
 					let colorName = 'GREEN';
 					if (this.redNumbers.includes(String(num))) colorName = 'RED';
-					else if (num !== 0 && String(num) !== '00') colorName = 'BLACK';
+					else if (!/^0+$/.test(winningNumber)) colorName = 'BLACK';
 
-					const oddEven = (num === 0 || String(winningNumber) === '00') ? '' : (num % 2 === 0 ? 'Even' : 'Odd');
+					const oddEven = /^0+$/.test(winningNumber) ? '' : (num % 2 === 0 ? 'Even' : 'Odd');
 
 					// Bullet and color
 					ctx.fillStyle = '#ffffff';
@@ -3598,7 +3588,7 @@
 				ctx.lineWidth = 2;
 
 				// Top row cells (with light reflection gradients for all colors)
-				for (let i = 0; i < 14; i++) {
+				for (let i = 0; i < this.rouletteTopNumbers.length; i++) {
 					const num = this.rouletteTopNumbers[i];
 					const color = this.getRouletteColor(num);
 					const cellX = startX + i * cellWidth;
@@ -3650,7 +3640,7 @@
 				}
 
 				// Bottom row cells (with light reflection gradients for all colors)
-				for (let i = 0; i < 14; i++) {
+				for (let i = 0; i < this.rouletteTopNumbers.length; i++) {
 					const num = this.rouletteBottomNumbers[i];
 					const color = this.getRouletteColor(num);
 					const cellX = startX + i * cellWidth;
@@ -3710,7 +3700,7 @@
 				ctx.stroke();
 
 				// Vertical lines for top cells
-				for (let i = 1; i < 14; i++) {
+				for (let i = 1; i < this.rouletteTopNumbers.length; i++) {
 					ctx.beginPath();
 					ctx.moveTo(startX + i * cellWidth, 140 + boardOffsetY);
 					ctx.lineTo(startX + i * cellWidth, 240 + boardOffsetY);
@@ -3718,7 +3708,7 @@
 				}
 
 				// Vertical lines for bottom cells
-				for (let i = 1; i < 14; i++) {
+				for (let i = 1; i < this.rouletteTopNumbers.length; i++) {
 					ctx.beginPath();
 					ctx.moveTo(startX + i * cellWidth, 360 + boardOffsetY);
 					ctx.lineTo(startX + i * cellWidth, 460 + boardOffsetY);
@@ -3726,30 +3716,53 @@
 				}
 
 
-				// Diagonal zone separator lines
+				// Blazing Sun: the zones of the racetrack (trackZones) tinted in the band inside it (the European
+				// ones, as on a French table), the lines between them, and the pill of Jeu zéro inside Voisins.
+				this.trackZones.forEach((zone, index) => {
+					if (!zone.color) return;
+					ctx.fillStyle = zone.color;
+					ctx.beginPath();
+					ctx.moveTo(startX + zone.top[0] * cellWidth, 240 + boardOffsetY);
+					ctx.lineTo(startX + zone.top[1] * cellWidth, 240 + boardOffsetY);
+					ctx.lineTo(startX + zone.bottom[1] * cellWidth, 360 + boardOffsetY);
+					ctx.lineTo(startX + zone.bottom[0] * cellWidth, 360 + boardOffsetY);
+					ctx.closePath();
+					if (index === 0) {
+						ctx.moveTo(startX, centerY + innerRadius);
+						ctx.arc(startX, centerY, innerRadius, Math.PI / 2, Math.PI * 1.5);
+						ctx.closePath();
+					}
+					if (index === this.trackZones.length - 1) {
+						ctx.moveTo(endX, centerY - innerRadius);
+						ctx.arc(endX, centerY, innerRadius, -Math.PI / 2, Math.PI / 2);
+						ctx.closePath();
+					}
+					ctx.fill();
+				});
+				if (this.trackPill?.color) {
+					this.traceTrackPill(ctx);
+					ctx.fillStyle = this.trackPill.color;
+					ctx.fill();
+				}
 				ctx.strokeStyle = '#d4af37';
 				ctx.lineWidth = 2;
-
-				// Diagonal line 1: from right of 24 (bottom) to right of 8 (top)
-				// 24 is at bottom index 1, right edge at 2*cellWidth
-				// 8 is at top index 3, right edge at 4*cellWidth
-				ctx.beginPath();
-				ctx.moveTo(startX + 2 * cellWidth, 360 + boardOffsetY);
-				ctx.lineTo(startX + 4 * cellWidth, 240 + boardOffsetY);
-				ctx.stroke();
-
-				// Diagonal line 2: from bottom right of 4 (top) to upper right of 30 (bottom)
-				// 4 is at top index 11, right edge at 12*cellWidth
-				// 30 is at bottom index 12, right edge at 13*cellWidth
-				ctx.beginPath();
-				ctx.moveTo(startX + 12 * cellWidth, 240 + boardOffsetY);
-				ctx.lineTo(startX + 13 * cellWidth, 360 + boardOffsetY);
-				ctx.stroke();
+				this.trackZones.slice(0, -1).forEach((zone) => {
+					ctx.beginPath();
+					ctx.moveTo(startX + zone.top[1] * cellWidth, 240 + boardOffsetY);
+					ctx.lineTo(startX + zone.bottom[1] * cellWidth, 360 + boardOffsetY);
+					ctx.stroke();
+				});
+				if (this.trackPill) {
+					this.traceTrackPill(ctx);
+					ctx.stroke();
+				}
 				// Left sector (curved) with gradients
 				const leftSectorColors = this.rouletteLeftSectorNums.map(n => this.getRouletteColor(n));
-				for (let i = 0; i < 5; i++) {
-					const startAngle = Math.PI / 2 + i * (Math.PI / 5);
-					const endAngle = Math.PI / 2 + (i + 1) * (Math.PI / 5);
+				const leftCells = this.rouletteLeftSectorNums.length;
+				const rightCells = this.rouletteRightSectorNums.length;
+				for (let i = 0; i < leftCells; i++) {
+					const startAngle = Math.PI / 2 + i * (Math.PI / leftCells);
+					const endAngle = Math.PI / 2 + (i + 1) * (Math.PI / leftCells);
 					const midAngle = (startAngle + endAngle) / 2;
 
 					ctx.beginPath();
@@ -3823,9 +3836,9 @@
 
 				// Right sector (curved) with gradients
 				const rightSectorColors = this.rouletteRightSectorNums.map(n => this.getRouletteColor(n));
-				for (let i = 0; i < 5; i++) {
-					const startAngle = -Math.PI / 2 + i * (Math.PI / 5);
-					const endAngle = -Math.PI / 2 + (i + 1) * (Math.PI / 5);
+				for (let i = 0; i < rightCells; i++) {
+					const startAngle = -Math.PI / 2 + i * (Math.PI / rightCells);
+					const endAngle = -Math.PI / 2 + (i + 1) * (Math.PI / rightCells);
 					const midAngle = (startAngle + endAngle) / 2;
 
 					ctx.beginPath();
@@ -3904,8 +3917,8 @@
 				ctx.beginPath(); ctx.arc(endX, centerY, outerRadius, -Math.PI / 2, Math.PI / 2); ctx.stroke();
 
 				// Left sector dividers
-				for (let i = 0; i <= 5; i++) {
-					const angle = Math.PI / 2 + i * (Math.PI / 5);
+				for (let i = 0; i <= leftCells; i++) {
+					const angle = Math.PI / 2 + i * (Math.PI / leftCells);
 					ctx.beginPath();
 					ctx.moveTo(startX + innerRadius * Math.cos(angle), centerY + innerRadius * Math.sin(angle));
 					ctx.lineTo(startX + outerRadius * Math.cos(angle), centerY + outerRadius * Math.sin(angle));
@@ -3913,25 +3926,20 @@
 				}
 
 				// Right sector dividers
-				for (let i = 0; i <= 5; i++) {
-					const angle = -Math.PI / 2 + i * (Math.PI / 5);
+				for (let i = 0; i <= rightCells; i++) {
+					const angle = -Math.PI / 2 + i * (Math.PI / rightCells);
 					ctx.beginPath();
 					ctx.moveTo(endX + innerRadius * Math.cos(angle), centerY + innerRadius * Math.sin(angle));
 					ctx.lineTo(endX + outerRadius * Math.cos(angle), centerY + outerRadius * Math.sin(angle));
 					ctx.stroke();
 				}
 
-				// Zone divider lines (only middle line between siluette and angel eyes)
-				ctx.beginPath();
-				ctx.moveTo(startX + 7 * cellWidth, 240 + boardOffsetY);
-				ctx.lineTo(startX + 7 * cellWidth, 360 + boardOffsetY);
-				ctx.stroke();
 				// Number labels
 				ctx.font = 'bold 34px Arial';
 				ctx.textAlign = 'center';
 				ctx.textBaseline = 'middle';
 
-				for (let i = 0; i < 14; i++) {
+				for (let i = 0; i < this.rouletteTopNumbers.length; i++) {
 					const x = startX + i * cellWidth + cellWidth / 2;
 					const y = 190 + boardOffsetY;
 					// Black text shadow
@@ -3942,7 +3950,7 @@
 					ctx.fillText(this.rouletteTopNumbers[i], x, y);
 				}
 
-				for (let i = 0; i < 14; i++) {
+				for (let i = 0; i < this.rouletteTopNumbers.length; i++) {
 					const x = startX + i * cellWidth + cellWidth / 2;
 					const y = 410 + boardOffsetY;
 					// Black text shadow
@@ -3954,8 +3962,8 @@
 				}
 
 				// Left sector numbers
-				for (let i = 0; i < 5; i++) {
-					const angle = Math.PI / 2 + (i + 0.5) * (Math.PI / 5);
+				for (let i = 0; i < leftCells; i++) {
+					const angle = Math.PI / 2 + (i + 0.5) * (Math.PI / leftCells);
 					const r = (innerRadius + outerRadius) / 2;
 					const x = startX + r * Math.cos(angle);
 					const y = centerY + r * Math.sin(angle);
@@ -3968,8 +3976,8 @@
 				}
 
 				// Right sector numbers
-				for (let i = 0; i < 5; i++) {
-					const angle = -Math.PI / 2 + (i + 0.5) * (Math.PI / 5);
+				for (let i = 0; i < rightCells; i++) {
+					const angle = -Math.PI / 2 + (i + 0.5) * (Math.PI / rightCells);
 					const r = (innerRadius + outerRadius) / 2;
 					const x = endX + r * Math.cos(angle);
 					const y = centerY + r * Math.sin(angle);
@@ -3987,127 +3995,31 @@
 				ctx.textAlign = 'center';
 				ctx.textBaseline = 'middle';
 
-				// DOUBLE ZERO text (horizontal, single line, moved right)
-				ctx.save();
-				ctx.shadowColor = '#d4af37';
-				ctx.shadowBlur = 8;
-				ctx.strokeStyle = 'black';
-				ctx.lineWidth = 3;
-				ctx.strokeText('DOUBLE ZERO', startX + 75, centerY);
-				ctx.fillStyle = 'white';
-				ctx.fillText('DOUBLE ZERO', startX + 75, centerY);
-				ctx.restore();
-
-				// SILUETTE and ANGEL EYES
-				ctx.font = 'bold 25px Arial';
-				ctx.textAlign = 'center';
-				ctx.shadowColor = '#d4af37';
-				ctx.shadowBlur = 8;
-				ctx.strokeStyle = 'black';
-				ctx.lineWidth = 3;
-				ctx.strokeText('SILUETTE', startX + 5.5 * cellWidth - 30, centerY);
-				ctx.fillStyle = 'white';
-				ctx.fillText('SILUETTE', startX + 5.5 * cellWidth - 30, centerY);
-
-				ctx.strokeText('ANGEL EYES', startX + 9.5 * cellWidth + 30, centerY);
-				ctx.fillText('ANGEL EYES', startX + 9.5 * cellWidth + 30, centerY);
-
-				// ZERO ZONE text (horizontal, single line, moved left)
-				ctx.font = 'bold 25px Arial';
-				ctx.save();
-				ctx.shadowColor = '#d4af37';
-				ctx.shadowBlur = 8;
-				ctx.strokeStyle = 'black';
-				ctx.lineWidth = 3;
-				ctx.strokeText('ZERO ZONE', endX - 45, centerY);
-				ctx.fillStyle = 'white';
-				ctx.fillText('ZERO ZONE', endX - 45, centerY);
-				ctx.restore();
+				const zoneLabels = [...this.trackZones, ...(this.trackPill ? [{ ...this.trackPill, labelX: (this.trackPill.from + this.trackPill.to) / 2 - startX }] : [])];
+				zoneLabels.forEach((zone) => {
+					ctx.save();
+					ctx.shadowColor = '#d4af37';
+					ctx.shadowBlur = 8;
+					ctx.strokeStyle = 'black';
+					ctx.lineWidth = 3;
+					ctx.strokeText(zone.text, startX + zone.labelX, centerY);
+					ctx.fillStyle = 'white';
+					ctx.fillText(zone.text, startX + zone.labelX, centerY);
+					ctx.restore();
+				});
 
 				ctx.shadowColor = 'transparent';
 				ctx.shadowBlur = 0;
 				// Hover highlights
-				if (this.rouletteHoveredZone === 'doubleZero') {
+				const hoveredZone = this.trackZones.findIndex((zone) => zone.key === this.rouletteHoveredZone);
+				if (hoveredZone !== -1 || (this.trackPill && this.rouletteHoveredZone === this.trackPill.key)) {
 					ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-					// Left curved section
-					ctx.beginPath();
-					ctx.arc(startX, centerY, outerRadius, Math.PI / 2, Math.PI * 1.5);
-					ctx.closePath();
-					ctx.fill();
-					// First column top
-					ctx.fillRect(startX, 140 + boardOffsetY, cellWidth, cellHeight);
-					// First column trapezoid in middle
-					ctx.beginPath();
-					ctx.moveTo(startX, 240 + boardOffsetY);
-					ctx.lineTo(startX + cellWidth, 240 + boardOffsetY);
-					ctx.lineTo(startX, 360 + boardOffsetY);
-					ctx.closePath();
-					ctx.fill();
-					// Columns 1-3 top row (29, 12, 8)
-					ctx.fillRect(startX + cellWidth, 140 + boardOffsetY, 3 * cellWidth, cellHeight);
-					// Columns 0-1 bottom row (36, 24)
-					ctx.fillRect(startX, 360 + boardOffsetY, 2 * cellWidth, cellHeight);
-					// Middle section - trapezoid from (2*cellWidth, bottom) to (4*cellWidth, top)
-					ctx.beginPath();
-					ctx.moveTo(startX + cellWidth, 240 + boardOffsetY);
-					ctx.lineTo(startX + 4 * cellWidth, 240 + boardOffsetY);
-					ctx.lineTo(startX + 2 * cellWidth, 360 + boardOffsetY);
-					ctx.lineTo(startX, 360 + boardOffsetY);
-					ctx.closePath();
-					ctx.fill();
-				}
-
-				if (this.rouletteHoveredZone === 'siluette') {
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-					// Top row columns 4-6 (19, 31, 18)
-					ctx.fillRect(startX + 4 * cellWidth, 140 + boardOffsetY, 3 * cellWidth, cellHeight);
-					// Bottom row columns 2-6 (3, 15, 34, 22, 5)
-					ctx.fillRect(startX + 2 * cellWidth, 360 + boardOffsetY, 5 * cellWidth, cellHeight);
-					// Middle section - trapezoid
-					ctx.beginPath();
-					ctx.moveTo(startX + 4 * cellWidth, 240 + boardOffsetY);
-					ctx.lineTo(startX + 7 * cellWidth, 240 + boardOffsetY);
-					ctx.lineTo(startX + 7 * cellWidth, 360 + boardOffsetY);
-					ctx.lineTo(startX + 2 * cellWidth, 360 + boardOffsetY);
-					ctx.closePath();
-					ctx.fill();
-				}
-
-				if (this.rouletteHoveredZone === 'angelEyes') {
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-					// Top row columns 7-11 (6, 21, 33, 16, 4)
-					ctx.fillRect(startX + 7 * cellWidth, 140 + boardOffsetY, 5 * cellWidth, cellHeight);
-					// Bottom row columns 7-12 (17, 32, 20, 7, 11, 30)
-					ctx.fillRect(startX + 7 * cellWidth, 360 + boardOffsetY, 6 * cellWidth, cellHeight);
-					// Middle section - trapezoid from (12*cellWidth, top) to (13*cellWidth, bottom)
-					ctx.beginPath();
-					ctx.moveTo(startX + 7 * cellWidth, 240 + boardOffsetY);
-					ctx.lineTo(startX + 12 * cellWidth, 240 + boardOffsetY);
-					ctx.lineTo(startX + 13 * cellWidth, 360 + boardOffsetY);
-					ctx.lineTo(startX + 7 * cellWidth, 360 + boardOffsetY);
-					ctx.closePath();
-					ctx.fill();
-				}
-
-				if (this.rouletteHoveredZone === 'zeroZone') {
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-					// Right curved section
-					ctx.beginPath();
-					ctx.arc(endX, centerY, outerRadius, -Math.PI / 2, Math.PI / 2);
-					ctx.closePath();
-					ctx.fill();
-					// Top row columns 12-13 (23, 35)
-					ctx.fillRect(startX + 12 * cellWidth, 140 + boardOffsetY, 2 * cellWidth, cellHeight);
-					// Bottom row column 13 (26)
-					ctx.fillRect(startX + 13 * cellWidth, 360 + boardOffsetY, cellWidth, cellHeight);
-					// Middle section - trapezoid
-					ctx.beginPath();
-					ctx.moveTo(startX + 12 * cellWidth, 240 + boardOffsetY);
-					ctx.lineTo(endX, 240 + boardOffsetY);
-					ctx.lineTo(endX, 360 + boardOffsetY);
-					ctx.lineTo(startX + 13 * cellWidth, 360 + boardOffsetY);
-					ctx.closePath();
-					ctx.fill();
+					if (hoveredZone === -1) {
+						this.traceTrackPill(ctx);
+					} else {
+						this.traceTrackZone(ctx, this.trackZones[hoveredZone], hoveredZone);
+					}
+					ctx.fill('nonzero');
 				}
 				const sectorChipColors = {
 					1: '#f59e0b',    // Amber/Gold
@@ -4136,12 +4048,12 @@
 						return { x: startX + bottomIdx * cellWidth + cellWidth / 2, y: 410 + boardOffsetY };
 					}
 					if (leftIdx !== -1) {
-						const angle = Math.PI / 2 + (leftIdx + 0.5) * (Math.PI / 5);
+						const angle = Math.PI / 2 + (leftIdx + 0.5) * (Math.PI / leftCells);
 						const r = (innerRadius + outerRadius) / 2;
 						return { x: startX + r * Math.cos(angle), y: centerY + r * Math.sin(angle) };
 					}
 					if (rightIdx !== -1) {
-						const angle = -Math.PI / 2 + (rightIdx + 0.5) * (Math.PI / 5);
+						const angle = -Math.PI / 2 + (rightIdx + 0.5) * (Math.PI / rightCells);
 						const r = (innerRadius + outerRadius) / 2;
 						return { x: endX + r * Math.cos(angle), y: centerY + r * Math.sin(angle) };
 					}
@@ -4304,10 +4216,12 @@
 				const boardRadius = 8; // Border radius
 				const boardZeroWidth = 100; // Width for 0/00 cells
 				const boardColRailWidth = 90; // Width for 2:1 cells
-				const boardStartX = 34; // Aligned with track left curve extent
-				const boardNumbersStartX = 149; // boardStartX + boardZeroWidth + boardGap // startX - outerRadius (300 - 160)
-				const boardEndX = 1860; // endX + outerRadius (1700 + 160)
-				const boardCellWidth = (boardEndX - boardNumbersStartX - 11 * boardGap) / 12; // Dynamic width
+				const boardStartX = layout.boardStartX; // Aligned with track left curve extent
+				const boardNumbersStartX = layout.numbersStartX; // boardStartX + boardZeroWidth + boardGap // startX - outerRadius (300 - 160)
+				const boardEndX = layout.boardEndX; // endX + outerRadius (1700 + 160)
+				const boardNumbers = this.boardGrid();
+				const columns = boardNumbers[0].length;
+				const boardCellWidth = (boardEndX - boardNumbersStartX - (columns - 1) * boardGap) / columns; // Dynamic width
 				const boardCellHeight = boardCellWidth; // Same as width for square cells
 				const boardTotalHeight = 3 * boardCellHeight + 2 * boardGap;
 				const boardChipSize = 50; // Increased size // Chip size on board
@@ -4327,84 +4241,94 @@
 					totalHeight: boardTotalHeight
 				};
 
-				const boardNumbers = [
-					[3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36],
-					[2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35],
-					[1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34]
-				];
 
 				// Helper function to draw rounded rect with inset shadow
+				// Blazing Sun: a colour (#rrggbb) lighter (factor over 1) or darker (under 1).
+				const shade = (color, factor) => {
+					const channels = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
+					const shaded = channels.map((value) => Math.round(factor > 1 ? value + (255 - value) * (factor - 1) : value * factor));
+					return `rgb(${shaded.join(', ')})`;
+				};
+
+				// A field of the table, as polished enamel in a gold frame: its colour deeper at the bottom, a gloss on its
+				// upper half, a bevel (light above, dark below) inside the frame.
 				const drawBoardCell = (x, y, w, h, color, isHovered = false) => {
 					ctx.save();
-
-					// Draw rounded rectangle
 					ctx.beginPath();
 					ctx.roundRect(x, y, w, h, boardRadius);
-					ctx.fillStyle = color;
+					const body = ctx.createLinearGradient(x, y, x, y + h);
+					body.addColorStop(0, shade(color, isHovered ? 1.35 : 1.18));
+					body.addColorStop(0.55, isHovered ? shade(color, 1.15) : color);
+					body.addColorStop(1, shade(color, 0.62));
+					ctx.fillStyle = body;
+					ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+					ctx.shadowBlur = 6;
+					ctx.shadowOffsetY = 3;
 					ctx.fill();
-
-					// Inset shadow (top-left darker)
-					const insetGradient = ctx.createLinearGradient(x, y, x + w, y + h);
-					insetGradient.addColorStop(0, 'rgba(0, 0, 0, 0.4)');
-					insetGradient.addColorStop(0.1, 'rgba(0, 0, 0, 0.2)');
-					insetGradient.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
-					insetGradient.addColorStop(0.9, 'rgba(255, 255, 255, 0.1)');
-					insetGradient.addColorStop(1, 'rgba(255, 255, 255, 0.15)');
-					ctx.fillStyle = insetGradient;
+					ctx.shadowColor = 'transparent';
+					// The gloss: a soft light over the upper half, and a thin bright line under the frame.
+					ctx.save();
+					ctx.clip();
+					const gloss = ctx.createLinearGradient(x, y, x, y + h * 0.55);
+					gloss.addColorStop(0, 'rgba(255, 255, 255, 0.32)');
+					gloss.addColorStop(0.45, 'rgba(255, 255, 255, 0.1)');
+					gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+					ctx.fillStyle = gloss;
+					ctx.beginPath();
+					ctx.ellipse(x + w / 2, y, w * 0.75, h * 0.55, 0, 0, Math.PI);
 					ctx.fill();
-
-					// Border
-					ctx.strokeStyle = '#d4af37';
-					ctx.lineWidth = 2;
+					ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+					ctx.fillRect(x + boardRadius, y + 3, w - boardRadius * 2, 1.5);
+					// The bevel inside the frame.
+					ctx.lineWidth = 3;
+					ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+					ctx.beginPath();
+					ctx.roundRect(x + 2.5, y + 2.5, w - 5, h - 5, boardRadius);
 					ctx.stroke();
-
-					// Hover highlight
-					if (isHovered) {
-						ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-						ctx.fill();
-					}
-
+					ctx.restore();
+					// The gold frame, lit from above.
+					ctx.beginPath();
+					ctx.roundRect(x, y, w, h, boardRadius);
+					const frame = ctx.createLinearGradient(x, y, x, y + h);
+					frame.addColorStop(0, '#fff1b8');
+					frame.addColorStop(0.35, '#d4af37');
+					frame.addColorStop(1, '#7a5a12');
+					ctx.strokeStyle = frame;
+					ctx.lineWidth = isHovered ? 3.5 : 2.5;
+					ctx.stroke();
 					ctx.restore();
 				};
 
-				// Draw 0 cell (spans top 1.5 rows)
-				const zeroX = boardStartX;
-				const zeroY = boardY;
-				const zeroH = boardCellHeight * 1.5 + boardGap * 0.5;
-				const isZeroHovered = this.hoveredBoardCell && this.hoveredBoardCell.key === 'straight-0';
-				drawBoardCell(zeroX, zeroY, boardZeroWidth, zeroH, '#0a6b0a', isZeroHovered);
+				// A number of the table: cream, in a serif face, with a dark edge and a soft shadow under it.
+				const drawBoardNumber = (text, x, y, size) => {
+					ctx.save();
+					ctx.font = `bold ${size}px Georgia, 'Times New Roman', serif`;
+					ctx.textAlign = 'center';
+					ctx.textBaseline = 'middle';
+					ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+					ctx.shadowBlur = 5;
+					ctx.shadowOffsetY = 2;
+					ctx.lineWidth = 3;
+					ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+					ctx.strokeText(text, x, y + 2);
+					ctx.shadowColor = 'transparent';
+					const ink = ctx.createLinearGradient(x, y - size / 2, x, y + size / 2);
+					ink.addColorStop(0, '#ffffff');
+					ink.addColorStop(1, '#f1e3b8');
+					ctx.fillStyle = ink;
+					ctx.fillText(text, x, y + 2);
+					ctx.restore();
+				};
 
-				// 0 text
-				ctx.save();
-				ctx.font = 'bold 40px Arial';
-				ctx.textAlign = 'center';
-				ctx.textBaseline = 'middle';
-				ctx.fillStyle = 'white';
-				ctx.shadowColor = 'rgba(0,0,0,0.5)';
-				ctx.shadowBlur = 4;
-				ctx.fillText('0', zeroX + boardZeroWidth / 2, zeroY + zeroH / 2);
-				ctx.restore();
-
-				// Draw 00 cell (spans bottom 1.5 rows)
-				const doubleZeroY = boardY + zeroH + boardGap;
-				const doubleZeroH = boardTotalHeight - zeroH - boardGap;
-				const isDoubleZeroHovered = this.hoveredBoardCell && this.hoveredBoardCell.key === 'straight-00';
-				drawBoardCell(zeroX, doubleZeroY, boardZeroWidth, doubleZeroH, '#0a6b0a', isDoubleZeroHovered);
-
-				// 00 text
-				ctx.save();
-				ctx.font = 'bold 40px Arial';
-				ctx.textAlign = 'center';
-				ctx.textBaseline = 'middle';
-				ctx.fillStyle = 'white';
-				ctx.shadowColor = 'rgba(0,0,0,0.5)';
-				ctx.shadowBlur = 4;
-				ctx.fillText('00', zeroX + boardZeroWidth / 2, doubleZeroY + doubleZeroH / 2);
-				ctx.restore();
+				// Draw the zero cells (zeroCells(): 00 over 0, with 000 behind them on the triple-zero table, or one 0)
+				this.zeroCells().forEach((cell) => {
+					drawBoardCell(cell.x, cell.y, cell.w, cell.h, '#0a7a1a', this.hoveredBoardCell?.key === `straight-${cell.number}`);
+					drawBoardNumber(cell.number, cell.x + cell.w / 2, cell.y + cell.h / 2, cell.number.length > 2 ? 34 : 42);
+				});
 
 				// Draw number cells (1-36)
 				for (let row = 0; row < 3; row++) {
-					for (let col = 0; col < 12; col++) {
+					for (let col = 0; col < columns; col++) {
 						const num = boardNumbers[row][col];
 						const cellX = boardNumbersStartX + col * (boardCellWidth + boardGap);
 						const cellY = boardY + row * (boardCellHeight + boardGap);
@@ -4413,16 +4337,7 @@
 
 						drawBoardCell(cellX, cellY, boardCellWidth, boardCellHeight, cellColor, isHovered);
 
-						// Number text
-						ctx.save();
-						ctx.font = 'bold 36px Arial';
-						ctx.textAlign = 'center';
-						ctx.textBaseline = 'middle';
-						ctx.fillStyle = 'white';
-						ctx.shadowColor = 'rgba(0,0,0,0.5)';
-						ctx.shadowBlur = 4;
-						ctx.fillText(String(num), cellX + boardCellWidth / 2, cellY + boardCellHeight / 2);
-						ctx.restore();
+						drawBoardNumber(String(num), cellX + boardCellWidth / 2, cellY + boardCellHeight / 2, 42);
 					}
 				}
 
@@ -4454,7 +4369,7 @@
 				// ============================================
 				// Horizontal splits (between rows)
 				for (let row = 0; row < 2; row++) {
-					for (let col = 0; col < 12; col++) {
+					for (let col = 0; col < columns; col++) {
 						const topNum = boardNumbers[row][col];
 						const bottomNum = boardNumbers[row + 1][col];
 						const spotCX = boardNumbersStartX + col * (boardCellWidth + boardGap) + boardCellWidth / 2;
@@ -4476,7 +4391,7 @@
 
 				// Vertical splits (between columns)
 				for (let row = 0; row < 3; row++) {
-					for (let col = 0; col < 11; col++) {
+					for (let col = 0; col < columns - 1; col++) {
 						const leftNum = boardNumbers[row][col];
 						const rightNum = boardNumbers[row][col + 1];
 						const spotCX = boardNumbersStartX + (col + 1) * (boardCellWidth + boardGap) - boardGap / 2;
@@ -4500,7 +4415,7 @@
 				// CORNER BET SPOTS (between 4 numbers)
 				// ============================================
 				for (let row = 0; row < 2; row++) {
-					for (let col = 0; col < 11; col++) {
+					for (let col = 0; col < columns - 1; col++) {
 						const nums = [
 							boardNumbers[row][col],
 							boardNumbers[row][col + 1],
@@ -4527,7 +4442,7 @@
 				// ============================================
 				// STREET BET SPOTS (3 numbers in a row)
 				// ============================================
-				for (let col = 0; col < 12; col++) {
+				for (let col = 0; col < columns; col++) {
 					const nums = [boardNumbers[0][col], boardNumbers[1][col], boardNumbers[2][col]].sort((a, b) => a - b);
 					const streetKey = `street-${nums.join('-')}`;
 					// Position at bottom edge of row 2 (half on number, half on green)
@@ -4549,7 +4464,7 @@
 				// ============================================
 				// LINE BET SPOTS (6 numbers - 2 streets)
 				// ============================================
-				for (let col = 0; col < 11; col++) {
+				for (let col = 0; col < columns - 1; col++) {
 					const nums = [
 						boardNumbers[0][col], boardNumbers[1][col], boardNumbers[2][col],
 						boardNumbers[0][col + 1], boardNumbers[1][col + 1], boardNumbers[2][col + 1]
@@ -4572,129 +4487,18 @@
 				}
 
 
-				// ============================================
-				// TOP LINE BET SPOT (0, 00, 1, 2, 3)
-				// ============================================
-				const topLineKey = 'line-0-00-1-2-3';
-				const topLineSpotCX = boardNumbersStartX - boardGap / 2; // At edge between 0/00 and numbers
-				const topLineSpotCY = boardY + boardTotalHeight; // At the bottom edge (same as other line bets)
-				const topLineIsHovered = this.hoveredBoardCell && this.hoveredBoardCell.key === topLineKey;
-
-				if (topLineIsHovered) {
-					ctx.save();
-					ctx.beginPath();
-					ctx.arc(topLineSpotCX, topLineSpotCY, boardChipSize / 2, 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-					ctx.fill();
-					ctx.restore();
-				}
-				// ============================================
-				// ZERO LAYER BET SPOTS (splits with 0/00)
-				// ============================================
+				// The bets around the zeros (zeroSpots()): hovered
 				const zeroSpotRadius = boardChipSize / 2;
-
-				// Edge X position (between 0/00 and numbers)
-				const zeroEdgeX = boardNumbersStartX - boardGap / 2;
-
-				// Row Y positions for the number cells
-				const row0TopY = boardY; // Top of row with 3
-				const row0CenterY = boardY + boardCellHeight / 2; // Center of row with 3
-				const row0BottomY = boardY + boardCellHeight; // Bottom of row with 3
-				const row1TopY = boardY + boardCellHeight + boardGap; // Top of row with 2
-				const row1BottomY = boardY + 2 * boardCellHeight + boardGap; // Bottom of row with 2
-				const row2TopY = boardY + 2 * (boardCellHeight + boardGap); // Top of row with 1
-				const row2CenterY = row2TopY + boardCellHeight / 2; // Center of row with 1
-				const row2BottomY = boardY + boardTotalHeight; // Bottom of row with 1
-
-				// Zero cell boundaries
-				const zeroBorderY = boardY + zeroH; // Border between 0 and 00
-
-				// Bet spot positions:
-				// Row center Y for 2 (for basket bet)
-				const row1CenterY = row1TopY + boardCellHeight / 2;
-
-				// 0-3: At the edge where 0 meets 3 (bottom of row 0)
-				const zero3CX = zeroEdgeX;
-				const zero3CY = boardY + boardCellHeight / 2; // Center of row 0 (middle of 3)
-
-				// 0-2: At the edge where 0 meets 2 (top of row 1)
-				const zero2CX = zeroEdgeX;
-				const zero2CY = row1TopY + 15; // Moved down to not cross number 3
-
-				// 0-00: Between 0 and 00 - centered in zero area
-				const zero00CX = boardStartX + boardZeroWidth / 2;
-				const zero00CY = boardY + boardTotalHeight / 2; // Centered between 0 and 00
-
-				// 0-00-2: In the middle of 2, crossing 0 and 00 (basket bet)
-				const basketCX = zeroEdgeX;
-				const basketCY = row1CenterY;
-
-				// 00-2: At the bottom of 2, crossing with 00
-				const split002CX = zeroEdgeX;
-				const split002CY = row1BottomY - 15; // Moved up to not cross number 1
-
-				// 00-1: At the edge where 00 meets 1
-				const split001CX = zeroEdgeX;
-				const split001CY = row2TopY + boardCellHeight / 2; // Center of row 2 (middle of 1)
-
-				// 1. 0-3 split hover (between 0 and 3)
-				if (this.hoveredBoardCell && this.hoveredBoardCell.key === 'split-0-3') {
-					ctx.save();
-					ctx.beginPath();
-					ctx.arc(zero3CX, zero3CY, zeroSpotRadius, 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-					ctx.fill();
-					ctx.restore();
-				}
-
-				// 2. 0-2 split hover (between 0 and 2, top of 2)
-				if (this.hoveredBoardCell && this.hoveredBoardCell.key === 'split-0-2') {
-					ctx.save();
-					ctx.beginPath();
-					ctx.arc(zero2CX, zero2CY, zeroSpotRadius, 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-					ctx.fill();
-					ctx.restore();
-				}
-
-				// 3. 0-00-2 basket hover (in middle of 2)
-				if (this.hoveredBoardCell && this.hoveredBoardCell.key === 'street-0-00-2') {
-					ctx.save();
-					ctx.beginPath();
-					ctx.arc(basketCX, basketCY, zeroSpotRadius, 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-					ctx.fill();
-					ctx.restore();
-				}
-
-				// 4. 0-00 split hover (between 0 and 00)
-				if (this.hoveredBoardCell && this.hoveredBoardCell.key === 'split-0-00') {
-					ctx.save();
-					ctx.beginPath();
-					ctx.arc(zero00CX, zero00CY, zeroSpotRadius, 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-					ctx.fill();
-					ctx.restore();
-				}
-
-				// 5. 00-2 split hover (bottom of 2, crossing 00)
-				if (this.hoveredBoardCell && this.hoveredBoardCell.key === 'split-00-2') {
-					ctx.save();
-					ctx.beginPath();
-					ctx.arc(split002CX, split002CY, zeroSpotRadius, 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-					ctx.fill();
-					ctx.restore();
-				}
-
-				// 6. 00-1 split hover (between 00 and 1)
-				if (this.hoveredBoardCell && this.hoveredBoardCell.key === 'split-00-1') {
-					ctx.save();
-					ctx.beginPath();
-					ctx.arc(split001CX, split001CY, zeroSpotRadius, 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-					ctx.fill();
-					ctx.restore();
+				{
+					const hoveredSpot = this.zeroSpots().find((spot) => spot.key === this.hoveredBoardCell?.key);
+					if (hoveredSpot) {
+						ctx.save();
+						ctx.beginPath();
+						ctx.arc(hoveredSpot.x, hoveredSpot.y, zeroSpotRadius, 0, Math.PI * 2);
+						ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+						ctx.fill();
+						ctx.restore();
+					}
 				}
 
 				// ============================================
@@ -4729,7 +4533,7 @@
 
 				// Draw chips on number cells (1-36) from all bets
 				for (let row = 0; row < 3; row++) {
-					for (let col = 0; col < 12; col++) {
+					for (let col = 0; col < columns; col++) {
 						const num = boardNumbers[row][col];
 						const numKey = String(num);
 						const info = boardChipInfo.get(numKey);
@@ -4749,35 +4553,17 @@
 					}
 				}
 
-				// Draw chips on 0
-				const zeroInfo = boardChipInfo.get('0');
-				if (zeroInfo && zeroInfo.chips > 0) {
-					const zeroH = boardCellHeight * 1.5 + boardGap * 0.5;
-					const chipX = boardStartX + boardZeroWidth / 2;
-					const chipY = boardY + zeroH / 2;
-					const chipColor = this.getChipColor(zeroInfo.lastMultiplier);
-					ctx.save();
-					ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-					ctx.shadowBlur = 4;
-					drawSmallChip(chipX, chipY, chipColor, Math.round(zeroInfo.totalValue), boardChipSize);
-					ctx.restore();
-				}
-
-				// Draw chips on 00
-				const doubleZeroInfo = boardChipInfo.get('00');
-				if (doubleZeroInfo && doubleZeroInfo.chips > 0) {
-					const zeroH = boardCellHeight * 1.5 + boardGap * 0.5;
-					const doubleZeroY = boardY + zeroH + boardGap;
-					const doubleZeroH = boardTotalHeight - zeroH - boardGap;
-					const chipX = boardStartX + boardZeroWidth / 2;
-					const chipY = doubleZeroY + doubleZeroH / 2;
-					const chipColor = this.getChipColor(doubleZeroInfo.lastMultiplier);
-					ctx.save();
-					ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-					ctx.shadowBlur = 4;
-					drawSmallChip(chipX, chipY, chipColor, Math.round(doubleZeroInfo.totalValue), boardChipSize);
-					ctx.restore();
-				}
+				// Draw chips on the zeros
+				this.zeroCells().forEach((cell) => {
+					const info = boardChipInfo.get(cell.number);
+					if (info && info.chips > 0) {
+						ctx.save();
+						ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+						ctx.shadowBlur = 4;
+						drawSmallChip(cell.x + cell.w / 2, cell.y + cell.h / 2, this.getChipColor(info.lastMultiplier), Math.round(info.totalValue), boardChipSize);
+						ctx.restore();
+					}
+				});
 
 				// Draw chips on 2:1 column bets (from summary, not per-number)
 				if (this.summary) {
@@ -4800,35 +4586,13 @@
 				if (this.summary) {
 					// Draw chips on split bets
 					Object.entries(this.summary).forEach(([key, info]) => {
-						if (key.startsWith('split-') && info.chips > 0) {
+						if (key.startsWith('split-') && info.chips > 0 && !/^split-0+-/.test(key)) {
 							const parts = key.replace('split-', '').split('-');
 							const nums = parts.map(n => isNaN(n) ? n : parseInt(n));
 							let chipX, chipY;
 
-							// Handle 0/00 splits
-							if (parts.includes('0') || parts.includes('00')) {
-								// Zero layer splits - use same positions as hover zones
-								const zeroH = boardCellHeight * 1.5 + boardGap * 0.5;
-								const zeroEdgeX = boardNumbersStartX - boardGap / 2;
-								const zeroBorderY = boardY + zeroH;
-
-								if (key === 'split-0-00') {
-									chipX = boardStartX + boardZeroWidth / 2;
-									chipY = boardY + boardTotalHeight / 2; // Centered between 0 and 00
-								} else if (key === 'split-0-2') {
-									chipX = zeroEdgeX;
-									chipY = boardY + boardCellHeight + boardGap + 15; // Top of row 2 + offset (not crossing 3)
-								} else if (key === 'split-0-3') {
-									chipX = zeroEdgeX;
-									chipY = boardY + boardCellHeight / 2; // Center of row 0 (middle of 3)
-								} else if (key === 'split-00-2') {
-									chipX = zeroEdgeX;
-									chipY = row1BottomY - 15; // Bottom of row 2 - offset (not crossing 1)
-								} else if (key === 'split-00-1') {
-									chipX = zeroEdgeX;
-									chipY = boardY + 2 * (boardCellHeight + boardGap) + boardCellHeight / 2; // Center of row 2
-								}
-							} else {
+							// Splits between numbers (those with a zero are among the zeroSpots())
+							{
 								// Regular splits between numbers
 								const num1 = nums[0];
 								const num2 = nums[1];
@@ -4837,7 +4601,7 @@
 								// Find positions of both numbers
 								let row1, col1, row2, col2;
 								for (let r = 0; r < 3; r++) {
-									for (let c = 0; c < 12; c++) {
+									for (let c = 0; c < columns; c++) {
 										if (boardNumbers[r][c] === num1) {
 											row1 = r;
 											col1 = c;
@@ -4882,7 +4646,7 @@
 							const nums = key.replace('corner-', '').split('-').map(Number).sort((a, b) => a - b);
 
 							for (let row = 0; row < 2; row++) {
-								for (let col = 0; col < 11; col++) {
+								for (let col = 0; col < columns - 1; col++) {
 									const cornerNums = [
 										boardNumbers[row][col], boardNumbers[row][col + 1],
 										boardNumbers[row + 1][col], boardNumbers[row + 1][col + 1]
@@ -4905,7 +4669,7 @@
 
 					// Draw chips on street bets
 					Object.entries(this.summary).forEach(([key, info]) => {
-						if (key.startsWith('street-') && info.chips > 0 && !key.includes('00')) {
+						if (key.startsWith('street-') && info.chips > 0 && !key.includes('00') && !key.startsWith('street-0-')) {
 							const nums = key.replace('street-', '').split('-').map(n => parseInt(n)).filter(n => !isNaN(n));
 							if (nums.length === 3) {
 								const maxNum = Math.max(...nums);
@@ -4944,32 +4708,20 @@
 					});
 
 
-					// Draw chip on top line (0, 00, 1, 2, 3) bet
-					const topLineInfo = this.summary['line-0-00-1-2-3'];
-					if (topLineInfo && topLineInfo.chips > 0) {
-						const topLineChipX = boardNumbersStartX - boardGap / 2;
-						const topLineChipY = boardY + boardTotalHeight;
-						const chipColor = this.getChipColor(topLineInfo.lastMultiplier);
-						ctx.save();
-						ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-						ctx.shadowBlur = 4;
-						drawSmallChip(topLineChipX, topLineChipY, chipColor, Math.round(topLineInfo.totalValue), boardChipSize);
-						ctx.restore();
+					// Blazing Sun: chips on the bets around the zeros
+					{
+						this.zeroSpots().forEach((spot) => {
+							const info = this.summary[spot.key];
+							if (info && info.chips > 0) {
+								ctx.save();
+								ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+								ctx.shadowBlur = 4;
+								drawSmallChip(spot.x, spot.y, this.getChipColor(info.lastMultiplier), Math.round(info.totalValue), boardChipSize);
+								ctx.restore();
+							}
+						});
 					}
-					// Draw chip on basket (0-00-2) if bet
-					const basketInfo = this.summary['street-0-00-2'];
-					if (basketInfo && basketInfo.chips > 0) {
-						const zeroH = boardCellHeight * 1.5 + boardGap * 0.5;
-						const zeroEdgeX = boardNumbersStartX - boardGap / 2;
-						const zeroBorderY = boardY + zeroH;
-						const chipColor = this.getChipColor(basketInfo.lastMultiplier);
-						ctx.save();
-						ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-						ctx.shadowBlur = 4;
-						const row1CenterY = boardY + boardCellHeight + boardGap + boardCellHeight / 2;
-						drawSmallChip(zeroEdgeX, row1CenterY, chipColor, Math.round(basketInfo.totalValue), boardChipSize);
-						ctx.restore();
-					}
+
 				}
 
 				// END BETTING BOARD
@@ -4989,7 +4741,8 @@
 					{ key: '3rd12', label: '3RD 12', numbers: [25,26,27,28,29,30,31,32,33,34,35,36] }
 				];
 
-				for (let i = 0; i < 3; i++) {
+				// Blazing Sun: the mini wheel has no dozens.
+				for (let i = 0; i < (this.mini ? 0 : 3); i++) {
 					const bet = dozenBets[i];
 					const x = dozenStartX + i * (dozenWidth + dozenGap);
 
@@ -5083,7 +4836,7 @@
 				}
 
 				// Outside bets row with gaps
-				const outsideY = 1205; // dozenY + dozenHeight + dozenGap // dozenY + dozenHeight + dozenGap // Below dozen row // Below dozen bets
+				const outsideY = layout.outsideY; // Below the dozens (the mini table has none)
 				const outsideHeight = 90; // Extra height for diamond padding
 				const outsideGap = 20;
 				const totalGaps = 5 * outsideGap;
@@ -5091,12 +4844,12 @@
 				const outsideFullWidth = boardAlignEndX - boardAlignStartX; // Match board number grid width (1720)
 				const outsideWidth = (outsideFullWidth - totalGaps) / 6;
 				const outsideBets = [
-					{ key: 'low', label: '1 to 18', hasBg: true },
+					{ key: 'low', label: this.mini ? '1 to 6' : '1 to 18', hasBg: true },
 					{ key: 'even', label: 'EVEN', hasBg: true },
 					{ key: 'red', label: 'RED', hasBg: false },
 					{ key: 'black', label: 'BLACK', hasBg: false },
 					{ key: 'odd', label: 'ODD', hasBg: true },
-					{ key: 'high', label: '19 to 36', hasBg: true }
+					{ key: 'high', label: this.mini ? '7 to 12' : '19 to 36', hasBg: true }
 				];
 
 				for (let i = 0; i < 6; i++) {
@@ -5151,7 +4904,7 @@
 						ctx.strokeRect(x, outsideY, outsideWidth, outsideHeight);
 
 						// Label in center
-						ctx.font = 'bold 38px Arial';
+						ctx.font = `bold ${layout.outsideFont}px Arial`;
 						ctx.textAlign = 'center';
 						ctx.textBaseline = 'middle';
 						ctx.fillStyle = 'white';
@@ -5871,7 +5624,7 @@
 			}
 
 			getNumberColorClass(value) {
-				if (value === '0' || value === '00') {
+				if (/^0+$/.test(value)) {
 					return 'green';
 				}
 				return this.redNumbers.includes(String(value)) ? 'red' : 'black';
@@ -6555,7 +6308,7 @@
 					// Build number tokens with colors
 					const numberTokens = targets.map((value) => {
 						let colorClass = 'black';
-						if (value === '0' || value === '00') {
+						if (/^0+$/.test(value)) {
 							colorClass = 'green';
 						} else if (this.redNumbers.includes(String(value))) {
 							colorClass = 'red';
@@ -6563,7 +6316,7 @@
 						return `<span class="summary-token ${colorClass}">${value}</span>`;
 					}).join('');
 
-					return `<span class="summary-sector">${this.escapeHtml(item.label || 'Sector')}<small>${size} numbers</small></span><div class="summary-number-group">${numberTokens}</div>`;
+					return `<span class="summary-sector">${this.escapeHtml(item.label || 'Sector')}<small>${size} ${this.european ? "chips" : "numbers"}</small></span><div class="summary-number-group">${numberTokens}</div>`;
 				}
 
 				const normalized = String(item?.label ?? '').trim();
@@ -6578,7 +6331,7 @@
 				if (allNumbers) {
 					const tokens = parts.map((value) => {
 						let colorClass = 'black';
-						if (value === '0' || value === '00') {
+						if (/^0+$/.test(value)) {
 							colorClass = 'green';
 						} else if (this.redNumbers.includes(value)) {
 							colorClass = 'red';
@@ -6646,7 +6399,9 @@
 
 			getTotalStake() {
 				const baseStake = this.state.placements.reduce((sum, placement) => {
-					return sum + (placement.tokens * placement.multiplier);
+					// Blazing Sun: a racetrack zone costs a chip on each of its places, as the server counts it.
+					const places = placement.type === 'sector' ? (placement.sectorSize || 1) : 1;
+					return sum + (placement.tokens * placement.multiplier * places);
 				}, 0);
 				return baseStake * (this.betMultiplier || 1);
 			}
@@ -7175,6 +6930,7 @@
 				const body = new URLSearchParams({
 					action,
 					nonce,
+					wheel: this.wheelName,
 					...extra
 				});
 

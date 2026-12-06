@@ -34,7 +34,7 @@ final class RouletteGameTest extends TestCase
             self::bet('color', ['value' => 'red']),
         ]);
 
-        self::assertSame(['type' => 'straight', 'targets' => ['7'], 'value' => null, 'tokens' => 2, 'multiplier' => 5, 'stake' => 10, 'key' => 'straight-7'], $bets[0]);
+        self::assertSame(['type' => 'straight', 'targets' => ['7'], 'value' => null, 'tokens' => 2, 'multiplier' => 5, 'stake' => 10, 'key' => 'straight-7', 'payout' => 35, 'partage' => false], $bets[0]);
         self::assertSame(20, RouletteGame::stake($bets));
     }
 
@@ -79,6 +79,111 @@ final class RouletteGameTest extends TestCase
         // Covering the whole wheel always loses the house edge: 38 chips staked, 36 back.
         $all = RouletteGame::bets([self::bet('sector', ['targets' => RouletteGame::WHEEL])]);
         self::assertSame([380, 360], [RouletteGame::stake($all), RouletteGame::winnings($all, '00')]);
+    }
+
+    public function testTheEuropeanWheelHasOneZeroAndIsChosenByName(): void
+    {
+        $numbers = RouletteGame::EUROPEAN_WHEEL;
+        sort($numbers);
+        self::assertSame(array_map(strval(...), range(0, 36)), array_values(array_unique($numbers)));
+        self::assertCount(37, RouletteGame::EUROPEAN_WHEEL);
+        self::assertSame(RouletteGame::EUROPEAN_WHEEL, RouletteGame::wheel('french'));
+        self::assertSame([RouletteGame::WHEEL, RouletteGame::WHEEL, RouletteGame::WHEEL], [RouletteGame::wheel('american'), RouletteGame::wheel(null), RouletteGame::wheel('european')]);
+        self::assertSame([RouletteGame::TRIPLE_WHEEL, RouletteGame::MINI_WHEEL], [RouletteGame::wheel('triple'), RouletteGame::wheel('mini')]);
+    }
+
+    /** @return iterable<string, array{string, int, string, int}> zone, its stake for one chip of 10, result, what it pays back */
+    public static function zones(): iterable
+    {
+        yield 'voisins on its trio' => ['voisins', 90, '0', 240];
+        yield 'voisins on its corner' => ['voisins', 90, '26', 180];
+        yield 'voisins on a split' => ['voisins', 90, '4', 180];
+        yield 'voisins lost' => ['voisins', 90, '1', 0];
+        yield 'zero on its straight' => ['zero', 40, '26', 360];
+        yield 'zero on a split' => ['zero', 40, '0', 180];
+        yield 'tiers' => ['tiers', 60, '33', 180];
+        yield 'orphelins on two splits' => ['orphelins', 50, '17', 360];
+        yield 'orphelins on its straight' => ['orphelins', 50, '1', 360];
+    }
+
+    #[DataProvider('zones')]
+    public function testAEuropeanZoneIsTheClassicCasinoBet(string $zone, int $stake, string $number, int $paid): void
+    {
+        $bets = RouletteGame::bets([self::bet('sector', ['value' => $zone, 'targets' => ['1']])], RouletteGame::EUROPEAN_WHEEL);
+
+        self::assertSame([$stake, $paid], [RouletteGame::stake($bets), RouletteGame::winnings($bets, $number)]);
+    }
+
+    public function testTheEuropeanTableRefusesWhatIsNotOnIt(): void
+    {
+        foreach ([[self::bet('straight', ['targets' => ['00']]), 'Invalid target number selected.'], [self::bet('sector', ['value' => 'zerozone', 'targets' => ['0']]), 'Invalid sector selection.']] as [$bet, $message]) {
+            try {
+                RouletteGame::bets([$bet], RouletteGame::EUROPEAN_WHEEL);
+                self::fail('accepted');
+            } catch (HttpException $error) {
+                self::assertSame($message, $error->getMessage());
+            }
+        }
+    }
+
+    public function testTheTripleZeroWheelHasThreeGreenZeros(): void
+    {
+        self::assertCount(39, array_unique(RouletteGame::TRIPLE_WHEEL));
+        self::assertSame(['0', '000', '00', '32'], array_slice(RouletteGame::TRIPLE_WHEEL, 0, 4));
+        self::assertSame(['green', 'zero'], [RouletteGame::color('000', RouletteGame::TRIPLE_WHEEL), RouletteGame::parity('000')]);
+        $wheel = RouletteGame::TRIPLE_WHEEL;
+        $trio = RouletteGame::bets([self::bet('street', ['targets' => ['0', '00', '000']])], $wheel);
+        $straight = RouletteGame::bets([self::bet('straight', ['targets' => ['000']])], $wheel);
+        $red = RouletteGame::bets([self::bet('color', ['value' => 'red'])], $wheel);
+        self::assertSame([120, 360, 0, 20], [RouletteGame::winnings($trio, '000'), RouletteGame::winnings($straight, '000'), RouletteGame::winnings($red, '000'), RouletteGame::winnings($red, '1')]);
+    }
+
+    public function testTheMiniWheelHasThirteenPocketsOddRedAndEvenBlack(): void
+    {
+        self::assertSame(['0', '5', '12', '3', '10', '1', '8', '9', '2', '7', '6', '11', '4'], RouletteGame::MINI_WHEEL);
+        self::assertSame(['red', 'black', 'black', 'red', 'green'], array_map(static fn (string $number): string => RouletteGame::color($number, RouletteGame::MINI_WHEEL), ['1', '2', '12', '11', '0']));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, string, int}> bet of 10 on the mini wheel, result, what it pays back */
+    public static function miniPaid(): iterable
+    {
+        yield 'straight' => [self::bet('straight', ['targets' => ['7']]), '7', 120];
+        yield 'zero' => [self::bet('straight', ['targets' => ['0']]), '0', 120];
+        yield 'split' => [self::bet('split', ['targets' => ['1', '2']]), '2', 60];
+        yield 'street' => [self::bet('street', ['targets' => ['1', '2', '3']]), '3', 40];
+        yield 'corner' => [self::bet('corner', ['targets' => ['1', '2', '4', '5']]), '5', 30];
+        yield 'six numbers' => [self::bet('line', ['targets' => ['1', '2', '3', '4', '5', '6']]), '6', 20];
+        yield 'column of four' => [self::bet('column', ['value' => 'col1']), '10', 30];
+        yield 'column lost' => [self::bet('column', ['value' => 'col1']), '11', 0];
+        yield 'red is odd' => [self::bet('color', ['value' => 'red']), '11', 20];
+        yield 'black is even' => [self::bet('color', ['value' => 'black']), '12', 20];
+        yield 'low is 1 to 6' => [self::bet('range', ['value' => 'low']), '6', 20];
+        yield 'high is 7 to 12' => [self::bet('range', ['value' => 'high']), '7', 20];
+        yield 'la partage on zero' => [self::bet('color', ['value' => 'red']), '0', 5];
+        yield 'la partage on parity' => [self::bet('parity', ['value' => 'even']), '0', 5];
+        yield 'no partage on a column' => [self::bet('column', ['value' => 'col1']), '0', 0];
+        yield 'a fun zone is a chip on each number' => [self::bet('sector', ['value' => 'sunrise', 'targets' => ['8', '9']]), '9', 120];
+    }
+
+    /** @param array<string, mixed> $bet */
+    #[DataProvider('miniPaid')]
+    public function testTheMiniTablePaysItsOwnOdds(array $bet, string $number, int $paid): void
+    {
+        $bets = RouletteGame::bets([$bet], RouletteGame::MINI_WHEEL);
+
+        self::assertSame($paid, RouletteGame::winnings($bets, $number));
+    }
+
+    public function testTheMiniTableRefusesWhatIsNotOnIt(): void
+    {
+        foreach ([[self::bet('dozen', ['value' => '1st12']), 'Unsupported bet type.'], [self::bet('straight', ['targets' => ['13']]), 'Invalid target number selected.']] as [$bet, $message]) {
+            try {
+                RouletteGame::bets([$bet], RouletteGame::MINI_WHEEL);
+                self::fail('accepted');
+            } catch (HttpException $error) {
+                self::assertSame($message, $error->getMessage());
+            }
+        }
     }
 
     public function testTheBetMultiplierIsOneToFive(): void

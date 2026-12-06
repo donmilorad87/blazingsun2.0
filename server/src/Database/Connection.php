@@ -10,6 +10,10 @@ use PDO;
 /** Lazily opens one PDO connection per request, so routes that don't need the database never connect. */
 final class Connection
 {
+    /** SQLSTATE of a transaction that was rolled back to end a deadlock. */
+    private const string DEADLOCK = '40001';
+    private const int DEADLOCK_ATTEMPTS = 3;
+
     private ?PDO $handle = null;
 
     /** Connects on first access (PHP 8.4 property hook). */
@@ -85,7 +89,9 @@ final class Connection
     }
 
     /**
-     * Runs $work in a transaction: committed if it returns, rolled back (and rethrown) if it throws.
+     * Runs $work in a transaction: committed if it returns, rolled back (and rethrown) if it throws. A transaction
+     * the database gave up to end a deadlock with another one (two registrations in the same instant) changed
+     * nothing and is run again, a few times at most. So $work must do nothing but database work.
      *
      * @template T
      * @param callable(): T $work
@@ -93,15 +99,20 @@ final class Connection
      */
     public function transaction(callable $work): mixed
     {
-        $this->pdo->beginTransaction();
-        try {
-            $result = $work();
-            $this->pdo->commit();
+        for ($attempt = 1; ; $attempt++) {
+            $this->pdo->beginTransaction();
+            try {
+                $result = $work();
+                $this->pdo->commit();
 
-            return $result;
-        } catch (\Throwable $error) {
-            $this->pdo->rollBack();
-            throw $error;
+                return $result;
+            } catch (\Throwable $error) {
+                $this->pdo->rollBack();
+                if (!$error instanceof \PDOException || $error->getCode() !== self::DEADLOCK || $attempt === self::DEADLOCK_ATTEMPTS) {
+                    throw $error;
+                }
+                error_log(sprintf('[db] deadlock, running the transaction again (attempt %d)', $attempt));
+            }
         }
     }
 }

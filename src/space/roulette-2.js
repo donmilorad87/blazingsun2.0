@@ -4,10 +4,9 @@
 import './roulette.css';
 import './roulette-2.css';
 import './frame.js';
-import { POCKET_INNER, REST_RADIUS, SLICE, plan, pocketCentre, wheelAngle, wheelSpeed } from './BallPhysics.js';
-import { GATE, HANDLE_REACH, NUMBERS, Wheel3D } from './Wheel3D.js';
+import { BALL_RADIUS, REST_RADIUS, plan, pocketCentre, wheelAngle, wheelSpeed } from './BallPhysics.js';
+import { HANDLE_REACH, NUMBERS, Wheel3D } from './Wheel3D.js';
 
-const RED = new Set( [ 1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36 ].map( String ) );
 
 // The game as wide and as high as the window between the site's header and footer, without its gold frame: the
 // wheel on the left (in a dark room), the table on the right, and the game's info panel (coins, winning number,
@@ -66,15 +65,53 @@ const STYLE = `
 // The game's table canvas is 2000 × 1640 of its own units; the info panel is its top 140 (7% of its width).
 const INFO_PART = 140 / 1640;
 
-// One spin, in seconds. The wheel is brought up to speed, the ball is thrown and comes to rest (as long as the
-// throw takes), the result is shown, then the pocket's floor drops away by the cone, the ball rolls there and falls into the wheel, and the wheel stops.
+// One spin, in seconds. The wheel is brought up to speed, the ball is thrown and comes to rest in the middle of its
+// pocket (as long as the throw takes; it settles there differently every time), the result is shown, the pocket's
+// trapdoor opens (Wheel3D's TRAPDOOR), the ball drops into the wheel, the doors shut and the wheel runs out.
 const SPIN_UP = 1.4;
 const RESULT_AFTER = 1.2; // after the ball came to rest
-const OPEN_AFTER = 2.6;
-const OPENING = 0.4;
-const ROLLING = 0.9;
-const SUNK = 0.11; // how far under the pocket's floor the ball is gone
-const STOPPING = 2; // how fast the wheel stops at the end
+const DROP_AFTER = 0.24; // after the first door was let go
+const DROP = { gravity: 2.4, gone: -0.26 }; // how fast it falls (of the wheel's radius / s²), and where it is out of sight
+const SHUT_AFTER = 1.3; // after the first door was let go
+const SHUTTING = 0.5;
+const UNLATCH = { seconds: 0.06, open: 0.05 }; // a door first drops a little off its latch
+const SWING = 0.32; // then falls open, faster and faster, in this long
+
+/**
+ * How far one door of the trapdoor is open (0 shut, 1 open), this long after it was let go: it drops a little off its
+ * latch, swings down faster and faster, strikes its stop and bounces back off it a few times; later it is drawn shut.
+ */
+function doorOpen( seconds ) {
+	if ( seconds <= 0 ) {
+		return 0;
+	}
+	let open;
+	if ( seconds < UNLATCH.seconds ) {
+		open = UNLATCH.open * seconds / UNLATCH.seconds;
+	} else if ( seconds < UNLATCH.seconds + SWING ) {
+		const part = ( seconds - UNLATCH.seconds ) / SWING;
+		open = UNLATCH.open + ( 1 - UNLATCH.open ) * part * part;
+	} else {
+		const after = seconds - UNLATCH.seconds - SWING;
+		open = 1 - 0.14 * Math.abs( Math.sin( after * 11 ) ) * Math.exp( -6 * after );
+	}
+	return open * ( 1 - eased( ( seconds - SHUT_AFTER ) / SHUTTING ) );
+}
+
+/** How this ball settles in its pocket, never twice the same: how it rocks, hops and rolls in and out, when the trapdoor opens. */
+function settling( random = Math.random ) {
+	const between = ( low, high ) => low + ( high - low ) * random();
+	return {
+		rock: { speed: between( 9, 16 ), dying: between( 1.8, 3.6 ), phase: between( -0.6, 0.6 ) },
+		hop: { speed: between( 7, 14 ), height: between( 0.006, 0.03 ), dying: between( 3, 6.5 ) },
+		roll: { reach: between( 0.004, 0.014 ), speed: between( 5, 10 ), dying: between( 2, 4 ) },
+		openAt: between( 1.8, 2.5 ), // after the ball came to rest
+		lag: between( 0, 0.09 ), // the second door, after the first
+		first: random() < 0.5 ? 0 : 1,
+	};
+}
+const RUN_ON = 3; // after the ball came to rest, before the wheel starts to stop
+const STOPPING = 0.8; // how fast the wheel stops at the end
 
 const eased = ( part ) => Math.min( 1, Math.max( 0, part ) ) ** 2 * ( 3 - 2 * Math.min( 1, Math.max( 0, part ) ) );
 
@@ -94,7 +131,7 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		this.flatSize = Math.max( 600, Math.round( 1200 / ( window.devicePixelRatio || 1 ) ) );
 		Object.defineProperties( flat, { clientWidth: { value: this.flatSize }, clientHeight: { value: this.flatSize } } );
 		try {
-			this.wheel3d = new Wheel3D( canvas, this.flatSize, this.wheelOptions() );
+			this.wheel3d = new Wheel3D( canvas, this.flatSize, { slots: this.wheelOrder.length, ...this.wheelOptions() } );
 		} catch ( error ) {
 			console.warn( '[Roulette 2] the wheel stays flat:', error );
 			return;
@@ -169,8 +206,8 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		const from = this.wheelRotation || 0;
 		// Brought up to speed evenly, the wheel turns this far; the throw may ask for up to one turn more.
 		const upToSpeed = wheelSpeed( 0 ) * SPIN_UP / 2;
-		const { throw: thrown, wheelStart } = plan( winning, from + upToSpeed, Math.floor( Math.random() * 2 ** 31 ), this.throwStrength() );
-		const spin = { winning, from, upToSpeed, extra: wheelStart - from - upToSpeed, thrown, wheelStart, shown: false, stop: null };
+		const { throw: thrown, wheelStart } = plan( winning, from + upToSpeed, Math.floor( Math.random() * 2 ** 31 ), this.throwStrength(), this.wheelOrder.length );
+		const spin = { winning, from, upToSpeed, extra: wheelStart - from - upToSpeed, thrown, wheelStart, shown: false, stop: null, settle: settling() };
 		const started = performance.now();
 		return new Promise( ( resolve ) => {
 			const frame = ( now ) => {
@@ -204,40 +241,45 @@ export class MiniRoulette3D extends MiniRouletteGame {
 			this.wheelRotation = turning;
 			return true;
 		}
-		// At rest the ball turns with the wheel and settles in the middle of its pocket.
+		// In its pocket the ball keeps its momentum: it rocks between the pocket's walls, hops a little, and comes to
+		// rest in the middle of the pocket.
 		const offset = ended[ 0 ] - wheelAngle( wheelStart, thrown.seconds );
-		const middle = pocketCentre( spin.winning ) + Math.round( ( offset - pocketCentre( spin.winning ) ) / ( Math.PI * 2 ) ) * Math.PI * 2;
+		const centre = pocketCentre( spin.winning, this.wheelOrder.length );
+		const middle = centre + Math.round( ( offset - centre ) / ( Math.PI * 2 ) ) * Math.PI * 2;
+		const room = Math.max( 0, Math.PI / this.wheelOrder.length - BALL_RADIUS / REST_RADIUS ); // from the middle to a wall
+		const { rock, hop, roll, openAt, lag, first } = spin.settle;
+		const rocking = ( offset - middle ) * Math.exp( -rock.dying * resting ) * Math.cos( rock.speed * resting + rock.phase );
 		this.ballLanded = true;
-		this.ballAngleOffset = offset + ( middle - offset ) * eased( resting / 0.4 );
-		this.ballHeight = 0;
+		this.ballAngleOffset = Math.min( middle + room, Math.max( middle - room, middle + rocking ) );
+		const rolling = roll.reach * Math.exp( -roll.dying * resting ) * Math.sin( roll.speed * resting );
+		this.ballRadiusRatio = ended[ 1 ] + ( REST_RADIUS - ended[ 1 ] ) * eased( resting / 0.4 ) + rolling;
+		this.ballHeight = hop.height * Math.abs( Math.sin( hop.speed * resting ) ) * Math.exp( -hop.dying * resting );
+		// The trapdoor: the doors are let go one a moment after the other, the ball falls through between them and
+		// is gone into the wheel, the doors are drawn shut.
+		const opening = resting - openAt;
+		const open = first === 0 ? [ doorOpen( opening ), doorOpen( opening - lag ) ] : [ doorOpen( opening - lag ), doorOpen( opening ) ];
+		const falling = Math.max( 0, opening - DROP_AFTER );
+		this.ballHeight -= DROP.gravity * falling * falling / 2;
+		this.ballVisible = this.ballHeight > DROP.gone;
+		[ this.highlightedPocket, this.pocketAnimActive ] = [ spin.winning, false ];
 		if ( resting >= RESULT_AFTER && ! spin.shown ) {
 			spin.shown = true;
 			resolve();
 		}
-		const rolled = eased( ( resting - OPEN_AFTER - OPENING ) / ROLLING );
-		const gone = OPEN_AFTER + OPENING + ROLLING;
-		// It rolls to the middle of the hole and falls through it.
-		const overHole = Math.min( 1, rolled / 0.6 );
-		this.ballRadiusRatio = ended[ 1 ] + ( REST_RADIUS - ended[ 1 ] ) * eased( resting / 0.4 ) - ( REST_RADIUS - POCKET_INNER - GATE.length / 2 ) * overHole;
-		this.ballHeight = -SUNK * ( Math.max( 0, rolled - 0.45 ) / 0.55 ) ** 2;
-		this.ballVisible = resting < gone;
-		// The pocket opens before the ball rolls and shuts behind it. The game's own drawing opens it on the floor.
-		const open = eased( ( resting - OPEN_AFTER ) / OPENING ) - eased( ( resting - gone ) / OPENING );
-		this.gate = { angle: 0, open };
-		[ this.highlightedPocket, this.pocketAnimActive, this.pocketOpenProgress ] = [ spin.winning, open > 0, open ];
-		if ( resting < gone + OPENING ) {
+		// The wheel turns on a while and runs out.
+		if ( resting < RUN_ON ) {
 			this.wheelRotation = turning;
-			this.ballAngle = this.gate.angle = turning + this.ballAngleOffset;
+		} else {
+			spin.stop ??= { at: resting, angle: turning, speed: wheelSpeed( flying ) };
+			const run = 1 - Math.exp( -STOPPING * ( resting - spin.stop.at ) );
+			this.wheelRotation = spin.stop.angle + spin.stop.speed / STOPPING * run;
+		}
+		this.ballAngle = this.wheelRotation + this.ballAngleOffset;
+		this.gate = Math.max( ...open ) > 0.001 ? { angle: this.wheelRotation + middle, open } : null;
+		if ( ! spin.stop || this.gate || spin.stop.speed * Math.exp( -STOPPING * ( resting - spin.stop.at ) ) > 0.005 ) {
 			return true;
 		}
-		// The wheel runs out.
-		spin.stop ??= { at: resting, angle: turning, speed: wheelSpeed( flying ) };
-		const run = 1 - Math.exp( -STOPPING * ( resting - spin.stop.at ) );
-		this.wheelRotation = spin.stop.angle + spin.stop.speed / STOPPING * run;
-		if ( spin.stop.speed * ( 1 - run ) > 0.01 ) {
-			return true;
-		}
-		[ this.gate, this.highlightedPocket, this.pocketAnimActive, this.wheelAnimating ] = [ null, -1, false, false ];
+		[ this.highlightedPocket, this.wheelAnimating ] = [ -1, false ];
 		return false;
 	}
 
@@ -249,20 +291,24 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		ctx.font = `bold ${ Math.round( radius * 0.088 ) }px Arial, sans-serif`;
 		ctx.lineWidth = radius * 0.006;
 		ctx.strokeStyle = '#e8b530';
+		const slice = Math.PI * 2 / this.wheelOrder.length;
 		this.wheelOrder.forEach( ( number, index ) => {
-			const from = index * SLICE - Math.PI / 2 + ( this.wheelRotation || 0 );
+			const from = index * slice - Math.PI / 2 + ( this.wheelRotation || 0 );
 			ctx.beginPath();
-			ctx.arc( centre, centre, outer + 2, from, from + SLICE );
-			ctx.arc( centre, centre, inner - 2, from + SLICE, from, true );
+			ctx.arc( centre, centre, outer + 2, from, from + slice );
+			ctx.arc( centre, centre, inner - 2, from + slice, from, true );
 			ctx.closePath();
-			ctx.fillStyle = RED.has( number ) ? '#d1121c' : ( number === '0' || number === '00' ? '#0b9a41' : '#0d0d0f' );
+			ctx.fillStyle = this.redNumbers.includes( number ) ? '#d1121c' : ( /^0+$/.test( number ) ? '#0b9a41' : '#0d0d0f' );
 			ctx.fill();
 			ctx.stroke();
 			// The numbers stand in the middle of the band, their feet towards the pockets.
 			ctx.save();
-			ctx.translate( centre + Math.cos( from + SLICE / 2 ) * ( inner + outer ) / 2, centre + Math.sin( from + SLICE / 2 ) * ( inner + outer ) / 2 );
-			ctx.rotate( from + SLICE / 2 + Math.PI / 2 );
+			ctx.translate( centre + Math.cos( from + slice / 2 ) * ( inner + outer ) / 2, centre + Math.sin( from + slice / 2 ) * ( inner + outer ) / 2 );
+			ctx.rotate( from + slice / 2 + Math.PI / 2 );
 			ctx.fillStyle = '#ffffff';
+			// A long number (000 on the triple-zero wheel) is narrowed to fit its cell.
+			const room = slice * ( inner + outer ) / 2 * 0.82;
+			ctx.scale( Math.min( 1, room / ctx.measureText( number ).width ), 1 );
 			ctx.fillText( number, 0, radius * 0.004 );
 			ctx.restore();
 		} );

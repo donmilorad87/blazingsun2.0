@@ -17,6 +17,7 @@ use BlazingSun\Api\Controllers\Admin\MediaController;
 use BlazingSun\Api\Controllers\AccountController;
 use BlazingSun\Api\Controllers\BingoController;
 use BlazingSun\Api\Controllers\ChatController;
+use BlazingSun\Api\Controllers\DominoesController;
 use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
 use BlazingSun\Api\Controllers\RouletteController;
@@ -24,10 +25,12 @@ use BlazingSun\Api\Controllers\SpaceController;
 use BlazingSun\Api\Controllers\SpacePageController;
 use BlazingSun\Api\Controllers\VisitController;
 use BlazingSun\Api\Database\Connection;
+use BlazingSun\Api\Dominoes\DominoRooms;
 use BlazingSun\Api\Database\SqlMigrationRunner;
 use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
 use BlazingSun\Api\Http\Router;
+use BlazingSun\Api\Live\Hub;
 use BlazingSun\Api\Mail\FileMailer;
 use BlazingSun\Api\Mail\NoMailer;
 use BlazingSun\Api\Mail\SmtpMailer;
@@ -40,6 +43,7 @@ use BlazingSun\Api\Models\PageVisit;
 use BlazingSun\Api\Models\SpaceStore;
 use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
+use BlazingSun\Api\Space\RouletteGame;
 use BlazingSun\Api\Space\Stripe;
 use BlazingSun\Api\Space\Wallet;
 
@@ -140,6 +144,17 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/bingo/session', [$bingo, 'session']);
     $router->add('POST', '/bingo/play', [$bingo, 'play']);
 
+    // Dominoes (/games/dominoes/): two logged-in accounts in a room with a password; room files on disk like the chat.
+    // The live hub (hub/server.mjs, started by the deploy) tells the other player's page of a move at once.
+    $hub = new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
+        error_log($message);
+    });
+    $dominoes = new DominoesController($accounts, new DominoRooms($config->path('dominoes', $root . '/storage/dominoes'), static fn (): int => time(), random_int(...)), $hub);
+    $router->add('POST', '/dominoes/enter', [$dominoes, 'enter']);
+    $router->add('GET', '/dominoes/state', [$dominoes, 'state']);
+    $router->add('GET', '/dominoes/events', [$dominoes, 'events']);
+    $router->add('POST', '/dominoes/act', [$dominoes, 'act']);
+
     // Blazing Sun in Space (/space/): the slot machine with its mini game, the roulette and the wallet (Stripe), for the logged-in
     // account. Its pages are whole documents shown in a frame of the site; the webhook is called by Stripe.
     $store = new SpaceStore($connection);
@@ -150,6 +165,9 @@ return static function (Router $router, Config $config, string $root): void {
     $spacePages = new SpacePageController($accounts, $wallet, $templates, static fn (string $entry): Assets => Assets::load($dist . '/asset-manifest.json', $config->path('hot', $root . '/storage/hot'), $entry));
     foreach (array_keys(SpacePageController::PAGES) as $page) {
         $router->add('GET', "/space/page/$page", [$spacePages, 'show']);
+    }
+    foreach (array_keys(RouletteGame::TABLES) as $table) {
+        $router->add('GET', "/space/page/roulette-4/$table", [$spacePages, 'show']);
     }
     $router->add('POST', '/space/games/slot-machine', [$space, 'game']);
     $router->add('GET', '/space/games/slot-machine/history', [$space, 'spins']);

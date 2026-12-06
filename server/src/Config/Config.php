@@ -12,7 +12,7 @@ final readonly class Config
     private const array REQUIRED_DB_KEYS = ['host', 'port', 'name', 'user', 'password'];
 
     /** dist: the built site; uploads: admin uploads; cache: rendered pages; hot: the Vite dev-server file; chat: chat room files; mail: e-mails written to disk when no SMTP server is configured. */
-    private const array PATHS = ['dist', 'uploads', 'cache', 'hot', 'chat', 'mail'];
+    private const array PATHS = ['dist', 'uploads', 'cache', 'hot', 'chat', 'dominoes', 'hub', 'mail'];
 
     private const array MAIL_KEYS = ['host', 'port', 'username', 'password', 'from_address', 'from_name'];
 

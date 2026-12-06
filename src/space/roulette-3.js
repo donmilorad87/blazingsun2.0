@@ -19,14 +19,19 @@ const pickerChip = ( value ) => {
 };
 // The camera is far away with a long lens: seen from near, the wheel at the side of the view leans away from the
 // betting table and the two do not look like they lie on one plane.
-const SCENE = { eye: [ 0, 0, 0 ], target: [ 2.42, -0.5, 0.3 ], halfWidthTan: 0.345, halfHeightTan: 0.112, felt: [ 11, 14 ], feltColor: [ 10 / 255, 61 / 255, 10 / 255 ], lamp: [ 6.5, 9, -4 ], fine: 1 }; // the lamp: above the table's far right
+const SCENE = { eye: [ 0, 0, 0 ], target: [ 2.42, -0.5, 0.3 ], halfWidthTan: 0.345, halfHeightTan: 0.112, felt: [ 11, 14 ], feltColor: [ 10 / 255, 61 / 255, 10 / 255 ], lamp: [ 0, 0, 0 ], fine: 1 };
+// The lamp over the table: round its middle (x, z) at this reach, in this direction (degrees; first above the table's
+// far right) and this high. The player may move it (#lightControls).
+const LAMP = { middle: [ 2.42, 0.3 ], reach: 5.93, direction: -46.5, height: 9, heights: [ 2, 14 ] };
 // From where the table is looked at, around SCENE.target: turned to the side and tilted up (radians), and how far.
-// The player may move it, within LOOK_LIMITS.
+// The player may move it, within LOOK_LIMITS, and move what it looks at (scene.target), within TARGET_AREA.
 const LOOK = { turn: 0, tilt: 0.715, distance: 15.1 };
-const LOOK_LIMITS = { turn: [ -1.3, 1.3 ], tilt: [ 0.3, 1.4 ], distance: [ 7, 22 ] };
+const LOOK_LIMITS = { turn: [ -Infinity, Infinity ], tilt: [ 0.3, 1.4 ], distance: [ 4, 22 ] }; // all the way round
+// How far the point looked at may be moved (x, z to x, z): the table and a little round it.
+const TARGET_AREA = [ -4, -5, 9, 5 ];
 const DRAG_STARTS_PX = 6; // a press that moves less is a click on the table
-// The wooden table inside its raised rim: x, z to x, z.
-const FRAME = [ -1.75, -1.9, 6.6, 1.9 ];
+// The wooden table inside its armrest: x, z to x, z.
+const FRAME = [ -1.9, -1.9, 6.6, 1.9 ]; // its x0 end is a half circle about the wheel's axis
 // The table is of wood; the felt lies around the betting table only.
 const FELT_MARGIN = 0.2;
 // Where the betting table lies (the wheel's radius is 1.33, its axis at 0): as deep as its part of the canvas is high.
@@ -36,7 +41,8 @@ const BOARD = { x: BOARD_X, z: [ -BOARD_DEPTH / 2, BOARD_DEPTH / 2 ], v: TABLE.b
 SCENE.feltArea = [ BOARD.x[ 0 ] - FELT_MARGIN, BOARD.z[ 0 ] - FELT_MARGIN, BOARD.x[ 1 ] + FELT_MARGIN, BOARD.z[ 1 ] + FELT_MARGIN ];
 
 const STYLE = `
-	.controls-panel {
+	.controls-panel,
+	.view-controls {
 		display: none;
 	}
 	@media (min-width: 980px) {
@@ -62,6 +68,45 @@ const STYLE = `
 		}
 		#wheelCanvas {
 			height: 100%;
+			touch-action: none; /* the fingers move the camera, not the page */
+		}
+		.view-controls {
+			display: flex;
+			align-items: flex-end;
+			gap: 8px;
+			position: absolute;
+			right: 12px;
+			bottom: calc(var(--controls-height) + 12px);
+		}
+		.view-reset,
+		.light-panel {
+			padding: 6px 12px;
+			border: 1px solid #d4af37;
+			border-radius: 10px;
+			background: rgb(10 20 40 / 0.85);
+			color: #fdf8e8;
+			font: bold 0.85rem Arial, sans-serif;
+		}
+		.view-reset {
+			cursor: pointer;
+		}
+		.view-reset:hover,
+		.view-reset:focus-visible {
+			background: #d4af37;
+			color: #0a1428;
+		}
+		.light-panel summary {
+			cursor: pointer;
+		}
+		.light-panel label {
+			display: grid;
+			gap: 4px;
+			margin-top: 8px;
+			font-weight: normal;
+		}
+		.light-panel input {
+			width: 180px;
+			accent-color: #d4af37;
 		}
 		/* The game still draws its table here; it is seen on the felt of the 3D table instead. */
 		#rouletteBoard {
@@ -111,7 +156,8 @@ class MiniRouletteTable extends MiniRoulette3D {
 		this.controlsCanvas.setAttribute( 'aria-label', 'Chips and the buttons of the game' );
 		this.shadowRoot.querySelector( '.board-section' )?.append( this.controlsCanvas );
 		const own = this.wheel3d.view;
-		this.scene = { ...SCENE };
+		this.scene = { ...SCENE, target: [ ...SCENE.target ] };
+		this.#placeLamp( LAMP.direction, LAMP.height );
 		this.look = { ...LOOK };
 		this.#aim();
 		this.wide = window.matchMedia( '(min-width: 980px)' );
@@ -134,9 +180,17 @@ class MiniRouletteTable extends MiniRoulette3D {
 			element.addEventListener( 'mousemove', ( event ) => this.#overTable( element, place( event ), event ) );
 			element.addEventListener( 'mouseleave', () => this.#overTable( element, null, null ) );
 			element.addEventListener( 'click', ( event ) => ! this.dragged && this.#onTable( place( event ), event, ( at ) => this.handleRouletteClick( at ) ) );
-			element.addEventListener( 'contextmenu', ( event ) => this.#onTable( place( event ), event, ( at ) => this.handleRouletteRightClick( at ) ) );
+			element.addEventListener( 'contextmenu', ( event ) => {
+				// Both buttons held move the camera: that right button takes no chip off the table.
+				if ( this.dragged || event.buttons & 1 ) {
+					event.preventDefault();
+					return;
+				}
+				this.#onTable( place( event ), event, ( at ) => this.handleRouletteRightClick( at ) );
+			} );
 		}
 		this.#lookAround( this.wheelElement );
+		this.#lightControls();
 	}
 
 	/** The game tells where it draws a chip on its table (roulette-script.html): those of the betting table stand up. */
@@ -220,27 +274,65 @@ class MiniRouletteTable extends MiniRoulette3D {
 		}
 	}
 
-	/** The table is looked at from elsewhere: dragged with the mouse, zoomed with its wheel, or with the keyboard. */
+	/** Moves what the camera looks at along the floor: right by x, forward by z (from the camera). */
+	#pan( x, z ) {
+		const { turn } = this.look;
+		const [ right, forward ] = [ [ Math.cos( turn ), -Math.sin( turn ) ], [ -Math.sin( turn ), -Math.cos( turn ) ] ];
+		const [ x0, z0, x1, z1 ] = TARGET_AREA;
+		const target = this.scene.target;
+		target[ 0 ] = Math.min( x1, Math.max( x0, target[ 0 ] + right[ 0 ] * x + forward[ 0 ] * z ) );
+		target[ 2 ] = Math.min( z1, Math.max( z0, target[ 2 ] + right[ 1 ] * x + forward[ 1 ] * z ) );
+		this.#aim();
+	}
+
+	/**
+	 * The table is looked at from elsewhere. Mouse: dragged with the left button it turns round the table (all the
+	 * way round) and tilts; with both buttons it moves along the table; its wheel zooms. Touch: one finger turns and
+	 * tilts, two fingers move and pinch to zoom. Keyboard: arrows turn and tilt, Shift with arrows moves, + and -
+	 * zoom, 0 is the first view.
+	 */
 	#lookAround( element ) {
-		let from = null;
+		const pointers = new Map(); // where each finger (or the mouse) was
+		let travelled = 0;
 		element.tabIndex = 0;
-		element.setAttribute( 'aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown + - 0' );
+		element.setAttribute( 'aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown + - 0' );
 		element.addEventListener( 'pointerdown', ( event ) => {
-			from = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
-			this.dragged = false;
+			pointers.set( event.pointerId, { x: event.clientX, y: event.clientY } );
+			if ( pointers.size === 1 ) {
+				[ travelled, this.dragged ] = [ 0, false ];
+			}
 		} );
+		const lift = ( event ) => pointers.delete( event.pointerId );
+		element.addEventListener( 'pointerup', lift );
+		element.addEventListener( 'pointercancel', lift );
 		element.addEventListener( 'pointermove', ( event ) => {
-			if ( ! from || ! ( event.buttons & 1 ) || ! this.wide.matches ) {
+			const before = pointers.get( event.pointerId );
+			if ( ! before || ! this.wide.matches || ( event.pointerType === 'mouse' && ! event.buttons ) ) {
 				return;
 			}
-			const [ x, y ] = [ event.clientX - from.x, event.clientY - from.y ];
-			if ( ! this.dragged && Math.hypot( x, y ) < DRAG_STARTS_PX ) {
+			const others = [ ...pointers.entries() ].filter( ( [ id ] ) => id !== event.pointerId ).map( ( [ , at ] ) => at );
+			const now = { x: event.clientX, y: event.clientY };
+			pointers.set( event.pointerId, now );
+			const [ x, y ] = [ now.x - before.x, now.y - before.y ];
+			travelled += Math.hypot( x, y );
+			if ( ! this.dragged && travelled < DRAG_STARTS_PX ) {
 				return;
 			}
 			this.dragged = true;
 			element.setPointerCapture( event.pointerId );
-			from = { x: event.clientX, y: event.clientY };
-			this.#aim( { turn: -x * 0.003, tilt: y * 0.003 } );
+			const step = this.look.distance * 0.0011;
+			if ( others.length > 0 ) {
+				// Two fingers: each moves the table by its share; pinched together or apart, it zooms.
+				const [ apart, nowApart ] = [ Math.hypot( before.x - others[ 0 ].x, before.y - others[ 0 ].y ), Math.hypot( now.x - others[ 0 ].x, now.y - others[ 0 ].y ) ];
+				this.#pan( -x * step / 2, y * step / 2 );
+				if ( apart > 0 && nowApart > 0 ) {
+					this.#aim( { distance: this.look.distance * ( apart / nowApart - 1 ) } );
+				}
+			} else if ( event.pointerType === 'mouse' && ( event.buttons & 3 ) === 3 ) {
+				this.#pan( -x * step, y * step );
+			} else if ( event.buttons & 1 || event.pointerType !== 'mouse' ) {
+				this.#aim( { turn: -x * 0.004, tilt: y * 0.003 } );
+			}
 		} );
 		element.addEventListener( 'wheel', ( event ) => {
 			if ( this.wide.matches ) {
@@ -249,16 +341,68 @@ class MiniRouletteTable extends MiniRoulette3D {
 			}
 		}, { passive: false } );
 		const keys = { ArrowLeft: { turn: -0.1 }, ArrowRight: { turn: 0.1 }, ArrowUp: { tilt: 0.08 }, ArrowDown: { tilt: -0.08 }, '+': { distance: -1 }, '-': { distance: 1 } };
+		const moves = { ArrowLeft: [ -0.3, 0 ], ArrowRight: [ 0.3, 0 ], ArrowUp: [ 0, 0.3 ], ArrowDown: [ 0, -0.3 ] };
 		element.addEventListener( 'keydown', ( event ) => {
 			if ( ! this.wide.matches || ! ( keys[ event.key ] || event.key === '0' ) ) {
 				return;
 			}
 			event.preventDefault();
+			if ( event.shiftKey && moves[ event.key ] ) {
+				this.#pan( ...moves[ event.key ] );
+				return;
+			}
 			if ( event.key === '0' ) {
-				this.look = { ...LOOK }; // back to where the table is first seen from
+				this.#resetView();
+				return;
 			}
 			this.#aim( keys[ event.key ] );
 		} );
+	}
+
+	/** Back to where the table is first seen from, with the lamp where it first hangs. */
+	#resetView() {
+		this.look = { ...LOOK };
+		this.scene.target = [ ...SCENE.target ];
+		this.lightInputs?.forEach( ( input ) => {
+			input.value = input.defaultValue;
+		} );
+		this.#placeLamp( LAMP.direction, LAMP.height );
+		this.#aim();
+	}
+
+	/** Puts the lamp in this direction round the table (degrees) and this high. */
+	#placeLamp( direction, height ) {
+		const angle = direction * Math.PI / 180;
+		this.scene.lamp = [ LAMP.middle[ 0 ] + Math.cos( angle ) * LAMP.reach, height, LAMP.middle[ 1 ] + Math.sin( angle ) * LAMP.reach ];
+		if ( this.wide?.matches && ! this.wheelAnimating ) {
+			this.renderCanvasWheel();
+		}
+	}
+
+	/** Beside the table: a panel where the lamp is moved (round the table, how high), and a button back to the first view. */
+	#lightControls() {
+		const controls = Object.assign( document.createElement( 'div' ), { className: 'view-controls' } );
+		const reset = Object.assign( document.createElement( 'button' ), { type: 'button', className: 'view-reset', textContent: 'Reset view' } );
+		reset.setAttribute( 'aria-label', 'Reset the camera and the light to where they start' );
+		reset.addEventListener( 'click', () => this.#resetView() );
+		const panel = Object.assign( document.createElement( 'details' ), { className: 'light-panel' } );
+		const summary = Object.assign( document.createElement( 'summary' ), { textContent: 'Light' } );
+		const slider = ( label, min, max, step, value ) => {
+			const input = Object.assign( document.createElement( 'input' ), { type: 'range', min, max, step, value, defaultValue: value } );
+			const wrapper = Object.assign( document.createElement( 'label' ), { textContent: label } );
+			wrapper.append( input );
+			panel.append( wrapper );
+			return input;
+		};
+		panel.append( summary );
+		const direction = slider( 'Direction', -180, 180, 1, LAMP.direction );
+		const height = slider( 'Height', ...LAMP.heights, 0.5, LAMP.height );
+		const place = () => this.#placeLamp( Number( direction.value ), Number( height.value ) );
+		direction.addEventListener( 'input', place );
+		height.addEventListener( 'input', place );
+		this.lightInputs = [ direction, height ];
+		controls.append( reset, panel );
+		this.shadowRoot.querySelector( '.board-section' )?.append( controls );
 	}
 
 	#overTable( element, hit, event ) {

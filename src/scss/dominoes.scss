@@ -1,0 +1,476 @@
+// Dominoes page (/games/dominoes/). Only the game's own styles: panels, forms and buttons come from chat.scss, loaded with it.
+@use "tokens" as *;
+
+// The colour of the pips of each number, as on a coloured double-twelve set (and four more up to sixteen).
+$pip-colours: (
+	1: #2fa84f,
+	2: #7a4a2b,
+	3: #d8342c,
+	4: #8a8f2a,
+	5: #1f6fd0,
+	6: #f0a020,
+	7: #d246a6,
+	8: #14a39a,
+	9: #6a3fa0,
+	10: #f26a3d,
+	11: #8c2346,
+	12: #8e969e,
+	13: #23262b,
+	14: #0d8fd6,
+	15: #b5179e,
+	16: #3d5a40,
+);
+$domino-face: #fbfaf5;
+$domino-side: #b9b3a2;
+$domino-bar: #23262b;
+$felt: #1d5c3f;
+$wood: #5a3a1e;
+
+// The game has the whole window: no header, footer or back-to-top button of the site on this page.
+body:has([data-dominoes]) {
+	.site-header,
+	.site-footer,
+	.back-to-top {
+		display: none;
+	}
+}
+
+.chat[data-dominoes] {
+	// One cell of the table, and half a domino.
+	--u: 36px;
+
+	gap: 0;
+	width: 100%;
+	max-width: none;
+	min-height: 100dvh;
+	padding: 0;
+
+	// Messages float over the game instead of taking a line of it.
+	.chat__status {
+		position: fixed;
+		top: 10px;
+		left: 50%;
+		z-index: 60;
+		min-height: 0;
+		padding: 8px 16px;
+		transform: translateX(-50%);
+		border-radius: 999px;
+		background: rgb(0 0 0 / 80%);
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	[data-view="auth"] {
+		width: min(560px, calc(100% - 24px));
+		margin: 48px auto;
+	}
+}
+
+// One domino: two halves on a block with a visible side, lying (on the table) or upright. It fills its two cells
+// of --u: the face is shorter by the thickness, which shows below it. The same in both themes.
+.domino {
+	--thick: calc(var(--u) * 0.13);
+
+	display: inline-flex;
+	flex: none;
+	width: calc(var(--u) * 2 - 2px);
+	height: calc(var(--u) - 2px - var(--thick));
+	margin-bottom: var(--thick);
+	border-radius: calc(var(--u) * 0.16);
+	background: linear-gradient(150deg, #fff, $domino-face 45%, #e6e1d2);
+	box-shadow:
+		inset 0 1px 0 #fff,
+		inset 0 -1px 1px rgb(0 0 0 / 12%),
+		0 var(--thick) 0 $domino-side,
+		0 calc(var(--thick) + 2px) 4px rgb(0 0 0 / 45%);
+
+	&--upright {
+		flex-direction: column;
+		width: calc(var(--u) - 2px);
+		height: calc(var(--u) * 2 - 2px - var(--thick));
+	}
+
+	&__half {
+		display: grid;
+		flex: 1;
+		grid-template-columns: repeat(3, 1fr);
+		grid-auto-rows: 1fr;
+		place-items: center;
+		min-width: 0;
+		min-height: 0;
+		padding: calc(var(--u) * 0.09);
+
+		&[data-columns="4"] {
+			grid-template-columns: repeat(4, 1fr);
+		}
+
+		@each $value, $colour in $pip-colours {
+			&[data-value="#{$value}"] {
+				--pip: #{$colour};
+			}
+		}
+
+		// A pip: a drilled hollow, filled with paint.
+		.is-on {
+			height: 82%;
+			aspect-ratio: 1;
+			border-radius: 50%;
+			background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pip) 65%, #fff), var(--pip) 65%);
+			box-shadow: inset 0 1px 2px rgb(0 0 0 / 50%);
+		}
+
+		// The bar between the halves.
+		& + & {
+			border-left: calc(var(--u) * 0.07) solid $domino-bar;
+		}
+	}
+
+	&--upright &__half + &__half {
+		border-top: calc(var(--u) * 0.07) solid $domino-bar;
+		border-left: 0;
+	}
+
+	// The domino under the pointer while it is dragged.
+	&--floating {
+		--u: 40px;
+
+		position: fixed;
+		z-index: 50;
+		transform: translate(-50%, -50%) scale(1.06);
+		opacity: 0.92;
+		pointer-events: none;
+
+		// Drawn to a place on the table: the see-through domino there shows how it will lie.
+		&.is-snapped {
+			opacity: 0.35;
+		}
+	}
+
+	// Where a domino would land on the table.
+	&--ghost {
+		z-index: 2;
+		outline: 3px solid #7dffb0;
+		outline-offset: 1px;
+		opacity: 0.7;
+		pointer-events: none;
+
+		&.is-bad {
+			outline-color: #ff6b6b;
+			opacity: 0.4;
+		}
+	}
+}
+
+.dominoes {
+	&__lobby {
+		display: grid;
+		gap: 18px;
+		width: min(860px, calc(100% - 24px));
+		margin: 48px auto;
+
+		@media (min-width: $breakpoint-phone + 1) {
+			grid-template-columns: 1fr 1fr;
+			align-items: start;
+		}
+	}
+
+	// "All games": the way out of a page without the site's header.
+	&__back {
+		grid-column: 1 / -1;
+	}
+
+	// The game fills the window: its texts and the hands take what they need, the table gets the rest.
+	&__game {
+		grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+		gap: 8px;
+		height: 100dvh;
+		padding: 10px 12px;
+		border: 0;
+		border-radius: 0;
+
+		// Dragging a domino must not select the texts it passes.
+		user-select: none;
+	}
+
+	&__score {
+		font-variant-numeric: tabular-nums;
+		font-weight: 750;
+	}
+
+	&__turn {
+		min-height: 1.55em;
+		color: var(--text);
+		font-weight: 600;
+	}
+
+	&__hint {
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+
+	// The table and, beside it (below it on a phone), the pile.
+	&__play {
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+		gap: 12px;
+		min-width: 0;
+		min-height: 0;
+
+		@media (min-width: $breakpoint-tablet + 1) {
+			grid-template-rows: minmax(0, 1fr);
+			grid-template-columns: minmax(0, 1fr) 230px;
+		}
+	}
+
+	// Where the table stands: seen from --distance away, the table leans back by --tilt (both set by
+	// DominoesApp.js, which needs them to find the cell under the pointer). The room at the sides is what the
+	// near edge, drawn larger, grows into.
+	&__scene {
+		min-width: 0;
+		min-height: 0;
+		padding: 0 4%;
+		perspective: var(--distance, 1400px);
+	}
+
+	// The table: a window on the felt, which is as large as the game needs and scrolls in both directions.
+	// It has no scroll bars: it is moved by dragging it (DominoesApp.js; a finger scrolls it), and the Center
+	// button brings the dominoes back into view.
+	&__board {
+		display: flex;
+		position: relative;
+		height: 100%;
+		min-height: 0;
+		transform: rotateX(var(--tilt, 0deg));
+		overflow: auto;
+		scrollbar-width: none;
+		cursor: grab;
+
+		// Fingers on the table move and zoom the table (DominoesApp.js), not the page.
+		touch-action: none;
+
+		&.is-panned {
+			cursor: grabbing;
+		}
+
+		border: 14px solid $wood;
+		border-radius: 26px;
+		background: $felt;
+		box-shadow:
+			inset 0 0 0 2px rgb(0 0 0 / 35%),
+			inset 0 0 60px rgb(0 0 0 / 45%),
+			0 14px 0 #3d2713,
+			0 30px 40px rgb(0 0 0 / 55%);
+
+		&:focus-visible {
+			outline: 2px solid var(--gold);
+			outline-offset: 2px;
+		}
+	}
+
+	// The felt: --cols × --rows cells of --u, each marked by a faint dot. Everything on it lies on cell (--x, --y).
+	// A felt smaller than its window (zoomed out) lies in the middle of it.
+	&__surface {
+		--u: 40px;
+
+		// On the leaning table every domino is the same box: its face fills its cells, and its side, of the same
+		// height for all, hangs below the face.
+		.domino {
+			--thick: calc(var(--u) * 0.22);
+
+			height: calc(var(--u) - 2px);
+			margin-bottom: 0;
+			box-shadow:
+				inset 0 1px 0 #fff,
+				inset 0 -1px 1px rgb(0 0 0 / 12%),
+				0 calc(var(--thick) * 0.45) 0 #d6d0bf,
+				0 var(--thick) 0 $domino-side,
+				0 calc(var(--thick) + var(--u) * 0.06) calc(var(--u) * 0.1) rgb(0 0 0 / 60%);
+
+			&--upright {
+				height: calc(var(--u) * 2 - 2px);
+			}
+		}
+
+		position: relative;
+		flex: none;
+		margin: auto;
+		width: calc(var(--cols) * var(--u));
+		height: calc(var(--rows) * var(--u));
+		background:
+			radial-gradient(circle, rgb(255 255 255 / 9%) 1.2px, transparent 1.6px) 0 0 / var(--u) var(--u),
+			radial-gradient(ellipse at center, #2a7a55, $felt 75%);
+
+		> * {
+			position: absolute;
+			top: calc(var(--y) * var(--u) + 1px);
+			left: calc(var(--x) * var(--u) + 1px);
+
+			// A nearer domino hides the side and the shadow of the one behind it, whichever was played first.
+			z-index: var(--y);
+		}
+
+		> .domino--ghost,
+		> .dominoes__slot,
+		> .dominoes__end {
+			z-index: 1000;
+		}
+	}
+
+	// An open end of the line: a new domino goes next to this cell.
+	&__end {
+		width: calc(var(--u) - 2px);
+		height: calc(var(--u) - 2px);
+		border-radius: calc(var(--u) * 0.16);
+		box-shadow: 0 0 0 3px var(--gold), 0 0 14px 2px var(--gold);
+		pointer-events: none;
+	}
+
+	// Another place the dragged domino could take at this end: turn it to get there.
+	&__slot {
+		width: calc(var(--u) * 2 - 2px);
+		height: calc(var(--u) - 2px);
+		border: 2px dashed rgb(255 255 255 / 55%);
+		border-radius: calc(var(--u) * 0.16);
+		background: rgb(255 255 255 / 8%);
+		pointer-events: none;
+
+		&--upright {
+			width: calc(var(--u) - 2px);
+			height: calc(var(--u) * 2 - 2px);
+		}
+	}
+
+	&__side {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		align-items: flex-start;
+
+		// A big pile scrolls in its corner instead of taking the table's room.
+		max-height: 24dvh;
+		overflow: auto;
+
+		@media (min-width: $breakpoint-tablet + 1) {
+			max-height: none;
+		}
+	}
+
+	&__count {
+		font-variant-numeric: tabular-nums;
+		font-weight: 750;
+	}
+
+	// The pile: stacks of five dominoes standing against each other as one block, seen from above its corner. The
+	// whole block is turned in space, so the stacks touch; each brick is a real box: its top and the two sides
+	// that face the viewer.
+	&__stacks {
+		--brick-w: 26px;
+		--brick-h: 52px;
+		--brick-thick: 8px;
+
+		display: grid;
+		grid-template-columns: repeat(4, var(--brick-w));
+
+		// A hair between the stacks, so each one is told from its neighbours.
+		gap: 1px;
+
+		// Turned, the block reaches out of its own box.
+		margin: 44px 34px 10px;
+		transform: rotateX(56deg) rotateZ(28deg);
+		transform-style: preserve-3d;
+	}
+
+	&__stack {
+		position: relative;
+		width: var(--brick-w);
+		height: var(--brick-h);
+		transform-style: preserve-3d;
+
+		i {
+			position: absolute;
+			inset: 0;
+			transform: translateZ(calc((var(--level) + 1) * (var(--brick-thick) + 1px)));
+			transform-style: preserve-3d;
+			border-radius: 3px;
+			background: linear-gradient(150deg, #fff, $domino-face 55%, #e6e1d2);
+
+			&::before,
+			&::after {
+				position: absolute;
+				content: "";
+			}
+
+			// The side along the bottom edge, hanging down from the top.
+			&::before {
+				bottom: 0;
+				left: 0;
+				width: 100%;
+				height: var(--brick-thick);
+				transform: rotateX(90deg);
+				transform-origin: bottom;
+				background: #cfc9b8;
+			}
+
+			// The side along the right edge.
+			&::after {
+				top: 0;
+				right: 0;
+				width: var(--brick-thick);
+				height: 100%;
+				transform: rotateY(-90deg);
+				transform-origin: right;
+				background: #a9a393;
+			}
+		}
+	}
+
+	&__hand {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		align-items: center;
+		min-height: 48px;
+
+		.domino {
+			--u: 44px;
+		}
+
+		&--opponent .domino {
+			--u: 22px;
+		}
+	}
+
+	// A domino of your hand that can be played: dragged to the table, turned by a tap.
+	&__tile {
+		padding: 0;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		line-height: 0;
+		cursor: grab;
+
+		// The finger drags the domino, not the page.
+		touch-action: none;
+		transition: transform 0.15s var(--ease-out);
+
+		&:hover:enabled {
+			transform: translateY(-6px);
+		}
+
+		&:focus-visible {
+			outline: 3px solid var(--gold);
+			outline-offset: 4px;
+		}
+
+		&:disabled {
+			opacity: 0.55;
+			cursor: default;
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+	}
+}

@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace BlazingSun\Api\Page;
 
 use BlazingSun\Api\Content\Content;
+use BlazingSun\Api\Space\RouletteGame;
 use Closure;
 use Dom\HTMLDocument;
 
 /**
  * Serves / (main language) and /{iso2}/ (the others), and under each the product pages chat/ and video-chat/, the
- * games (games/ lists them: games/bingo/, games/slot/, games/roulette/, games/roulette-2/ and games/roulette-3/), the account's pages, Blazing Sun in Space (space/; like
+ * games (games/ lists them: games/bingo/, games/slot/, games/roulette/, games/roulette-2/, games/roulette-3/, games/roulette-4/ and games/dominoes/), the account's pages, Blazing Sun in Space (space/; like
  * games/slot/ a page whose script shows the product's own page in a frame), the list of products (products/) and
  * the text pages terms/ and privacy/. A cached page is returned without touching the database; otherwise the content is
  * loaded, rendered and cached. /{main}/ redirects to /, unknown paths are 404.
@@ -38,7 +39,7 @@ final readonly class PageController
     }
 
     /** Pages with their own script (page => Vite entry); terms/ and privacy/ are plain text pages. */
-    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/slot' => 'src/space/shell.js', 'games/roulette' => 'src/space/shell.js', 'games/roulette-2' => 'src/space/shell.js', 'games/roulette-3' => 'src/space/shell.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'profile' => 'src/account/main.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js'];
+    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/dominoes' => 'src/dominoes/main.js', 'games/slot' => 'src/space/shell.js', 'games/roulette' => 'src/space/shell.js', 'games/roulette-2' => 'src/space/shell.js', 'games/roulette-3' => 'src/space/shell.js', 'games/roulette-4' => 'src/space/shell.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'profile' => 'src/account/main.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js'];
 
     public const string VISIT_HEADER = 'X-Blazing-Visit';
 
@@ -48,12 +49,18 @@ final readonly class PageController
      */
     public function handle(string $path, bool $visit = false): array
     {
-        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/slot|games/roulette|games/roulette-2|games/roulette-3|terms|privacy|space|snow)/?)?$~', $path, $match) !== 1) {
+        // Roulette 4's tables (/games/roulette-4/mini/) are its page: the frame in it shows the table (src/space/shell.js).
+        $table = preg_match('~^(.*/games/roulette-4)/(' . implode('|', array_keys(RouletteGame::TABLES)) . ')/?$~', $path, $tableMatch) === 1 ? $tableMatch[2] : null;
+        if ($table !== null) {
+            $path = $tableMatch[1] . '/';
+        }
+        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/slot|games/roulette|games/roulette-2|games/roulette-3|games/roulette-4|terms|privacy|space|snow)/?)?$~', $path, $match) !== 1) {
             return self::notFound();
         }
         $key = ($match[1] ?? '') === '' ? 'main' : $match[1];
         $slug = ($match[2] ?? '') === '' ? null : $match[2];
-        $product = $slug;
+        // games/dominoes/{room}/ is the dominoes page as well: its script reads the name of the room from the address.
+        $product = $slug !== null && str_starts_with($slug, 'games/dominoes/') ? 'games/dominoes' : $slug;
         $cacheKey = $product === null ? $key : $key . '-' . str_replace('/', '-', $product);
         $assets = ($this->assets)('src/main.js');
         $entry = self::APPS[$product ?? ''] ?? null;
@@ -62,7 +69,7 @@ final readonly class PageController
         }
 
         $html = $this->cache->read($cacheKey, $assets->version, $this->year);
-        $address = ($key === 'main' ? '/' : "/$key/") . ($slug === null ? '' : "$slug/");
+        $address = ($key === 'main' ? '/' : "/$key/") . ($slug === null ? '' : "$slug/") . ($table === null ? '' : "$table/");
         if ($html !== null) {
             return $visit ? self::visit($html, $address, $assets) : self::page($html);
         }

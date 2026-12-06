@@ -3,6 +3,7 @@
 #   1. writes the PHP API config            4. runs DB migrations (/api stays reachable during maintenance)
 #   2. maintenance mode on (.maintenance)   5. checks /api/health
 #   3. rsync: only changed files are sent   6. maintenance mode off
+#   7. the live hub (hub/server.mjs): started if it does not run, started again if its code changed
 # Nothing on the server is ever deleted: public_html also holds other sites (talkila/) and files outside dist/ (PDFs).
 # If a step after 2 fails, the site STAYS in maintenance (never half-deployed). Recover: rm <DEPLOY_PATH>/.maintenance
 # Credentials come from environment variables (GitHub Actions vars/secrets) or, locally, from .env (see .env.example).
@@ -19,8 +20,14 @@ fi
 : "${SSH_HOST:?missing — set it in .env or as a variable}" "${SSH_PORT:?missing}" "${SSH_USER:?missing}" "${DEPLOY_PATH:?missing}" "${SSH_KEY_FILE:?missing}"
 : "${DB_HOST:?missing}" "${DB_PORT:?missing}" "${DB_NAME:?missing}" "${DB_USER:?missing}" "${DB_PASSWORD:?missing}" "${MIGRATION_TOKEN:?missing}"
 SITE_URL="${SITE_URL:-https://blazingsun.space}"
+# The live hub: its folder (relative to the SSH home, outside the site) and the Node it runs on, with the checksum
+# nodejs.org publishes for that archive (SHASUMS256.txt).
+HUB_DIR="${HUB_DIR:-blazing-hub}"
+HUB_NODE=v22.11.0
+HUB_NODE_SHA256=4f862bab52039835efbe613b532238b6e4dde98d139a34e6923193e073438b13
+[[ "$HUB_DIR" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "HUB_DIR must be a plain folder name (got: $HUB_DIR)" >&2; exit 1; }
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
-for required in dist/asset-manifest.json dist/.htaccess dist/maintenance.php dist/api/index.php dist/api/page.php dist/api/.htaccess; do
+for required in dist/asset-manifest.json dist/.htaccess dist/maintenance.php dist/api/index.php dist/api/page.php dist/api/.htaccess hub/server.mjs; do
 	# The .htaccess files route the page and /api/* to PHP; without them every page is a 404 (one was once lost in a CI artifact).
 	[[ -f "$required" ]] || { echo "dist/ is incomplete: $required is missing — run npm run build first" >&2; exit 1; }
 done
@@ -95,6 +102,46 @@ echo "▶ Maintenance mode off"
 remote "rm -f .maintenance"
 maintenance=off
 
+# The live hub: a Node process in the account's home folder (HUB_DIR, outside the site) that listens on a socket
+# file in the API's storage, where PHP looks for it. The host has no Node, so one is fetched once and its checksum
+# checked. Without the hub the site works as before (the games ask every two seconds): a failure here is a warning.
+echo "▶ Live hub"
+hub_status="not running"
+if remote "mkdir -p \"\$HOME/$HUB_DIR\" api/storage" \
+	&& rsync -z --chmod=F644 -e "ssh ${ssh_opts[*]}" hub/server.mjs "$SSH_USER@$SSH_HOST:$HUB_DIR/server.mjs.new" \
+	&& hub_status="$(remote "$(cat <<HUB
+socket="\$PWD/api/storage/hub.sock"
+cd "\$HOME/$HUB_DIR"
+healthy() { [[ "\$(curl --silent --max-time 5 --unix-socket "\$socket" http://hub/health || true)" == ok ]]; }
+if [[ ! -x node/bin/node ]]; then
+	curl --fail --silent --show-error --location --max-time 300 --output node.tar.gz "https://nodejs.org/dist/$HUB_NODE/node-$HUB_NODE-linux-x64.tar.gz"
+	echo "$HUB_NODE_SHA256  node.tar.gz" | sha256sum --check --status
+	rm -rf node && mkdir node && tar -xzf node.tar.gz -C node --strip-components=1 && rm node.tar.gz
+fi
+state=running
+if ! healthy || ! cmp --silent server.mjs.new server.mjs; then
+	state=\$(healthy && echo restarted || echo started)
+	# Only a process that really is the hub is stopped: the number in hub.pid may belong to another one by now.
+	old="\$(cat hub.pid 2>/dev/null || true)"
+	if [[ "\$old" =~ ^[0-9]+\$ ]] && grep --quiet --text server.mjs "/proc/\$old/cmdline" 2>/dev/null; then
+		kill "\$old" || true
+		sleep 1
+	fi
+	cp server.mjs.new server.mjs
+	nohup node/bin/node server.mjs "\$socket" >> hub.log 2>&1 < /dev/null &
+	echo \$! > hub.pid
+	sleep 2
+fi
+healthy || { echo "the hub does not answer; last lines of its log:" >&2; tail -n 5 hub.log >&2; exit 1; }
+echo "\$state"
+HUB
+)")"; then
+	echo "  hub: $hub_status"
+else
+	hub_status="not running"
+	echo "::warning title=Live hub not running::The games fall back to asking every two seconds. See the deploy log; start it by redeploying."
+fi
+
 {
 	echo "### 🚀 Uploaded $transferred changed files in ${elapsed}s (rsync over SSH)"
 	echo
@@ -104,5 +151,6 @@ maintenance=off
 	echo "### 🐘 PHP API"
 	echo "- Migrations: \`$migration_response\`"
 	echo "- Health: \`$health_response\`"
+	echo "- Live hub: \`$hub_status\`"
 	echo
 } >> "$summary"

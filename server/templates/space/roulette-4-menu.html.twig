@@ -1,0 +1,45 @@
+{# Roulette 4's menu (roulette-4.html.twig): the player chooses a table, /api/space/page/roulette-4/{table} (shown at /games/roulette-4/{table}/). #}
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Roulette 4 | Blazing Sun in Space</title>
+	<meta name="robots" content="noindex, nofollow">
+	<link rel="icon" type="image/gif" href="/blazing-sun-in-space.gif">
+{% for css in assets.css %}
+	<link rel="stylesheet" href="{{ css }}">
+{% endfor %}
+</head>
+<body class="roulette-menu" data-space-page="{{ page }}" data-space-address="{{ address }}">
+	<main class="roulette-menu__box">
+		<h1 class="roulette-menu__title">Roulette 4</h1>
+		<p class="roulette-menu__intro">Choose the table you want to play at.</p>
+		<nav class="roulette-menu__choices" aria-label="Roulette tables">
+			<a class="roulette-menu__choice" href="roulette-4/american">
+				<span class="roulette-menu__name">American roulette</span>
+				<span class="roulette-menu__zeros" aria-hidden="true"><b>0</b><b>00</b></span>
+				<span class="roulette-menu__about">38 pockets, 0 and 00. Racetrack: Double Zero, Siluette, Angel Eyes, Zero Zone.</span>
+			</a>
+			<a class="roulette-menu__choice" href="roulette-4/french">
+				<span class="roulette-menu__name">French roulette</span>
+				<span class="roulette-menu__zeros" aria-hidden="true"><b>0</b></span>
+				<span class="roulette-menu__about">37 pockets, a single 0. Racetrack: Voisins du zéro, Jeu 0, Tiers, Orphelins.</span>
+			</a>
+			<a class="roulette-menu__choice" href="roulette-4/triple-zero">
+				<span class="roulette-menu__name">Triple zero roulette</span>
+				<span class="roulette-menu__zeros" aria-hidden="true"><b>0</b><b>00</b><b>000</b></span>
+				<span class="roulette-menu__about">39 pockets, 0, 00 and 000. Racetrack: Siluette, Angel Eyes, Zero Zone, Triple Zero.</span>
+			</a>
+			<a class="roulette-menu__choice" href="roulette-4/mini">
+				<span class="roulette-menu__name">Mini roulette</span>
+				<span class="roulette-menu__zeros" aria-hidden="true"><b>0</b><b>1–12</b></span>
+				<span class="roulette-menu__about">13 pockets, a straight pays 11 to 1, half back on even chances at 0. Racetrack: Sun, Moon, Star.</span>
+			</a>
+		</nav>
+	</main>
+{% for js in assets.js %}
+	<script type="module" src="{{ js }}"></script>
+{% endfor %}
+</body>
+</html>

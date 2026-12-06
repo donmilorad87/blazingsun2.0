@@ -15,14 +15,15 @@ work="$(mktemp -d)"
 # Activation e-mails are written here (no SMTP in tests); the bingo E2E test reads the link from the file.
 mail="$PWD/server/storage/e2e-mail"
 server=""
-trap '[[ -n "$server" ]] && kill "$server" 2>/dev/null; rm -rf "$work"' EXIT
+hub=""
+trap '[[ -n "$server" ]] && kill "$server" 2>/dev/null; [[ -n "$hub" ]] && kill "$hub" 2>/dev/null; rm -rf "$work"' EXIT
 trap 'exit 0' INT TERM
 export SITE_URL="http://127.0.0.1:$port" ADMIN_USERNAME=e2e-admin ADMIN_PASSWORD=e2e-password
 scripts/write-api-config.sh "$work/config.php" > /dev/null
-# Local paths for this run: its own uploads, page cache, chat rooms and no Vite dev server.
+# Local paths for this run: its own uploads, page cache, chat and dominoes rooms and no Vite dev server.
 php -r '
 	$config = require $argv[1];
-	$config["paths"] = ["dist" => $argv[2], "uploads" => $argv[3] . "/uploads", "cache" => $argv[3] . "/cache", "chat" => $argv[3] . "/chat", "mail" => $argv[4], "hot" => $argv[3] . "/no-hot-file"];
+	$config["paths"] = ["dist" => $argv[2], "uploads" => $argv[3] . "/uploads", "cache" => $argv[3] . "/cache", "chat" => $argv[3] . "/chat", "dominoes" => $argv[3] . "/dominoes", "hub" => $argv[3] . "/hub.sock", "mail" => $argv[4], "hot" => $argv[3] . "/no-hot-file"];
 	file_put_contents($argv[1], "<?php\nreturn " . var_export($config, true) . ";\n");
 ' "$work/config.php" "$PWD/dist" "$work" "$mail"
 rm -rf "$mail"
@@ -30,6 +31,9 @@ mkdir -p "$work/uploads"
 
 export BLAZINGSUN_API_CONFIG="$work/config.php"
 php server/bin/migrate.php --fresh
-php -S "127.0.0.1:$port" -q -t dist server/dev-router.php &
+# The live hub, as on the host. Its listeners keep a request open each, so PHP's server gets more than its one worker.
+node hub/server.mjs "$work/hub.sock" &
+hub=$!
+PHP_CLI_SERVER_WORKERS=8 php -S "127.0.0.1:$port" -q -t dist server/dev-router.php &
 server=$!
 wait "$server"

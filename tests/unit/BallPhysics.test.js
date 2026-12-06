@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORBIT_RADIUS, POCKET_INNER, POCKET_OUTER, REST_RADIUS, SLICE, SLOTS, plan, pocketAt, pocketCentre, simulate, wheelAngle } from '../../src/space/BallPhysics.js';
+import { BALL_RADIUS, FRET, ORBIT_RADIUS, POCKET_INNER, POCKET_OUTER, REST_RADIUS, SLICE, SLOTS, plan, pocketAt, pocketCentre, simulate, wheelAngle } from '../../src/space/BallPhysics.js';
 
 const last = ( thrown ) => [ ...thrown.path.subarray( thrown.path.length - 3 ) ];
 
@@ -65,4 +65,33 @@ test( 'a harder throw circles the bowl longer than a weaker one, and both end on
 		assert.ok( circling( hard.throw ) > circling( weak.throw ) );
 		assert.deepEqual( [ weak.throw.pocket, hard.throw.pocket ], [ 7, 7 ] );
 	}
+} );
+
+for ( const slots of [ 37, 39, 13 ] ) test( `a wheel of ${ slots } pockets (French, triple zero, mini): a planned throw ends on each of them`, () => {
+	assert.equal( pocketAt( -Math.PI / 2 - 0.01, slots ), slots - 1 );
+	assert.equal( pocketAt( pocketCentre( slots - 1, slots ), slots ), slots - 1 );
+	for ( let winning = 0; winning < slots; winning++ ) {
+		const { throw: thrown, wheelStart } = plan( winning, 2.5, 3000 + winning, 1, slots );
+		assert.equal( thrown.pocket, winning );
+		const pockets = ( wheelStart - 2.5 ) / ( Math.PI * 2 / slots );
+		assert.ok( Math.abs( pockets - Math.round( pockets ) ) < 1e-9 && pockets < slots, 'turned by whole pockets, less than one turn' );
+	}
+} );
+
+test( 'the frets are walls: the ball never passes through one, it strikes them and is thrown off them', () => {
+	let strikes = 0;
+	for ( let seed = 1; seed <= 40; seed++ ) {
+		const thrown = simulate( seed, 0.4 );
+		strikes += thrown.strikes;
+		for ( let step = 0; step < thrown.path.length / 3; step++ ) {
+			const [ angle, radius, height ] = thrown.path.subarray( step * 3, step * 3 + 3 );
+			// Beside a fret, lower than its top: never closer to it than the ball's radius.
+			if ( radius > POCKET_INNER + 0.01 && radius < POCKET_OUTER - 0.01 && height + BALL_RADIUS < FRET.height ) {
+				const onWheel = angle - wheelAngle( 0.4, step * thrown.step );
+				const fret = Math.round( ( onWheel + Math.PI / 2 ) / SLICE ) * SLICE - Math.PI / 2;
+				assert.ok( Math.abs( onWheel - fret ) * radius > BALL_RADIUS + FRET.half - 0.002, `seed ${ seed }, step ${ step }: in a fret` );
+			}
+		}
+	}
+	assert.ok( strikes / 40 >= 2, `${ strikes / 40 } strikes a throw` );
 } );

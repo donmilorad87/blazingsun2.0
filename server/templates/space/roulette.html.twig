@@ -8,7 +8,8 @@
 {% set game = 'BlazingSun\\Api\\Space\\RouletteGame::' %}
 {# Roulette 2 and 3 (roulette-2.html.twig, roulette-3.html.twig) are this page with another element: the same game with
    its wheel in 3D (src/space/roulette-2.js), and that with its table in perspective (src/space/roulette-3.js). #}
-{% set variant = {'roulette-2': ['mini-roulette-3d', ' 2'], 'roulette-3': ['mini-roulette-table', ' 3']}[page] ?? ['mini-roulette', ''] %}
+{# Roulette 4 (roulette-4.html.twig) is Roulette 3 with the wheel chosen in its menu: american, french, triple or mini. #}
+{% set variant = {'roulette-2': ['mini-roulette-3d', ' 2'], 'roulette-3': ['mini-roulette-table', ' 3'], 'roulette-4': ['mini-roulette-table', ' 4']}[page] ?? ['mini-roulette', ''] %}
 {% set element = variant[0] %}
 <!doctype html>
 <html lang="en">
@@ -24,6 +25,9 @@
 </head>
 <body data-space-page="{{ page }}" data-space-address="{{ address }}">
 {{ source('space/roulette-script.html')|raw }}
+{% if page == 'roulette-4' %}
+<a class="roulette-menu__back" href="../roulette-4">&larr; Tables</a>
+{% endif %}
 <div>
 	<div class="bf-mini-roulette">
 		<{{ element }}
@@ -31,7 +35,8 @@
 				data-credits="{{ credits }}"
 				data-max-tokens="{{ constant(game ~ 'MAX_TOKENS') }}"
 				data-chip-multipliers="{{ constant(game ~ 'CHIPS')|json_encode }}"
-				data-wheel-order="{{ constant(game ~ 'WHEEL')|json_encode }}"
+				data-wheel="{{ wheel|default('american') }}"
+				data-wheel-order="{{ constant(game ~ ({french: 'EUROPEAN_WHEEL', triple: 'TRIPLE_WHEEL', mini: 'MINI_WHEEL'}[wheel|default('american')] ?? 'WHEEL'))|json_encode }}"
 				data-history-per-page="{{ constant('BlazingSun\\Api\\Controllers\\RouletteController::HISTORY_ROWS') }}"
 				data-nonce-history=""
 				data-action-history="bonusfinder_mini_games_history"

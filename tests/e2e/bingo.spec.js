@@ -1,23 +1,10 @@
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { mailedLink } from './mail.js';
 
-// The E2E server has no SMTP: it writes each e-mail to this folder (scripts/e2e-server.sh), named by the recipient's hash.
-const MAIL_DIR = 'server/storage/e2e-mail';
 const PASSWORD = 'Correct horse battery 1!';
 const NEW_PASSWORD = 'Another horse 2?';
 // A 1×1 PNG.
 const PICTURE = Buffer.from( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64' );
-
-/** The newest link of this kind ("activate" or "reset") in the e-mails "sent" to this address, as a path. */
-function mailedLink( email, kind ) {
-	const prefix = createHash( 'sha256' ).update( email.toLowerCase() ).digest( 'hex' );
-	const links = readdirSync( MAIL_DIR ).filter( ( name ) => name.startsWith( prefix ) ).sort()
-		.map( ( name ) => readFileSync( `${ MAIL_DIR }/${ name }`, 'utf8' ).match( new RegExp( `href="([^"]+${ kind }=[0-9a-f]{64})"` ) )?.[ 1 ] )
-		.filter( Boolean );
-	const link = new URL( links.at( -1 ) );
-	return link.pathname + link.search;
-}
 
 const credits = async ( page ) => Number( ( await page.locator( '[data-credits]' ).textContent() ).replaceAll( ',', '' ) );
 
@@ -113,11 +100,11 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	await expect( page.locator( '.site-nav__links' ) ).toBeHidden();
 	await expect( page.locator( '.site-nav__controls > :last-child [data-account-name]' ) ).toHaveText( username );
 	await page.getByRole( 'button', { name: 'Games' } ).click();
-	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette 2', 'Roulette 3', 'Bingo' ] );
+	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette 2', 'Roulette 3', 'Roulette 4', 'Bingo', 'Dominoes' ] );
 	await page.locator( '#games-menu a' ).first().click();
 	await expect( page ).toHaveURL( /\/games\/$/ );
 	await expect( page.locator( '#games-menu' ) ).toBeHidden(); // a chosen item closes its menu
-	await expect( page.locator( '.products__card a' ) ).toHaveText( [ 'Slot Machine', 'Roulette', 'Roulette 2', 'Roulette 3', 'Bingo' ] );
+	await expect( page.locator( '.products__card a' ) ).toHaveText( [ 'Slot Machine', 'Roulette', 'Roulette 2', 'Roulette 3', 'Roulette 4', 'Bingo', 'Dominoes' ] );
 	await page.locator( '[data-account-name]' ).click();
 	await expect( page.locator( '#account-menu a' ) ).toHaveText( [ 'Settings', 'Wallet', 'Log out' ] );
 	await page.locator( '#account-menu a' ).first().click();

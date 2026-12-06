@@ -1,0 +1,204 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BlazingSun\Api\Tests\Unit;
+
+use BlazingSun\Api\Dominoes\DominoRooms;
+use BlazingSun\Api\Http\HttpException;
+use PHPUnit\Framework\TestCase;
+
+final class DominoRoomsTest extends TestCase
+{
+    private const int ANA = 1;
+    private const int BOB = 2;
+    private const int EVE = 3;
+
+    private string $dir;
+
+    private int $now = 1_000_000;
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir() . '/blazing-dominoes-test-' . bin2hex(random_bytes(6));
+    }
+
+    protected function tearDown(): void
+    {
+        array_map(unlink(...), glob($this->dir . '/*') ?: []);
+        if (is_dir($this->dir)) {
+            rmdir($this->dir);
+        }
+    }
+
+    private function rooms(): DominoRooms
+    {
+        return new DominoRooms($this->dir, fn (): int => $this->now, random_int(...));
+    }
+
+    private function assertFails(int $status, callable $action): void
+    {
+        try {
+            $action();
+            self::fail("Expected an HttpException with status $status");
+        } catch (HttpException $error) {
+            self::assertSame($status, $error->getCode());
+        }
+    }
+
+    /** @return array<string, mixed> Bob's view of a started game */
+    private function start(): array
+    {
+        $this->rooms()->enter('Table', 'secret', 6, self::ANA, 'Ana');
+
+        return $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob');
+    }
+
+    public function testTheGameStartsWhenTheSecondAccountJoinsWithThePassword(): void
+    {
+        $waiting = $this->rooms()->enter('Table', 'secret', 6, self::ANA, 'Ana');
+        self::assertNull($waiting['round']);
+        self::assertSame([['name' => 'Ana', 'online' => true]], $waiting['players']);
+
+        $this->assertFails(409, fn () => $this->rooms()->enter('Table', 'other', 6, self::BOB, 'Bob'));
+        $this->assertFails(404, fn () => $this->rooms()->enter('Nowhere', 'secret', null, self::BOB, 'Bob'));
+        $this->assertFails(403, fn () => $this->rooms()->enter('Table', 'wrong', null, self::BOB, 'Bob'));
+        $this->assertFails(403, fn () => $this->rooms()->state('Table', self::BOB));
+        $this->assertFails(422, fn () => $this->rooms()->enter('Big', 'secret', 17, self::ANA, 'Ana'));
+
+        $bob = $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob');
+        self::assertSame(1, $bob['you']);
+        self::assertCount(8, $bob['round']['hand']);
+        self::assertSame(8, $bob['round']['opponent']);
+        self::assertNull($bob['round']['opponentHand']);
+        self::assertSame(12, $bob['round']['pile']);
+    }
+
+    public function testOnlyTheTwoAccountsOfTheGameGetIn(): void
+    {
+        $this->start();
+        $this->assertFails(403, fn () => $this->rooms()->enter('Table', 'secret', null, self::EVE, 'Eve'));
+        $this->assertFails(403, fn () => $this->rooms()->state('Table', self::EVE));
+        $this->assertFails(403, fn () => $this->rooms()->act('Table', self::EVE, 'draw'));
+    }
+
+    public function testTheGameWaitsWhileAPlayerIsAwayAndGoesOnWhenTheyComeBack(): void
+    {
+        $this->start();
+        $this->now += 11; // Bob stopped asking
+        $ana = $this->rooms()->state('Table', self::ANA);
+        self::assertTrue($ana['paused']);
+        self::assertFalse($ana['players'][1]['online']);
+        self::assertSame([], $ana['round']['moves']);
+        $this->assertFails(409, fn () => $this->rooms()->act('Table', self::ANA, 'draw'));
+
+        $this->assertFails(403, fn () => $this->rooms()->enter('Table', 'wrong', null, self::BOB, 'Bob'));
+        $bob = $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob');
+        self::assertFalse($bob['paused']);
+        self::assertCount(8, $bob['round']['hand'], 'the same game, not a new deal');
+        self::assertFalse($this->rooms()->state('Table', self::ANA)['paused']);
+    }
+
+    public function testPlayersTakeTurnsAndSeeOnlyTheirOwnTiles(): void
+    {
+        $views = [self::ANA => null, self::BOB => $this->start()];
+        $views[self::ANA] = $this->rooms()->state('Table', self::ANA);
+        $opener = $views[self::ANA]['round']['turn'] === 0 ? self::ANA : self::BOB;
+        $other = $opener === self::ANA ? self::BOB : self::ANA;
+        $move = $views[$opener]['round']['moves'][0];
+        self::assertSame([], $views[$other]['round']['moves']);
+
+        $after = $this->rooms()->act('Table', $opener, 'play', $move['tile'], [10, 5, 0]);
+        self::assertSame([['tile' => $move['tile'], 'x' => 10, 'y' => 5, 'dir' => 0]], $after['round']['table']);
+        self::assertSame([36, 18], [$after['round']['cols'], $after['round']['rows']]);
+        self::assertCount(7, $after['round']['hand']);
+        self::assertSame(7, $this->rooms()->state('Table', $other)['round']['opponent']);
+        $this->assertFails(409, fn () => $this->rooms()->act('Table', $opener, 'next'));
+        $this->assertFails(422, fn () => $this->rooms()->act('Table', $other, 'cheat'));
+    }
+
+    public function testTooManyWrongPasswordsCloseTheDoorForAWhileButNotForThePlayers(): void
+    {
+        $this->start();
+        for ($try = 0; $try < 10; $try++) {
+            $this->assertFails(403, fn () => $this->rooms()->enter('Table', "guess $try", null, self::EVE, 'Eve'));
+        }
+        $this->assertFails(429, fn () => $this->rooms()->enter('Table', 'secret', null, self::EVE, 'Eve'));
+        self::assertSame(1, $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob')['you']);
+    }
+
+    /** Puts the game of the room "Table" into a state the test needs. */
+    private function rewrite(callable $change): void
+    {
+        $path = $this->dir . '/' . hash('sha256', 'Table') . '.json';
+        file_put_contents($path, json_encode($change(json_decode((string) file_get_contents($path), true))));
+    }
+
+    /**
+     * Ana (who is to play) holds only the 4–6, which fits the 3–4 on the table; Bob holds $bobs.
+     *
+     * @param list<array{0: int, 1: int}> $bobs
+     */
+    private function lastMove(array $bobs): callable
+    {
+        return static function (array $room) use ($bobs): array {
+            $room['round'] = [
+                ...$room['round'],
+                'hands' => [[[4, 6]], $bobs],
+                'table' => [['tile' => [3, 4], 'x' => 10, 'y' => 5, 'dir' => 0]],
+                'ends' => [['value' => 3, 'x' => 10, 'y' => 5, 'dx' => -1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => 1], ['value' => 4, 'x' => 11, 'y' => 5, 'dx' => 1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => 1]],
+                'turn' => 0,
+            ];
+
+            return $room;
+        };
+    }
+
+    public function testTheLoserOfARoundCountsTheirDominoesAndWhoReachesTheTargetLosesTheGame(): void
+    {
+        $this->rooms()->enter('Table', 'secret', 6, self::ANA, 'Ana', 50);
+        $bob = $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob');
+        self::assertSame([50, [0, 0], null], [$bob['target'], $bob['points'], $bob['loser']]);
+
+        // Bob is left with the double blank (20) and the 5–3 (8).
+        $this->rewrite($this->lastMove([[0, 0], [3, 5]]));
+        $ana = $this->rooms()->act('Table', self::ANA, 'play', [4, 6], [11, 6, 0]);
+        self::assertSame([0, 28], $ana['points']);
+        self::assertSame(28, $ana['round']['counted']);
+        self::assertNull($ana['loser']);
+
+        // The next round goes on with the points; 28 + 24 reaches 50.
+        self::assertSame([0, 28], $this->rooms()->act('Table', self::BOB, 'next')['points']);
+        $this->rewrite($this->lastMove([[6, 6], [5, 6], [0, 1]]));
+        $ana = $this->rooms()->act('Table', self::ANA, 'play', [4, 6], [11, 6, 0]);
+        self::assertSame([[0, 52], 1], [$ana['points'], $ana['loser']]);
+
+        // After a lost game the next round starts a new one.
+        $fresh = $this->rooms()->act('Table', self::ANA, 'next');
+        self::assertSame([[0, 0], null], [$fresh['points'], $fresh['loser']]);
+        self::assertCount(8, $fresh['round']['hand']);
+    }
+
+    public function testTheTargetIsTheCreatorsChoiceWithinLimits(): void
+    {
+        self::assertSame(101, $this->rooms()->enter('Table', 'secret', 6, self::ANA, 'Ana')['target']);
+        $this->assertFails(422, fn () => $this->rooms()->enter('Low', 'secret', 6, self::ANA, 'Ana', 19));
+        $this->assertFails(422, fn () => $this->rooms()->enter('High', 'secret', 6, self::ANA, 'Ana', 1001));
+    }
+
+    public function testARoomFileOfAnOlderFormatIsARoomThatIsOver(): void
+    {
+        $this->start();
+        $this->rewrite(static fn (array $room): array => [...$room, 'format' => 1]);
+        $this->assertFails(404, fn () => $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob'));
+        $this->assertFails(403, fn () => $this->rooms()->state('Table', self::ANA));
+        self::assertNull($this->rooms()->enter('Table', 'new', 6, self::EVE, 'Eve')['round'], 'the name is free again');
+    }
+
+    public function testADeadRoomGivesItsNameBack(): void
+    {
+        $this->start();
+        $this->now += 86_401;
+        self::assertNull($this->rooms()->enter('Table', 'new', 4, self::EVE, 'Eve')['round']);
+    }
+}

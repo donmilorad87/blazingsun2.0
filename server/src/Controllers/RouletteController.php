@@ -102,15 +102,16 @@ final readonly class RouletteController
         if ($stake > $user['credits']) {
             throw new HttpException(400, 'Not enough credits to spin.');
         }
-        $number = RouletteGame::WHEEL[($this->randomInt)(0, count(RouletteGame::WHEEL) - 1)];
+        $wheel = RouletteGame::wheel($form['wheel'] ?? null);
+        $number = $wheel[($this->randomInt)(0, count($wheel) - 1)];
         $winnings = RouletteGame::winnings($bets, $number) * $multiplier;
         $note = sprintf('Roulette: staked %s, won %s', number_format($stake), number_format($winnings));
         $credits = $this->users->changeCredits($user['id'], 'roulette', $stake, $winnings, $note, Accounts::CREDIT_CAP) ?? throw new HttpException(400, 'Not enough credits to spin.');
-        $this->store->saveRoulette($user['id'], $number, $stake, $winnings, ['bets' => $bets, 'meta' => ['bet_multiplier' => $multiplier]]);
+        $this->store->saveRoulette($user['id'], $number, $stake, $winnings, ['bets' => $bets, 'meta' => ['bet_multiplier' => $multiplier, 'wheel' => self::wheelName($form)]]);
 
         return [
             'number' => $number,
-            'color' => RouletteGame::color($number),
+            'color' => RouletteGame::color($number, $wheel),
             'parity' => RouletteGame::parity($number),
             'winnings' => $winnings,
             'credits' => $credits,
@@ -128,8 +129,17 @@ final readonly class RouletteController
         return ['rows' => $paged['items'], 'total' => $paged['total'], 'page' => $paged['page'], 'total_pages' => $paged['total_pages']];
     }
 
+    /** @param array<string, mixed> $form */
+    private static function wheelName(array $form): string
+    {
+        $name = $form['wheel'] ?? null;
+
+        return in_array($name, ['french', 'triple', 'mini'], true) ? $name : 'american';
+    }
+
     /**
-     * The bets of a request with what they cost: the form fields bets (JSON) and betMultiplier (x1 to x5).
+     * The bets of a request with what they cost: the form fields bets (JSON), betMultiplier (x1 to x5) and wheel
+     * (Roulette 4's french, triple or mini table, otherwise the American wheel).
      *
      * @param array<string, mixed> $form
      * @return array{list<Bet>, int, int} bets, bet multiplier, total stake
@@ -140,7 +150,7 @@ final readonly class RouletteController
         if (!is_string($raw) || $raw === '') {
             throw new HttpException(400, 'Bets payload is required.');
         }
-        $bets = RouletteGame::bets(json_decode($raw, true, 8));
+        $bets = RouletteGame::bets(json_decode($raw, true, 8), RouletteGame::wheel($form['wheel'] ?? null));
         $multiplier = RouletteGame::betMultiplier($form['betMultiplier'] ?? null);
 
         return [$bets, $multiplier, RouletteGame::stake($bets) * $multiplier];

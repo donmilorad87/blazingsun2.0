@@ -92,7 +92,7 @@ final readonly class SpaceStore
     /**
      * One row of the roulette's history: a spin with its result, or credits added from the game (ROULETTE_CREDIT).
      *
-     * @param array{bets: list<array<string, mixed>>, meta: array<string, int>} $record
+     * @param array{bets: list<array<string, mixed>>, meta: array<string, int|string>} $record
      */
     public function saveRoulette(int $userId, string $number, int $stake, int $payout, array $record): void
     {

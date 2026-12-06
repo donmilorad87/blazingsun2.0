@@ -22,7 +22,7 @@ final class PageControllerTest extends TestCase
     {
         $this->directory = sys_get_temp_dir() . '/blazing-page-' . bin2hex(random_bytes(4));
         mkdir($this->directory);
-        file_put_contents("$this->directory/asset-manifest.json", '{"src/main.js":{"file":"assets/main-abc.js","css":["assets/main-abc.css"]},"src/chat/main.js":{"file":"assets/chat-abc.js","css":["assets/chat-abc.css"]},"src/bingo/main.js":{"file":"assets/bingo-abc.js","css":["assets/bingo-abc.css"]},"src/space/shell.js":{"file":"assets/space-abc.js","imports":["_shared.js"]},"src/snow/main.js":{"file":"assets/snow-abc.js","css":["assets/snow-abc.css"]},"_shared.js":{"file":"assets/shared-abc.js","css":["assets/shared-abc.css"],"imports":["src/space/shell.js"]}}');
+        file_put_contents("$this->directory/asset-manifest.json", '{"src/main.js":{"file":"assets/main-abc.js","css":["assets/main-abc.css"]},"src/chat/main.js":{"file":"assets/chat-abc.js","css":["assets/chat-abc.css"]},"src/bingo/main.js":{"file":"assets/bingo-abc.js","css":["assets/bingo-abc.css"]},"src/dominoes/main.js":{"file":"assets/dominoes-abc.js","css":["assets/dominoes-abc.css"]},"src/space/shell.js":{"file":"assets/space-abc.js","imports":["_shared.js"]},"src/snow/main.js":{"file":"assets/snow-abc.js","css":["assets/snow-abc.css"]},"_shared.js":{"file":"assets/shared-abc.js","css":["assets/shared-abc.css"],"imports":["src/space/shell.js"]}}');
     }
 
     protected function tearDown(): void
@@ -155,6 +155,14 @@ final class PageControllerTest extends TestCase
         $bingo = $controller->handle('/games/bingo/')['body'];
         self::assertStringContainsString('<main id="top" class="wrap chat" data-region="main" data-bingo>', $bingo);
         self::assertStringContainsString('"/assets/bingo-abc.js"', $bingo);
+        $dominoes = $controller->handle('/games/dominoes/')['body'];
+        self::assertStringContainsString('<main id="top" class="wrap chat" data-region="main" data-dominoes>', $dominoes);
+        self::assertStringContainsString('"/assets/dominoes-abc.js"', $dominoes);
+        // A room of the game has its own address, served by the same page.
+        self::assertSame($dominoes, $controller->handle('/games/dominoes/Our%20table/')['body']);
+        self::assertSame($dominoes, $controller->handle('/games/dominoes/Table_1')['body']);
+        self::assertSame(404, $controller->handle('/games/dominoes/a/b/')['status']);
+        self::assertSame(404, $controller->handle('/games/bingo/Table_1/')['status']);
         self::assertStringNotContainsString('chat-abc', $bingo);
         self::assertStringContainsString('<a href="/games/bingo/" hreflang="en" class="is-active" aria-current="page">Bingo</a>', $bingo);
     }
@@ -215,6 +223,9 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<title>Roulette |', $roulette);
         self::assertStringContainsString('<title>Roulette 2 |', $controller->handle('/games/roulette-2/')['body']);
         self::assertStringContainsString('<title>Roulette 3 |', $controller->handle('/games/roulette-3/')['body']);
+        self::assertStringContainsString('<title>Roulette 4 |', $controller->handle('/games/roulette-4/')['body']);
+        self::assertStringContainsString('<title>Roulette 4 |', $controller->handle('/games/roulette-4/triple-zero/')['body']);
+        self::assertSame(404, $controller->handle('/games/roulette-4/quadruple/')['status']);
         self::assertStringContainsString('"/assets/space-abc.js"', $roulette);
     }
 
@@ -227,6 +238,7 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<h3><a href="/games/roulette/">Roulette</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/games/roulette-2/">Roulette 2</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/games/roulette-3/">Roulette 3</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/games/roulette-4/">Roulette 4</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/games/bingo/">Bingo</a></h3>', $html);
         self::assertStringContainsString('<a href="/games/" hreflang="en">All games</a>', $html);
         self::assertStringContainsString('<a href="/profile/#wallet">Wallet</a>', $html);
