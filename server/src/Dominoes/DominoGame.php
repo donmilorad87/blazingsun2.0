@@ -17,8 +17,9 @@ use Closure;
  * beside the open end, in the other row, and lies half a domino further. The line of dominoes has two `ends`: the
  * number that is open there and the cell it lies on, where the line is heading (dx, dy), on which side the other
  * row is (sx, sy; 0, 0 while either side may become it) and how many dominoes in a row lie in that direction
- * (`run`). After STRAIGHT_BEFORE_TURN of them a domino may also stand across the line, out from the end: the line
- * turns and goes on in that direction.
+ * (`run`). After STRAIGHT_BEFORE_TURN of them a domino may also turn the line: it stands just after the end, across
+ * both rows (never out into a third one), and the line goes on towards the side the next domino would have gone to,
+ * again in two rows: the turned domino's and the one beyond it.
  *
  * `open` is the rule for the first tile: one given double, any 'double', or 'any' tile. `passed`: the player whose
  * turn was passed last, because they could neither play nor buy (null after a domino was played). `winner`: null
@@ -36,7 +37,7 @@ final class DominoGame
     public const int MIN_SIZE = 4;
     public const int MAX_SIZE = 16;
 
-    private const int HAND = 8;
+    private const int HAND = 10;
 
     /** The last tiles of the pile are never bought. */
     public const int PILE_KEPT = 3;
@@ -45,11 +46,8 @@ final class DominoGame
 
     private const int DOUBLE_BLANK_POINTS = 20;
 
-    /**
-     * The line of dominoes may turn only after this many dominoes in a row lie straight. Two: laid half a domino
-     * further each (the double tail), they make the one and a half dominoes of straight line a turn needs.
-     */
-    public const int STRAIGHT_BEFORE_TURN = 2;
+    /** The line of dominoes may turn only after this many dominoes in a row lie straight. */
+    public const int STRAIGHT_BEFORE_TURN = 3;
 
     /** dir => the step from a domino's low number to its high one. */
     private const array STEPS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -77,7 +75,7 @@ final class DominoGame
             $j = $randomInt(0, $i);
             [$tiles[$i], $tiles[$j]] = [$tiles[$j], $tiles[$i]];
         }
-        // The small sets do not have 2 × 8 tiles and three to keep.
+        // The small sets do not have 2 × 10 tiles and three to keep.
         $hand = min(self::HAND, intdiv(count($tiles) - self::PILE_KEPT, 2));
         $hands = [array_slice($tiles, 0, $hand), array_slice($tiles, $hand, $hand)];
         [$turn, $open] = self::opener($hands, $loser);
@@ -272,7 +270,8 @@ final class DominoGame
     /**
      * How a domino may lie at an end: where its matching number goes (the step from the end's cell) and where its
      * other number goes from there. Always beside the end and on in the direction of the line; after enough
-     * dominoes in a row also out from the end, which turns the line.
+     * dominoes in a row, once the side of the second row is known, also just after the end and across into that
+     * row, which turns the line towards that side.
      *
      * @param End $end
      * @return list<array{0: array{0: int, 1: int}, 1: array{0: int, 1: int}}>
@@ -284,9 +283,9 @@ final class DominoGame
         $ways = [];
         foreach ($sides as $side) {
             $ways[] = [$side, $heading];
-            if ($end['run'] >= self::STRAIGHT_BEFORE_TURN) {
-                $ways[] = [$side, $side];
-            }
+        }
+        if ($end['run'] >= self::STRAIGHT_BEFORE_TURN && [$end['sx'], $end['sy']] !== [0, 0]) {
+            $ways[] = [$heading, [$end['sx'], $end['sy']]];
         }
 
         return $ways;
@@ -316,8 +315,9 @@ final class DominoGame
                     continue;
                 }
                 $straight = $lies === [$end['dx'], $end['dy']];
-                // Going on, the next domino lies back in the row of this end; a turned line has no second row yet.
-                $ends[$index] = self::end($tile[1 - $half], $cells[1 - $half], $lies, $straight ? [-$beside[0], -$beside[1]] : [0, 0], $straight ? $end['run'] + 1 : 1);
+                // Going on, the next domino lies back in the row of this end; after a turn, in the column beyond the
+                // turned domino (the way the line was heading).
+                $ends[$index] = self::end($tile[1 - $half], $cells[1 - $half], $lies, $straight ? [-$beside[0], -$beside[1]] : $beside, $straight ? $end['run'] + 1 : 1);
                 // The second domino chooses the side of the second row for the other end of the first one too.
                 $other = $ends[1 - $index];
                 if ($straight && $end['run'] === 1 && $other['run'] === 1 && [$other['sx'], $other['sy'], $other['dx'], $other['dy']] === [0, 0, -$end['dx'], -$end['dy']]) {

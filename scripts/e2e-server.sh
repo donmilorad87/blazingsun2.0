@@ -23,7 +23,7 @@ scripts/write-api-config.sh "$work/config.php" > /dev/null
 # Local paths for this run: its own uploads, page cache, chat and dominoes rooms and no Vite dev server.
 php -r '
 	$config = require $argv[1];
-	$config["paths"] = ["dist" => $argv[2], "uploads" => $argv[3] . "/uploads", "cache" => $argv[3] . "/cache", "chat" => $argv[3] . "/chat", "dominoes" => $argv[3] . "/dominoes", "hub" => $argv[3] . "/hub.sock", "mail" => $argv[4], "hot" => $argv[3] . "/no-hot-file"];
+	$config["paths"] = ["dist" => $argv[2], "uploads" => $argv[3] . "/uploads", "cache" => $argv[3] . "/cache", "chat" => $argv[3] . "/chat", "dominoes" => $argv[3] . "/dominoes", "chess" => $argv[3] . "/chess", "jamb" => $argv[3] . "/jamb", "hub" => $argv[3] . "/hub.sock", "mail" => $argv[4], "hot" => $argv[3] . "/no-hot-file"];
 	file_put_contents($argv[1], "<?php\nreturn " . var_export($config, true) . ";\n");
 ' "$work/config.php" "$PWD/dist" "$work" "$mail"
 rm -rf "$mail"

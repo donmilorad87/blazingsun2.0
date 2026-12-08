@@ -7,8 +7,14 @@ import './roulette.css';
 import './roulette-2.css';
 import './roulette-4.css';
 import './frame.js';
+import { doneLoading } from './loading.js';
 
 // The menu has no game (nor the game's own script, which the table builds on): the table loads with the table only.
 if ( document.querySelector( 'mini-roulette-table' ) ) {
-	import( './roulette-3.js' ).catch( ( error ) => console.error( '[Roulette 4] the table did not load:', error ) );
+	import( './roulette-3.js' ).catch( ( error ) => {
+		console.error( '[Roulette 4] the table did not load:', error );
+		doneLoading();
+	} );
+} else {
+	doneLoading(); // the menu is all there
 }

@@ -251,10 +251,14 @@ test( 'Roulette 4 starts with a menu of tables: French, triple zero and mini hav
 	await page.goto( '/games/roulette-4/' );
 	const frame = page.frameLocator( 'iframe.space__frame' );
 	await expect( frame.locator( '.roulette-menu__choice' ) ).toHaveCount( 4 );
+	// The loading screen goes once the menu, then the table's first picture, is there.
+	const loading = frame.locator( '.roulette-loading:not(.roulette-loading--done)' );
+	await expect( loading ).toHaveCount( 0 );
 	await frame.getByRole( 'link', { name: /French roulette/ } ).click();
 	await expect( page ).toHaveURL( /\/games\/roulette-4\/french\/$/ );
 	const game = frame.locator( 'mini-roulette-table' );
 	await expect( game.locator( '#wheelCanvas' ) ).toBeVisible();
+	await expect( loading ).toHaveCount( 0 );
 	const table = await game.evaluate( ( element ) => {
 		// A click in the band of Voisins, on one of its numbers and in the pill of Jeu zéro.
 		const zones = [ element.getRouletteZone( 1150, 380 ), element.getRouletteZone( 1050, 270 ), element.getRouletteZone( 1500, 380 ), element.getRouletteZone( 800, 380 ), element.getRouletteZone( 200, 380 ) ];
@@ -318,7 +322,7 @@ test( 'the product keeps its own pages inside the site: home, games, slot machin
 	// Logged in, the header has the Games menu (the same control as Products) in place of the sections' links.
 	await expect( page.locator( '.site-nav__links' ) ).toBeHidden();
 	await page.getByRole( 'button', { name: 'Games' } ).click();
-	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette 2', 'Roulette 3', 'Roulette 4', 'Bingo', 'Dominoes' ] );
+	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette 3D', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
 	await expect( page.locator( '#games-menu a' ).nth( 1 ) ).toHaveAttribute( 'href', '/games/slot/' );
 	await page.keyboard.press( 'Escape' );
 	// The slot machine is a game of the site (/games/slot/); /space/ is this one page.

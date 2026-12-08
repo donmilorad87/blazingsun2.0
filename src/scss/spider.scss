@@ -1,0 +1,485 @@
+// Spider page (/games/spider/). Panels and buttons come from chat.scss, loaded with it.
+// Cards are sized from the table's width (container units), so ten columns fit a 360px phone.
+@use "tokens" as *;
+
+.spider__game {
+	--card-face: linear-gradient(165deg, #1d2333 0%, #131826 100%);
+	--card-edge: rgb(255 255 255 / 16%);
+	--card-back:
+		repeating-conic-gradient(from -90deg at 50% 112%, rgb(255 226 99 / 26%) 0 5deg, transparent 5deg 13deg),
+		linear-gradient(160deg, #3b2c6e 0%, #1a1d38 100%);
+	--suit-0: #dbe4ff;
+	--suit-1: var(--pink);
+	--suit-2: var(--gold);
+	--suit-3: #3ddc9b;
+
+	display: grid;
+	gap: 0.9rem;
+	justify-items: center;
+}
+
+:root.light .spider__game {
+	--card-face: linear-gradient(165deg, #fff 0%, #eef6fc 100%);
+	--card-edge: rgb(16 40 61 / 22%);
+	--card-back:
+		repeating-conic-gradient(from -90deg at 50% 112%, rgb(255 255 255 / 34%) 0 5deg, transparent 5deg 13deg),
+		linear-gradient(160deg, #ffc95c 0%, #d86d0b 100%);
+	--suit-0: #10283d;
+	--suit-1: #b8235a;
+	--suit-2: #a64b06;
+	--suit-3: #0b7350;
+}
+
+.spider__back {
+	margin-bottom: 0.5rem;
+}
+
+.spider__bar,
+.spider__controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.1rem;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+}
+
+.spider__controls {
+	gap: 0.5rem;
+
+	.chat__button {
+		padding: 0 14px;
+	}
+
+	.chat__button:disabled {
+		cursor: not-allowed;
+	}
+}
+
+.spider__title {
+	margin: 0;
+	font-family: var(--font-serif);
+	font-size: 2rem;
+	font-weight: 400;
+}
+
+.spider__stat,
+.spider__suits {
+	margin: 0;
+	color: var(--muted);
+
+	strong {
+		color: var(--text);
+		font-family: var(--font-mono);
+	}
+}
+
+.spider__suits {
+	display: inline-flex;
+	gap: 0.4rem;
+	align-items: center;
+	font-weight: 600;
+
+	select {
+		min-height: 44px;
+		padding: 0 10px;
+		border: 1px solid var(--glass-border);
+		border-radius: 12px;
+		background: var(--control-bg);
+		color: var(--text);
+		font: inherit;
+		font-size: 1rem; // 16px: iOS does not zoom the page on focus
+	}
+
+	option {
+		background: var(--panel);
+		color: var(--text);
+	}
+}
+
+// The eight completed runs.
+.spider__done {
+	display: flex;
+	gap: 0.35rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.spider__run {
+	display: grid;
+	place-items: center;
+	width: 1.7rem;
+	height: 2.2rem;
+	border: 1px dashed var(--line);
+	border-radius: 6px;
+	font-size: 1.1rem;
+	line-height: 1;
+}
+
+.spider__run--done {
+	border: 1px solid var(--card-edge);
+	background: var(--card-face);
+	animation: spider-land 0.4s var(--ease-out);
+}
+
+.spider__table {
+	container-type: inline-size;
+	display: grid;
+	grid-template-columns: repeat(10, minmax(0, 1fr));
+	gap: clamp(2px, 1.2cqi, 12px);
+	width: 100%;
+	min-height: min(60vh, 34rem); // room to tap below short columns
+	padding: clamp(4px, 1.5cqi, 14px);
+	border: 1px solid var(--glass-border);
+	border-radius: 18px;
+	background: var(--glass-bg);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: var(--glass-blur);
+}
+
+.spider__table--won {
+	box-shadow: var(--glass-shadow), 0 0 60px -12px var(--gold);
+}
+
+.spider__column {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+
+	// A card is 1.4 times as tall as wide; vertical margins in % are taken from the width, so -140% hides it all.
+	--peek-up: 1.45em;
+	--peek-down: 0.5em;
+}
+
+.spider__column--long {
+	--peek-up: 1.1em;
+	--peek-down: 0.3em;
+}
+
+.spider__card,
+.spider__slot {
+	position: relative;
+	display: block;
+	flex: none;
+	width: 100%;
+	aspect-ratio: 5 / 7;
+	padding: 0;
+	border-radius: clamp(3px, 1cqi, 9px);
+	font-size: clamp(12px, 2.4cqi, 15px); // 12px keeps "10♠" readable on a 30px phone card
+}
+
+.spider__card {
+	border: 1px solid var(--card-edge);
+	background: var(--card-face);
+	box-shadow: 0 2px 6px -2px rgb(0 0 0 / 45%);
+	color: var(--suit-0);
+	cursor: pointer;
+	transition: transform 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+
+	& + & {
+		margin-top: calc(-140% + var(--peek-up));
+	}
+
+	&:focus-visible {
+		z-index: 3;
+		outline: 2px solid var(--gold);
+		outline-offset: 1px;
+	}
+
+	@for $suit from 1 through 3 {
+		&[data-suit="#{$suit}"] {
+			color: var(--suit-#{$suit});
+		}
+	}
+}
+
+.spider__card--down {
+	background: var(--card-back);
+	cursor: default;
+
+	& + .spider__card {
+		margin-top: calc(-140% + var(--peek-down));
+	}
+}
+
+.spider__corner {
+	position: absolute;
+	top: 0.15em;
+	left: 0.25em;
+	font-family: var(--font-mono);
+	font-weight: 700;
+	line-height: 1.1;
+	letter-spacing: -0.06em;
+	white-space: nowrap;
+}
+
+.spider__pip {
+	position: absolute;
+	right: 0;
+	bottom: 12%;
+	left: 0;
+	font-size: 2.6em;
+	line-height: 1;
+	text-align: center;
+	opacity: 0.85;
+}
+
+// Phone-sized table: the corner index is the whole card, so give each face-up card a taller strip to tap.
+@container (width < 520px) {
+	.spider__pip {
+		display: none;
+	}
+
+	.spider__column {
+		--peek-up: 1.7em;
+	}
+
+	.spider__column--long {
+		--peek-up: 1.25em;
+	}
+
+	.spider__corner {
+		top: 0.1em;
+		left: 0.15em;
+	}
+}
+
+.spider__card--picked {
+	z-index: 2;
+	box-shadow: 0 0 0 2px var(--gold), 0 8px 18px -6px rgb(0 0 0 / 60%);
+	transform: translateY(-4px);
+}
+
+.spider__card--hint {
+	z-index: 2;
+	animation: spider-hint 0.7s ease-in-out infinite alternate;
+}
+
+.spider__card--drag {
+	z-index: 10;
+	box-shadow: 0 14px 28px -8px rgb(0 0 0 / 70%);
+	transition: none;
+	pointer-events: none;
+}
+
+.spider__slot {
+	border: 1px dashed var(--line);
+	background: transparent;
+	cursor: pointer;
+
+	&:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 1px;
+	}
+}
+
+.spider__status {
+	min-height: 3em;
+	margin: 0;
+	color: var(--muted);
+	text-align: center;
+}
+
+// Phones, upright or sideways: the game takes the whole screen (no site header or footer, as on dominoes).
+$phone: "(max-width: 600px), (max-height: 500px) and (orientation: landscape)";
+$landscape: "(max-height: 500px) and (orientation: landscape)";
+$aside: 176px;
+
+@media #{$phone} {
+	body:has([data-spider]) {
+		.site-header,
+		.site-footer,
+		.back-to-top {
+			display: none;
+		}
+	}
+
+	.chat[data-spider] {
+		gap: 0.4rem;
+		width: 100%;
+		min-height: 100dvh;
+		padding: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+	}
+
+	.spider__back {
+		margin: 0;
+
+		.chat__button {
+			min-height: 40px;
+			padding: 0 12px;
+		}
+	}
+
+	.spider__game {
+		gap: 0.45rem;
+		padding: 0; // the site's 100px section padding
+		touch-action: manipulation; // no double-tap zoom while tapping cards
+	}
+
+	.spider__bar {
+		gap: 0.2rem 0.8rem;
+	}
+
+	.spider__title {
+		font-size: 1.5rem;
+	}
+
+	.spider__stat {
+		font-size: 0.9rem;
+	}
+
+	.spider__controls {
+		gap: 0.35rem;
+
+		.chat__button {
+			min-height: 40px;
+			padding: 0 11px;
+		}
+	}
+
+	.spider__suits select {
+		min-height: 40px;
+	}
+
+	.spider__done {
+		gap: 0.25rem;
+	}
+
+	.spider__run {
+		width: 1.15rem;
+		height: 1.5rem;
+		font-size: 0.8rem;
+	}
+
+	.spider__table {
+		gap: 3px;
+		min-height: max(50dvh, 100dvh - 290px); // down to the status line: tapping below a short column still hits it
+		padding: 4px;
+		border-radius: 12px;
+	}
+
+	.spider__status {
+		min-height: 2.6em;
+		font-size: 0.9rem;
+	}
+}
+
+// Sideways phone: score and buttons in a column on the left, the table gets the rest of the width.
+@media #{$landscape} {
+	.chat[data-spider] {
+		max-width: none;
+	}
+
+	.spider__back {
+		position: absolute;
+		top: max(8px, env(safe-area-inset-top));
+		left: max(6px, env(safe-area-inset-left));
+		width: $aside;
+
+		.chat__button {
+			width: 100%;
+		}
+	}
+
+	.spider__game {
+		grid-template-columns: $aside minmax(0, 1fr);
+		grid-template-rows: auto auto 1fr;
+		place-items: start stretch;
+		column-gap: 8px;
+		margin-top: 0;
+	}
+
+	.spider__bar,
+	.spider__controls,
+	.spider__done,
+	.spider__status {
+		grid-column: 1;
+	}
+
+	.spider__bar {
+		justify-content: flex-start;
+		margin-top: 46px; // below the absolutely placed "All games" link
+	}
+
+	// Kept for screen readers (it names the section); the "All games" link above says where you are.
+	.spider__title {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.spider__stat {
+		font-size: 0.8rem;
+	}
+
+	.spider__controls {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+
+		.chat__button {
+			padding: 0 4px;
+			font-size: 0.9rem;
+			white-space: nowrap;
+		}
+	}
+
+	// The Runs count in the bar says the same, and the height is needed for the buttons.
+	.spider__done {
+		display: none;
+	}
+
+	.spider__suits {
+		justify-content: space-between;
+		grid-column: 1 / -1;
+	}
+
+	.spider__status {
+		min-height: 0;
+		font-size: 0.8rem;
+		text-align: left;
+	}
+
+	.spider__column--long {
+		--peek-up: 1.25em;
+	}
+
+	.spider__table {
+		grid-row: 1 / -1;
+		grid-column: 2;
+		min-height: calc(100dvh - 20px);
+	}
+}
+
+@keyframes spider-hint {
+	from {
+		box-shadow: 0 0 0 2px var(--pink);
+	}
+
+	to {
+		box-shadow: 0 0 0 2px var(--pink), 0 0 16px 2px var(--pink);
+	}
+}
+
+@keyframes spider-land {
+	from {
+		transform: scale(0.4);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.spider__card,
+	.spider__run--done,
+	.spider__card--hint {
+		transition: none;
+		animation: none;
+	}
+
+	.spider__card--hint {
+		box-shadow: 0 0 0 2px var(--pink);
+	}
+}

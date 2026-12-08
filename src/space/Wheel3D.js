@@ -3,7 +3,7 @@
 // Everything of gold is a shape of its own, polished so that it mirrors the room, the turning wheel and the ball:
 // the rings beside the numbers and the pockets, the diamonds on the bowl's slope, the frets between the pockets,
 // and the turret with its handles (the last two turn with the wheel). Plain WebGL, no library.
-import { BALL_RADIUS, DEFLECTORS, ORBIT_RADIUS, POCKET_DEPTH, POCKET_INNER, POCKET_OUTER, SLOTS } from './BallPhysics.js';
+import { BALL_RADIUS, DEFLECTORS, ORBIT_RADIUS, POCKET_DEPTH, POCKET_INNER, POCKET_OUTER, RIDGE, SLOTS } from './BallPhysics.js';
 
 const SEGMENTS = 96; // around the wheel
 // The game draws the wheel's outer edge 4px inside its canvas (renderCanvasWheel): radius 1 here is that edge.
@@ -90,7 +90,7 @@ const FRET = { height: 0.038, thickness: 0.0045 };
 // The trapdoor in a pocket's floor: when the ball has come to rest, the floor under it opens as two doors hinged at
 // the frets, over a deep hole, and the ball drops into the wheel. width: of the pocket's; inner, outer: from the
 // axis; depth: of the hole under the floor; swing: how far a door turns down when it is open (radians).
-export const TRAPDOOR = { width: 0.84, inner: 0.522, outer: 0.658, depth: 0.2, swing: 1.75, thickness: 0.03 };
+export const TRAPDOOR = { width: 0.84, inner: 0.522, outer: 0.658, depth: 0.09, swing: 1.75, thickness: 0.03 }; // depth: to the heap of coins under it
 
 const CHIP_HEIGHT = 0.016; // of one chip on the betting table
 const CHIP_STACK = 24; // a stack is shown this many chips high at most
@@ -157,6 +157,19 @@ float noise(vec2 point) {
 	vec2 part = fract(point);
 	part = part * part * (3.0 - 2.0 * part);
 	return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), part.x), mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), part.x), part.y);
+}
+// On the betting table's picture: 1 where it is bare felt (the game paints it #0a3d0a), 0 on a field, a zone or gold.
+float feltOf(vec3 printed) {
+	return 1.0 - smoothstep(0.025, 0.06, distance(printed, vec3(0.04, 0.24, 0.04))); // not the green fields
+}
+// The felt's pile: how light its fibres are here (about 1).
+float feltPile(vec3 at) {
+	return 0.78 + 0.32 * (noise(at.xz * 260.0) * 0.6 + noise(vec2(at.x * 700.0, at.z * 640.0)) * 0.4);
+}
+// How high the betting table stands here: its fields and zones a little over the felt, their gold edges higher still.
+float raisedAt(vec2 uv) {
+	vec3 printed = texture2D(uWheel, uv).rgb;
+	return (1.0 - feltOf(printed)) * 0.6 + smoothstep(0.15, 0.4, printed.r - printed.b) * step(0.38, printed.g) * 0.4;
 }
 // Lacquered walnut: wavy growth rings with a fine grain along them.
 vec3 fineWood(vec3 at) {
@@ -282,15 +295,37 @@ void main() {
 	float shine = 1.0;
 	float alpha = 1.0;
 	float metal = 0.0;
+	float boardFelt = 0.0; // the betting table's bare felt (not its fields)
 	if (gold) {
 		albedo = vec3(1.0, 0.76, 0.3);
 		gloss = 120.0;
 		shine = 2.0;
 	} else if (board) {
-		// The game's betting table, printed on the felt.
-		albedo = texture2D(uWheel, vUv).rgb * tableLight(vPosition); // shaded by the wheel like the felt
-		gloss = 4.0;
-		shine = 0.03;
+		// The game's betting table, printed on the felt. Its gold lines are raised metal; the felt between them is a
+		// thick, rough pile: fibres that catch the light, and a soft velvet sheen where it turns away.
+		vec3 printed = texture2D(uWheel, vUv).rgb;
+		metal = smoothstep(0.15, 0.4, printed.r - printed.b) * step(0.38, printed.g);
+		float felt = 0.0;
+		if (vPosition.y < ${ TABLE_Y + 0.004 }) { // the board, not the chips standing on it
+			// The fields and zones are enamelled plates a little over the felt, edged in gold: their edges catch the
+			// light and they throw a short shadow onto the felt, away from the lamp. Only the felt has a pile.
+			felt = feltOf(printed);
+			vec2 apart = vec2(0.0012, 0.0024);
+			float right = raisedAt(vUv + vec2(apart.x, 0.0)) - raisedAt(vUv - vec2(apart.x, 0.0));
+			float near = raisedAt(vUv + vec2(0.0, apart.y)) - raisedAt(vUv - vec2(0.0, apart.y));
+			normal = normalize(vec3(-right * 1.2, 1.0, -near * 1.2));
+			if (felt > 0.01) { // the pile and the fields' shadow are worked out on the felt only
+				vec3 toLamp = normalize(uLamp - vPosition);
+				float shadow = felt * (1.0 - feltOf(texture2D(uWheel, vUv + toLamp.xz / max(length(toLamp.xz), 0.001) * apart * 2.5).rgb));
+				float pile = feltPile(vPosition);
+				normal = normalize(normal + vec3(pile - 0.94, 0.0, 0.94 - pile) * 0.9 * felt); // its fibres lean this way and that
+				printed *= mix(1.0, pile, felt) * (1.0 - 0.55 * shadow);
+			}
+		}
+		albedo = printed * tableLight(vPosition); // shaded by the wheel like the felt
+		gloss = mix(mix(60.0, 6.0, felt), 80.0, metal);
+		shine = mix(mix(0.7, 0.05, felt), 1.6, metal);
+		boardFelt = felt;
 	} else if (carpet) {
 		// A casino carpet: green, with a lattice of gold threads and a darker medallion in every field of it.
 		vec2 weave = vPosition.xz * 0.9;
@@ -318,6 +353,9 @@ void main() {
 		albedo = wood(vec3(round1 * 9.0, 0.0, vPosition.y * 1.2)) * 1.15 * mix(1.0, 0.28, down);
 		gloss = 55.0;
 		shine = 0.45 * (1.0 - down);
+		if (normal.y > 0.9) {
+			albedo = vec3(0.3, 0.19, 0.05); // its floor, seen between the coins heaped on it (coinHeap): more gold, deep down
+		}
 	} else if (leather) {
 		// The padded armrest around the table: brown leather with a fine grain and a soft sheen.
 		albedo = vec3(0.36, 0.21, 0.11) * (0.82 + 0.3 * noise(vPosition.xz * 140.0 + vPosition.y * 60.0));
@@ -346,12 +384,15 @@ void main() {
 		albedo = uFeltColor * shade;
 		gloss = 4.0;
 		shine = 0.03;
+		if (uFeltArea.z > uFeltArea.x && intoFelt >= 0.0) {
+			albedo *= feltPile(vPosition); // the same pile as under the betting table, and its sheen
+			boardFelt = 1.0;
+		}
 		if (uFeltArea.z > uFeltArea.x && intoFelt < 0.0) {
-			// A wooden table, as a billiard table's: lacquered, with a thin gold rail around its felt.
-			bool rail = intoFelt > -0.035;
-			albedo = (rail ? vec3(0.95, 0.72, 0.28) : wood(vPosition * 0.55) * 0.8) * shade;
+			// A wooden table, as a billiard table's: lacquered; a gold moulding (feltMoulding) runs round its felt.
+			albedo = wood(vPosition * 0.55) * 0.8 * shade;
 			gloss = 70.0;
-			shine = rail ? 1.2 : 0.4;
+			shine = 0.4;
 		}
 		alpha = 1.0 - smoothstep(uFelt.x, uFelt.y, fromAxis);
 	}
@@ -393,6 +434,11 @@ void main() {
 		}
 	} else if (bowl || hole) {
 		color += room(reflect(-view, normal)) * 0.06; // the lacquer
+	} else if (board || boardFelt > 0.0) {
+		// The raised gold of the board mirrors the room as the gold rails do, its enamelled fields a little of it;
+		// the felt has a velvet sheen.
+		vec3 mirrored = room(reflect(-view, normal));
+		color += albedo * mirrored * 0.8 * metal + mirrored * 0.12 * (1.0 - metal) * (1.0 - boardFelt) + albedo * pow(1.0 - max(dot(normal, view), 0.0), 2.0) * 0.5 * boardFelt;
 	}
 	if (uBall.w > 0.0 && uKind != 1.0 && !table && !board && fromAxis < 1.2 && vPosition.y > uBall.y - 0.2 && vPosition.y < uBall.y) { // only inside the bowl: not on its outer wall or the table
 		// The ball's shadow, thrown away from the lamp onto what lies under the ball.
@@ -565,6 +611,78 @@ function frets( slots ) {
 	return joined( ...walls );
 }
 
+/** The ridges between the numbers: low rounded gold bars on the band of the numbers, where BallPhysics has them. */
+function ridges( slots ) {
+	const { from, to, height, half } = RIDGE;
+	const band = ( radius ) => 0.03 * ( radius - 0.688 ) / ( NUMBERS[ 1 ] - 0.688 ); // the band rises outwards (BODY)
+	const middle = ( from + to ) / 2;
+	const rise = Math.atan2( band( to ) - band( from ), to - from );
+	return joined( ...Array.from( { length: slots }, ( _, index ) => bar( [ middle, band( middle ) ], [ ( to - from ) / 2 / Math.cos( rise ), height, half ], -rise, index * Math.PI * 2 / slots - Math.PI / 2 ) ) );
+}
+
+/** A number from 0 to 1 for every whole number, always the same: the heap of coins is the same in every frame. */
+function fixedRandom( index ) {
+	const value = Math.sin( index * 12.9898 + 78.233 ) * 43758.5453;
+	return value - Math.floor( value );
+}
+
+/**
+ * One gold coin: a thin disc with a raised rim round its face, tipped about a level axis.
+ *
+ * @param {number[]} centre where it lies, before it is turned to its pocket: [out from the axis, up, sideways]
+ * @param {number} tip how far it is tipped (radians), about the level axis at this angle (heading)
+ */
+function coinMesh( centre, tip, heading, angle ) {
+	const [ radius, thick, sides ] = [ 0.0115, 0.0028, 14 ];
+	const axis = [ Math.cos( heading ), 0, Math.sin( heading ) ];
+	// Rodrigues: a vector turned by tip about the axis.
+	const tipped = ( vector ) => {
+		const [ cos, sin ] = [ Math.cos( tip ), Math.sin( tip ) ];
+		const across = cross( axis, vector );
+		const along = axis[ 0 ] * vector[ 0 ] + axis[ 1 ] * vector[ 1 ] + axis[ 2 ] * vector[ 2 ];
+		return vector.map( ( value, index ) => value * cos + across[ index ] * sin + axis[ index ] * along * ( 1 - cos ) );
+	};
+	const vertices = [];
+	const put = ( point, normal ) => vertices.push( ...turned( tipped( point ).map( ( value, index ) => value + centre[ index ] ), angle ), ...turned( tipped( normal ), angle ), 0, 0 );
+	put( [ 0, thick / 2 - 0.0004, 0 ], [ 0, 1, 0 ] ); // the face, a little lower than its rim
+	for ( let side = 0; side <= sides; side++ ) {
+		const [ x, z ] = [ Math.cos( side / sides * Math.PI * 2 ), Math.sin( side / sides * Math.PI * 2 ) ];
+		put( [ x * radius * 0.78, thick / 2 - 0.0004, z * radius * 0.78 ], [ -x * 0.35, 0.94, -z * 0.35 ] ); // inside of the rim
+		put( [ x * radius, thick / 2, z * radius ], [ x * 0.6, 0.8, z * 0.6 ] ); // its top, rounding over
+		put( [ x * radius, thick / 2, z * radius ], [ x, 0, z ] ); // the edge
+		put( [ x * radius, -thick / 2, z * radius ], [ x, 0, z ] );
+	}
+	const indices = [];
+	for ( let side = 0; side < sides; side++ ) {
+		const [ at, next ] = [ 1 + side * 4, 1 + ( side + 1 ) * 4 ];
+		indices.push( 0, next, at, at, next, next + 1, at, next + 1, at + 1, at + 2, next + 2, next + 3, at + 2, next + 3, at + 3 );
+	}
+	return { vertices, indices };
+}
+
+/**
+ * The gold coins that fill the hole under a pocket's trapdoor, nearly up to its doors: three layers, each coin a
+ * little off its place and tipped its own way, the upper ones more.
+ */
+export function coinHeap( angle, half ) {
+	const { inner, outer, depth } = TRAPDOOR;
+	const bottom = -POCKET_DEPTH - depth;
+	const coins = [];
+	let index = 0;
+	for ( let layer = 0; layer < 3; layer++ ) {
+		for ( let out = inner + 0.014 + layer * 0.006; out < outer - 0.012; out += 0.021 ) {
+			const room = out * Math.sin( half ) - 0.014; // from the middle of the pocket to its wall
+			for ( let side = -room + ( layer % 2 ) * 0.008; side <= room; side += 0.021 ) {
+				index++;
+				const jitter = [ ( fixedRandom( index ) - 0.5 ) * 0.008, ( fixedRandom( index + 0.5 ) - 0.5 ) * 0.006 ];
+				const centre = [ out + jitter[ 0 ], bottom + 0.005 + layer * 0.011 + fixedRandom( index + 0.25 ) * 0.004, Math.max( -room, Math.min( room, side + jitter[ 1 ] ) ) ];
+				coins.push( coinMesh( centre, fixedRandom( index + 0.75 ) * ( 0.15 + layer * 0.15 ), fixedRandom( index + 0.125 ) * Math.PI * 2, angle ) );
+			}
+		}
+	}
+	return joined( ...coins );
+}
+
 /**
  * The deflectors on the slope of the bowl, where the ball's simulation has them: long studs of cut gold with a
  * ridge, every other one lying across the slope.
@@ -663,7 +781,7 @@ function trapdoorMesh( angle, open, slots, drawnScale ) {
 	}
 	// The hinges: a gold pin along each door's edge at a fret.
 	const pin = ( side ) => bar( [ ( inner + outer ) / 2, floor - 0.003 ], [ ( outer - inner ) / 2 * 0.92, 0.0065, 0.0065 ], 0, angle + side * half );
-	return { hole, doors, doorEdges: joined( ...edges ), hinges: joined( pin( -1 ), pin( 1 ) ) };
+	return { hole, doors, doorEdges: joined( ...edges ), hinges: joined( pin( -1 ), pin( 1 ) ), coins: coinHeap( angle, half ) };
 }
 
 /** A sphere of radius 1 around the origin. */
@@ -716,7 +834,11 @@ function tableOutline( [ x0, z0, x1, z1 ], out ) {
 	return arcs.flatMap( ( [ x, z, radius, from, to, steps ] ) => Array.from( { length: steps + 1 }, ( _, step ) => {
 		const angle = from + ( to - from ) * step / steps;
 		const normal = [ Math.cos( angle ), Math.sin( angle ) ];
-		return { at: [ x + normal[ 0 ] * ( radius + out ), z + normal[ 1 ] * ( radius + out ) ], normal };
+		const reach = radius + out;
+		// Further in than a corner's radius, the corner is sharp (its arc would turn inside out): where the two sides meet.
+		const middle = ( from + to ) / 2;
+		const at = reach >= 0 ? [ x + normal[ 0 ] * reach, z + normal[ 1 ] * reach ] : [ x + Math.cos( middle ) * reach * Math.SQRT2, z + Math.sin( middle ) * reach * Math.SQRT2 ];
+		return { at, normal };
 	} ) );
 }
 
@@ -741,15 +863,22 @@ function capped( area, out, y ) {
 	return { vertices, indices: loop.flatMap( ( _, index ) => [ 0, index + 1, ( index + 1 ) % loop.length + 1 ] ) };
 }
 
-/** Points along the outline (out by this much), this far apart, with the outward normal there. */
-function along( area, out, apart ) {
+/** Points along the outline (out by this much), about this far apart and evenly, with the outward normal there. */
+export function along( area, out, apart ) {
 	const loop = tableOutline( area, out );
+	const sides = loop.map( ( from, index ) => {
+		const to = loop[ ( index + 1 ) % loop.length ];
+		return Math.hypot( to.at[ 0 ] - from.at[ 0 ], to.at[ 1 ] - from.at[ 1 ] );
+	} );
+	// As many as fit the whole way round, so that the last is not crowded against the first where the outline closes.
+	const count = Math.max( 1, Math.round( sides.reduce( ( sum, length ) => sum + length, 0 ) / apart ) );
+	const step = sides.reduce( ( sum, length ) => sum + length, 0 ) / count;
 	const points = [];
 	let left = 0;
 	for ( let index = 0; index < loop.length; index++ ) {
 		const [ from, to ] = [ loop[ index ], loop[ ( index + 1 ) % loop.length ] ];
-		const length = Math.hypot( to.at[ 0 ] - from.at[ 0 ], to.at[ 1 ] - from.at[ 1 ] );
-		for ( ; left < length; left += apart ) {
+		const length = sides[ index ];
+		for ( ; left < length && points.length < count; left += step ) {
 			const part = left / length;
 			points.push( { at: [ from.at[ 0 ] + ( to.at[ 0 ] - from.at[ 0 ] ) * part, from.at[ 1 ] + ( to.at[ 1 ] - from.at[ 1 ] ) * part ], normal: normalize( [ from.normal[ 0 ] + ( to.normal[ 0 ] - from.normal[ 0 ] ) * part, 0, from.normal[ 1 ] + ( to.normal[ 1 ] - from.normal[ 1 ] ) * part ] ) } );
 		}
@@ -758,10 +887,24 @@ function along( area, out, apart ) {
 	return points;
 }
 
-/** A tube of gold round the outline (out by this much) at this height. */
-function railTube( area, out, y, radius ) {
+/** A rectangle x, z to x, z with rounded corners, as an outline: points going round with their outward normals. */
+function roundedRectangle( [ x0, z0, x1, z1 ], corner ) {
+	const arcs = [ [ x1 - corner, z0 + corner, Math.PI * 1.5 ], [ x1 - corner, z1 - corner, 0 ], [ x0 + corner, z1 - corner, Math.PI / 2 ], [ x0 + corner, z0 + corner, Math.PI ] ];
+	return arcs.flatMap( ( [ x, z, from ] ) => Array.from( { length: 7 }, ( _, step ) => {
+		const normal = [ Math.cos( from + step / 6 * Math.PI / 2 ), Math.sin( from + step / 6 * Math.PI / 2 ) ];
+		return { at: [ x + normal[ 0 ] * corner, z + normal[ 1 ] * corner ], normal };
+	} ) );
+}
+
+/** The gold moulding round the felt, half sunk into the table and over the felt's edge. @param {number[]} area the felt's */
+export function feltMoulding( [ x0, z0, x1, z1 ] ) {
+	const radius = 0.035;
+	return railTube( roundedRectangle( [ x0 - radius / 2, z0 - radius / 2, x1 + radius / 2, z1 + radius / 2 ], 0.08 ), TABLE_Y, radius );
+}
+
+/** A tube of gold along an outline (see tableOutline) at this height. */
+function railTube( loop, y, radius ) {
 	const sides = 10;
-	const loop = tableOutline( area, out );
 	const vertices = [];
 	for ( const { at, normal } of [ ...loop, loop[ 0 ] ] ) {
 		for ( let side = 0; side <= sides; side++ ) {
@@ -794,7 +937,7 @@ function framedTable( area ) {
 	return {
 		table: capped( area, 0, TABLE_Y ),
 		armrest: swept( area, ARMREST, TABLE_Y ),
-		trim: joined( swept( area, TRIM, TABLE_Y ), railTube( area, -rail.inset, floor + base.height + rail.height, rail.radius ), ...posts ),
+		trim: joined( swept( area, TRIM, TABLE_Y ), railTube( tableOutline( area, -rail.inset ), floor + base.height + rail.height, rail.radius ), ...posts ),
 		apron: joined( swept( area, APRON, TABLE_Y ), swept( area, [ [ -base.inset, base.height ], [ -base.inset, 0 ] ], floor ), capped( area, -base.inset, floor + base.height ) ),
 		slats: joined( ...along( area, -slats.inset, slats.apart ).map( ( point ) => slat( { at: point.at, normal: point.normal }, slats.depth, slats.width, floor + base.height, under ) ) ),
 		core: swept( area, [ [ -core.inset, under - floor ], [ -core.inset, base.height ] ], floor ),
@@ -829,6 +972,7 @@ export class Wheel3D {
 		this.view = { eye: EYE, target: TARGET, halfWidthTan: HALF_WIDTH_TAN, halfHeightTan: HALF_HEIGHT_TAN, felt: [ 2.6, 4.1 ], feltColor: [ 0.03, 0.2, 0.1 ], feltArea: [ 0, 0, 0, 0 ] };
 		this.board = null; // the betting table on the felt, see setBoard()
 		this.frame = null; // the table's rim, see setFrame()
+		this.moulding = null; // the gold round the felt, made again when the felt moves (see feltMoulding)
 		const gl = canvas.getContext( 'webgl2', { antialias: true } ) || canvas.getContext( 'webgl', { antialias: true } );
 		if ( ! gl ) {
 			throw new Error( 'WebGL is not available' );
@@ -842,7 +986,7 @@ export class Wheel3D {
 			wheel: this.#shape( lathe( BODY, ( flatSize / 2 - EDGE_INSET ) / flatSize ) ),
 			bowl: this.#shape( joined( lathe( wallLayers( taper, 4 ) ), lathe( fine ? [ ...ROOF, ...SLOPE ] : BOWL ) ) ),
 			bowlGold: this.#shape( joined( lathe( fine ? ROOF_TOP : BOWL_TOP ), ...[ ...wallRings( taper, 4, fine ), ...RINGS ].map( ( ring ) => lathe( ring ) ), deflectors( fine ) ) ),
-			wheelGold: this.#shape( joined( lathe( TURRET ), handles(), frets( slots ) ) ),
+			wheelGold: this.#shape( joined( lathe( TURRET ), handles(), frets( slots ), ridges( slots ) ) ),
 			ball: this.#shape( ballMesh() ),
 			table: this.#shape( tableMesh() ),
 			...Object.fromEntries( Object.entries( trapdoorMesh( 0, 0, slots, 0 ) ).map( ( [ name, mesh ] ) => [ name, this.#shape( mesh ) ] ) ),
@@ -904,7 +1048,7 @@ export class Wheel3D {
 		this.#draw( shapes.bowlGold, 3, here );
 		if ( opened ) {
 			const meshes = trapdoorMesh( gate.angle, gate.open, this.slots, this.drawnScale );
-			for ( const [ name, kind ] of [ [ 'hole', 4 ], [ 'doors', 0 ], [ 'doorEdges', 5 ], [ 'hinges', 3 ] ] ) {
+			for ( const [ name, kind ] of [ [ 'hole', 4 ], [ 'coins', 3 ], [ 'doors', 0 ], [ 'doorEdges', 5 ], [ 'hinges', 3 ] ] ) {
 				gl.bindBuffer( gl.ARRAY_BUFFER, shapes[ name ].vertices );
 				gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( meshes[ name ].vertices ), gl.DYNAMIC_DRAW );
 				this.#draw( shapes[ name ], kind, here );
@@ -917,6 +1061,12 @@ export class Wheel3D {
 		this.#draw( shapes.wheelGold, 3, here );
 		gl.uniform2f( uniforms.uTurn, 1, 0 );
 		// What lies under the wheel comes last, the carpet last of all: what is hidden is then not worked out.
+		if ( feltArea[ 2 ] > feltArea[ 0 ] ) {
+			if ( this.moulding?.key !== feltArea.join() ) {
+				this.moulding = { key: feltArea.join(), shape: this.#shape( feltMoulding( feltArea ) ) };
+			}
+			this.#draw( this.moulding.shape, 3, here );
+		}
 		if ( this.frame ) {
 			this.#draw( this.frame.armrest, 8, here );
 			this.#draw( this.frame.trim, 3, here );

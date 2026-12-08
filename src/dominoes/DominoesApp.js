@@ -24,6 +24,8 @@ const WHEEL_ZOOM = 1.12;
 /** The table is seen in perspective: how far it leans back, and how far away the viewer is (the CSS perspective). */
 const TILT_DEG = 26;
 const VIEW_DISTANCE_PX = 1400;
+/** A finger would hide the domino it drags: on a touch screen the domino is held this far above it. */
+const TOUCH_LIFT_PX = 44;
 const ARROWS = { ArrowRight: [ 1, 0 ], ArrowDown: [ 0, 1 ], ArrowLeft: [ -1, 0 ], ArrowUp: [ 0, -1 ] };
 
 // Static markup only: every value from the user or the server is added later with textContent.
@@ -65,7 +67,14 @@ const TEMPLATE = `
 		<header class="chat__room-header">
 			<h2 id="dominoes-room-title" data-room></h2>
 			<p class="dominoes__score" data-score></p>
-			<button class="chat__button" type="button" data-leave>Leave</button>
+			<div class="dominoes__top">
+				<div class="dominoes__pile">
+					<div class="dominoes__stacks" role="img" data-pile></div>
+					<p class="dominoes__count" data-count></p>
+				</div>
+				<button class="chat__button dominoes__help-button" type="button" aria-haspopup="dialog" data-help-open><span class="dominoes__icon" aria-hidden="true">?</span><span class="dominoes__label">Instructions</span></button>
+				<button class="chat__button" type="button" data-leave>Leave</button>
+			</div>
 		</header>
 		<p class="dominoes__turn" role="status" aria-live="polite" data-turn></p>
 		<div class="dominoes__hand dominoes__hand--opponent" role="group" data-opponent></div>
@@ -75,17 +84,31 @@ const TEMPLATE = `
 					<div class="dominoes__surface" data-surface></div>
 				</div>
 			</div>
-			<aside class="dominoes__side" aria-label="Pile">
-				<div class="dominoes__stacks" role="img" data-pile></div>
-				<p class="dominoes__count" data-count></p>
-				<button class="chat__button" type="button" data-act="draw" hidden>Buy a domino</button>
-				<button class="chat__button" type="button" data-center>Center the table</button>
+			<div class="dominoes__tools">
+				<button class="chat__button dominoes__tool" type="button" aria-label="Buy a domino" title="Buy a domino" data-act="draw" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v8M8 12h8"/></svg><span class="dominoes__label">Buy</span>
+				</button>
+				<button class="chat__button dominoes__tool" type="button" aria-label="Center the table" title="Center the table" data-center>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/></svg><span class="dominoes__label">Center</span>
+				</button>
 				<button class="chat__button chat__button--primary" type="button" data-act="next" hidden>Next round</button>
-			</aside>
+			</div>
 		</div>
-		<p class="dominoes__hint">Drag a domino to an open end: it turns by itself to fit. Dominoes lie in two rows, each half a domino further than the last. After ${ STRAIGHT_BEFORE_TURN } dominoes in a row the line can turn: the outlines show where, and R or the mouse wheel turns the domino. Drag the table to move it; the mouse wheel or two fingers zoom it. With the keyboard: the arrows move a domino over the table, Enter puts it down.</p>
 		<div class="dominoes__hand" role="group" aria-label="Your dominoes" data-hand></div>
 	</section>
+	<dialog class="dominoes__help" aria-labelledby="dominoes-help-title" data-help>
+		<div class="dominoes__help-body">
+			<h2 id="dominoes-help-title" tabindex="-1" autofocus>How to play</h2>
+			<ul>
+				<li>Drag a domino to an open end: it turns by itself to fit. A tap (or R) turns a domino in your hand.</li>
+				<li>Dominoes lie in two rows, each half a domino further than the last. After ${ STRAIGHT_BEFORE_TURN } dominoes in a row the line can turn: the outlines show where, and R or the mouse wheel turns the domino.</li>
+				<li>With nothing to play, buy a domino from the pile (the + button on the table). Whoever reaches the target number of points loses.</li>
+				<li>Drag the table to move it; the mouse wheel or two fingers zoom it. The target button centers it again.</li>
+				<li>With the keyboard: the arrows move a domino over the table, Enter puts it down.</li>
+			</ul>
+			<form method="dialog"><button class="chat__button chat__button--primary" type="submit">Close</button></form>
+		</div>
+	</dialog>
 `;
 
 /**
@@ -145,9 +168,22 @@ export class DominoesApp {
 			button.addEventListener( 'click', () => this.#guard( () => this.#act( button.dataset.act ) ) );
 		} );
 		this.#find( 'center' ).addEventListener( 'click', () => this.#center() );
+		this.#listenToHelp();
 		this.#listenToTable();
 		document.addEventListener( Page.LEAVING, () => this.#stop(), { once: true } );
 		await this.#guard( () => this.#open() );
+	}
+
+	/**
+	 * The Instructions button opens how to play as a modal dialog. Escape and its Close button close it natively; a
+	 * click on the backdrop (the dialog itself, outside its body) too. Focus goes back to the button.
+	 */
+	#listenToHelp() {
+		const open = this.#find( 'help-open' );
+		const dialog = this.#find( 'help' );
+		open.addEventListener( 'click', () => dialog.showModal() );
+		dialog.addEventListener( 'click', ( event ) => event.target === dialog && dialog.close() );
+		dialog.addEventListener( 'close', () => open.focus() );
 	}
 
 	/** The room named in the address (/games/dominoes/{room}/), or '' on the page of the game itself. */
@@ -605,6 +641,7 @@ export class DominoesApp {
 		}
 		this.dragged = false;
 		const start = [ event.clientX, event.clientY ];
+		const lift = event.pointerType === 'touch' ? TOUCH_LIFT_PX : 0;
 		const move = ( moved ) => {
 			if ( ! this.drag && Math.hypot( moved.clientX - start[ 0 ], moved.clientY - start[ 1 ] ) < DRAG_START_PX ) {
 				return;
@@ -617,9 +654,9 @@ export class DominoesApp {
 				this.drag = { tile, floating, places: placements( this.game.round, tile ), end: null, turns: 0 };
 				this.dragged = true;
 			}
-			this.drag.pointer = [ moved.clientX, moved.clientY ];
+			this.drag.pointer = [ moved.clientX, moved.clientY - lift ];
 			this.drag.floating.style.left = `${ moved.clientX }px`;
-			this.drag.floating.style.top = `${ moved.clientY }px`;
+			this.drag.floating.style.top = `${ moved.clientY - lift }px`;
 			this.#hover();
 		};
 		// R and the mouse wheel turn the domino in the air: at an open end to its next place there, else as it is held.

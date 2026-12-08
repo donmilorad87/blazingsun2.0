@@ -112,6 +112,7 @@ final readonly class DominoRooms
         if ($error !== null) {
             throw $error;
         }
+        $this->mark($name);
 
         return $this->view($room, $userId);
     }
@@ -176,8 +177,33 @@ final readonly class DominoRooms
 
             return [$room, null];
         });
+        $this->mark($name);
 
         return $this->view($room, $userId);
+    }
+
+    /**
+     * Changes whenever a player did something in the room (joined, played, bought, dealt): whoever waits for the
+     * other player compares it instead of reading the whole game. '' while nothing was done yet.
+     */
+    public function version(string $name): string
+    {
+        $file = $this->path($name) . '.version';
+
+        return is_file($file) ? (string) file_get_contents($file) : '';
+    }
+
+    private function mark(string $name): void
+    {
+        if (file_put_contents($this->path($name) . '.version', bin2hex(random_bytes(8)), LOCK_EX) === false) {
+            // The waiting page still finds out, at its next look every two seconds.
+            error_log('[dominoes] could not mark a change of room ' . hash('sha256', $name));
+        }
+    }
+
+    private function path(string $name): string
+    {
+        return $this->dir . '/' . hash('sha256', $name) . '.json';
     }
 
     /**
@@ -295,7 +321,7 @@ final readonly class DominoRooms
      */
     private function change(string $name, bool $create, Closure $change): array
     {
-        $path = $this->dir . '/' . hash('sha256', $name) . '.json';
+        $path = $this->path($name);
         if (!$create && !is_file($path)) {
             throw new HttpException(404, 'Room not found');
         }
@@ -337,7 +363,7 @@ final readonly class DominoRooms
         foreach ($files as $file) {
             if ((int) filemtime($file) >= ($this->now)() - self::DEAD_FILE_AGE_SEC) {
                 $alive++;
-            } elseif (!unlink($file)) {
+            } elseif (!unlink($file) || (is_file("$file.version") && !unlink("$file.version"))) {
                 error_log("[dominoes] could not delete the dead room file $file");
             }
         }

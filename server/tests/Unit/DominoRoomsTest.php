@@ -68,10 +68,32 @@ final class DominoRoomsTest extends TestCase
 
         $bob = $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob');
         self::assertSame(1, $bob['you']);
-        self::assertCount(8, $bob['round']['hand']);
-        self::assertSame(8, $bob['round']['opponent']);
+        self::assertCount(10, $bob['round']['hand']);
+        self::assertSame(10, $bob['round']['opponent']);
         self::assertNull($bob['round']['opponentHand']);
-        self::assertSame(12, $bob['round']['pile']);
+        self::assertSame(8, $bob['round']['pile']);
+    }
+
+    public function testTheVersionChangesWhenAPlayerDoesSomethingNotWhenTheyLook(): void
+    {
+        self::assertSame('', $this->rooms()->version('Table'));
+        $this->rooms()->enter('Table', 'secret', 6, self::ANA, 'Ana');
+        $created = $this->rooms()->version('Table');
+        self::assertNotSame('', $created);
+        $bob = $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob');
+        $joined = $this->rooms()->version('Table');
+        self::assertNotSame($created, $joined);
+
+        $this->rooms()->state('Table', self::ANA);
+        $this->rooms()->state('Table', self::BOB);
+        self::assertSame($joined, $this->rooms()->version('Table'), 'looking is not a change');
+        $this->assertFails(403, fn () => $this->rooms()->act('Table', self::EVE, 'draw'));
+        self::assertSame($joined, $this->rooms()->version('Table'), 'a refused action is not a change');
+
+        $opener = $bob['round']['turn'] === $bob['you'] ? self::BOB : self::ANA;
+        $move = $this->rooms()->state('Table', $opener)['round']['moves'][0];
+        $this->rooms()->act('Table', $opener, 'play', $move['tile'], [10, 5, 0]);
+        self::assertNotSame($joined, $this->rooms()->version('Table'));
     }
 
     public function testOnlyTheTwoAccountsOfTheGameGetIn(): void
@@ -95,7 +117,7 @@ final class DominoRoomsTest extends TestCase
         $this->assertFails(403, fn () => $this->rooms()->enter('Table', 'wrong', null, self::BOB, 'Bob'));
         $bob = $this->rooms()->enter('Table', 'secret', null, self::BOB, 'Bob');
         self::assertFalse($bob['paused']);
-        self::assertCount(8, $bob['round']['hand'], 'the same game, not a new deal');
+        self::assertCount(10, $bob['round']['hand'], 'the same game, not a new deal');
         self::assertFalse($this->rooms()->state('Table', self::ANA)['paused']);
     }
 
@@ -111,8 +133,8 @@ final class DominoRoomsTest extends TestCase
         $after = $this->rooms()->act('Table', $opener, 'play', $move['tile'], [10, 5, 0]);
         self::assertSame([['tile' => $move['tile'], 'x' => 10, 'y' => 5, 'dir' => 0]], $after['round']['table']);
         self::assertSame([36, 18], [$after['round']['cols'], $after['round']['rows']]);
-        self::assertCount(7, $after['round']['hand']);
-        self::assertSame(7, $this->rooms()->state('Table', $other)['round']['opponent']);
+        self::assertCount(9, $after['round']['hand']);
+        self::assertSame(9, $this->rooms()->state('Table', $other)['round']['opponent']);
         $this->assertFails(409, fn () => $this->rooms()->act('Table', $opener, 'next'));
         $this->assertFails(422, fn () => $this->rooms()->act('Table', $other, 'cheat'));
     }
@@ -176,7 +198,7 @@ final class DominoRoomsTest extends TestCase
         // After a lost game the next round starts a new one.
         $fresh = $this->rooms()->act('Table', self::ANA, 'next');
         self::assertSame([[0, 0], null], [$fresh['points'], $fresh['loser']]);
-        self::assertCount(8, $fresh['round']['hand']);
+        self::assertCount(10, $fresh['round']['hand']);
     }
 
     public function testTheTargetIsTheCreatorsChoiceWithinLimits(): void

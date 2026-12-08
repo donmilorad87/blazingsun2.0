@@ -6,8 +6,8 @@
 /** dir => the step from a domino's low number to its high one: right, down, left, up. */
 export const STEPS = [ [ 1, 0 ], [ 0, 1 ], [ -1, 0 ], [ 0, -1 ] ];
 
-/** The line of dominoes may turn only after this many dominoes in a row lie straight (one and a half dominoes of line). */
-export const STRAIGHT_BEFORE_TURN = 2;
+/** The line of dominoes may turn only after this many dominoes in a row lie straight; DominoGame.php has the same. */
+export const STRAIGHT_BEFORE_TURN = 3;
 
 /** The two cells of a domino: [ cell of the low number, cell of the high number ]. */
 export function cellsOf( x, y, dir ) {
@@ -42,13 +42,15 @@ export function cellUnder( px, py, dir ) {
  * How a domino may lie at an open end, as the server has it (DominoGame::ways): dominoes lie in two rows, never one
  * after another. The matching number goes beside the end, in the other row (sx, sy; either side while 0, 0), and
  * the domino goes on in the direction of the line (dx, dy), half a domino further. After STRAIGHT_BEFORE_TURN
- * dominoes in a row (`run`) it may also stand out from the end, which turns the line.
+ * dominoes in a row (`run`), once the side of the second row is known, it may also stand just after the end, across
+ * into that row: that turns the line towards that side, and the line stays two rows wide.
  *
  * @return {number[][][]} [ step from the end's cell to the matching number, step from there to the other number ]
  */
 function ways( end ) {
 	const sides = end.sx || end.sy ? [ [ end.sx, end.sy ] ] : [ [ -end.dy, end.dx ], [ end.dy, -end.dx ] ];
-	return sides.flatMap( ( side ) => [ [ side, [ end.dx, end.dy ] ], ...( end.run >= STRAIGHT_BEFORE_TURN ? [ [ side, side ] ] : [] ) ] );
+	const turn = end.run >= STRAIGHT_BEFORE_TURN && ( end.sx || end.sy ) ? [ [ [ end.dx, end.dy ], [ end.sx, end.sy ] ] ] : [];
+	return [ ...sides.map( ( side ) => [ side, [ end.dx, end.dy ] ] ), ...turn ];
 }
 
 /**

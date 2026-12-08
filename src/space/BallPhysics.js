@@ -24,20 +24,23 @@ const MAX_SECONDS = 40; // a throw that has not come to rest by then is put to r
 const ROTOR_RADIUS = 0.83; // inside this the surface turns with the wheel
 // The frets between the pockets: thin walls this high over the pockets' floor, half as thick as this.
 export const FRET = { height: 0.04, half: 0.0045 };
+// The band of the numbers, outside the pockets: a low gold ridge between every two numbers, a gold ring at either edge.
+export const RIDGE = { from: 0.69, to: 0.82, height: 0.008, half: 0.004 };
 const GRAVITY = 18;
-const WHEEL_SPEED = Math.PI; // of the wheel when the ball is thrown, half a turn a second
+const WHEEL_SPEED = Math.PI * 1.3; // of the wheel when the ball is thrown, about two thirds of a turn a second
 const WHEEL_SLOWING = 0.09;
 const BALL_SPEED = Math.PI * 3.4;
 const BALL_SLOWING = 0.3;
+const AIR_DRAG = 0.025; // a fast ball loses more: a hard throw flies fast, yet is not much longer
 const HOLD_SPEED = 2.7; // slower than this the ball no longer holds its circle and starts down the slope
 
-/** How far the wheel has turned this long after the throw. */
-export function wheelAngle( start, seconds ) {
-	return start + WHEEL_SPEED / WHEEL_SLOWING * ( 1 - Math.exp( -WHEEL_SLOWING * seconds ) );
+/** How far the wheel has turned this long after the throw; pace: how fast it was turned (1 the usual, up to 2.5). */
+export function wheelAngle( start, seconds, pace = 1 ) {
+	return start + pace * WHEEL_SPEED / WHEEL_SLOWING * ( 1 - Math.exp( -WHEEL_SLOWING * seconds ) );
 }
 
-export function wheelSpeed( seconds ) {
-	return WHEEL_SPEED * Math.exp( -WHEEL_SLOWING * seconds );
+export function wheelSpeed( seconds, pace = 1 ) {
+	return pace * WHEEL_SPEED * Math.exp( -WHEEL_SLOWING * seconds );
 }
 
 /** The pocket (index of the wheel's order) at this angle on the wheel; the game draws pocket 0 from the top. */
@@ -87,7 +90,7 @@ function deflectorUnder( ball ) {
 
 /** In the bowl: the ball slows, lets go of its circle and rolls down; a deflector throws it somewhere else. */
 function rollInBowl( ball, random ) {
-	ball.speed *= Math.exp( -BALL_SLOWING * STEP );
+	ball.speed *= Math.exp( -( BALL_SLOWING + AIR_DRAG * Math.abs( ball.speed ) ) * STEP );
 	const hold = Math.min( 1, ( ball.speed / HOLD_SPEED ) ** 2 );
 	ball.inward = ( ball.inward + 0.35 * ( 1 - hold ) * STEP ) * Math.exp( -0.8 * STEP );
 	if ( ball.radius >= ORBIT_RADIUS && hold >= 1 ) {
@@ -95,10 +98,11 @@ function rollInBowl( ball, random ) {
 	}
 	const deflector = deflectorUnder( ball );
 	if ( deflector !== -1 && deflector !== ball.deflector ) {
-		ball.rise = 1 + random() * 1.2;
-		// Mostly it loses speed; now and then it is thrown back the way it came.
-		ball.speed *= ( 0.35 + random() * 0.75 ) * ( random() < 0.22 ? -0.6 : 1 );
-		ball.inward = 0.05 + random() * 0.45;
+		// Nobody knows which way a diamond throws the ball: on, back the way it came, down onto the wheel or back up the slope.
+		const way = random();
+		ball.rise = 0.8 + random() * ( way < 0.15 ? 2.6 : 1.4 );
+		ball.speed *= way < 0.25 ? -( 0.3 + random() * 0.5 ) : 0.35 + random() * 0.75;
+		ball.inward = way > 0.85 ? -( 0.1 + random() * 0.3 ) : 0.05 + random() * ( way > 0.6 ? 0.9 : 0.45 );
 	}
 	ball.deflector = deflector;
 }
@@ -139,15 +143,45 @@ function strikeFret( ball, turning, slip, random ) {
 	}
 	const hard = Math.abs( towards ) > 0.25; // not the ball merely leaning on the fret as it settles
 	ball.strikes += hard ? 1 : 0;
-	const bounce = hard ? 0.45 + random() * 0.3 : 0.2;
+	const bounce = hard ? 0.55 + random() * 0.4 : 0.2;
 	const grip = 0.85 + random() * 0.1; // what is left of the speed along the fret's surface
 	const along = [ velocity[ 0 ] - towards * normal[ 0 ], velocity[ 1 ] - towards * normal[ 1 ] ];
 	const after = [ along[ 0 ] * grip - bounce * towards * normal[ 0 ], along[ 1 ] * grip - bounce * towards * normal[ 1 ] ];
 	// A hard strike on a fret's side throws the ball up as a diamond does, and a little in or out.
-	const kick = Math.abs( towards ) * ( 0.25 + random() * 0.55 );
-	ball.rise = Math.max( after[ 1 ], 0 ) + ( hard && up < 0 ? kick : 0 );
-	ball.inward += hard ? ( random() - 0.5 ) * Math.abs( towards ) * 0.9 : 0;
+	// Now and then a strike is a wild one and throws the ball over the frets into another pocket, or several.
+	const kick = Math.abs( towards ) * ( random() < 0.35 ? 1.2 + random() * 1.2 : 0.4 + random() * 0.6 );
+	ball.rise = Math.max( after[ 1 ], 0 ) + ( hard ? kick * ( up < 0 ? 1 : 0.35 ) : 0 );
+	ball.inward += hard ? ( random() - 0.5 ) * Math.abs( towards ) * 1.4 : 0;
 	return after[ 0 ] / ball.radius;
+}
+
+/**
+ * Over the band of the numbers the ball rides over the ridges between them (each a small hop and a little of its
+ * speed lost) and over the rings at its edges (a hop as it rolls in or out).
+ *
+ * @returns {number} the slip after it
+ */
+function rideRidges( ball, turning, slip, random ) {
+	const band = ball.radius > RIDGE.to ? 2 : ball.radius > RIDGE.from ? 1 : 0;
+	const low = ball.height < RIDGE.height;
+	if ( low && ball.band !== undefined && band !== ball.band ) {
+		ball.rise = Math.max( ball.rise, Math.abs( ball.inward ) * ( 0.4 + random() * 0.5 ) + 0.15 ); // a ring
+		ball.inward *= 0.85;
+	}
+	ball.band = band;
+	if ( band !== 1 ) {
+		ball.cell = undefined;
+		return slip;
+	}
+	const cell = Math.floor( ( ball.angle - turning.angle + Math.PI / 2 ) / ( Math.PI * 2 / ball.slots ) );
+	if ( low && ball.cell !== undefined && cell !== ball.cell ) {
+		const across = Math.abs( slip ) * ball.radius;
+		ball.rise = Math.max( ball.rise, Math.min( 1.1, across * ( 0.12 + random() * 0.22 ) ) );
+		ball.inward += ( random() - 0.5 ) * Math.min( 1, across ) * 0.25; // it rocks a little in or out
+		slip *= 0.9 + random() * 0.07;
+	}
+	ball.cell = cell;
+	return slip;
 }
 
 /** On the wheel: its surface drags the ball along, the slope and then the pocket pull it in, the frets stop it. */
@@ -160,7 +194,7 @@ function rollOnWheel( ball, turning, random ) {
 			? ( ball.inward + ( 30 * ( ball.radius - REST_RADIUS ) - 6 * ball.inward ) * STEP )
 			: ball.inward + 0.6 * STEP;
 	}
-	slip = strikeFret( ball, turning, slip, random );
+	slip = strikeFret( ball, turning, rideRidges( ball, turning, slip, random ), random );
 	ball.speed = turning.speed + slip;
 	return inPocket && ball.height === 0 && ball.rise === 0 && Math.abs( slip ) < 0.25 && Math.abs( ball.inward ) < 0.05 && Math.abs( ball.radius - REST_RADIUS ) < 0.02;
 }
@@ -174,7 +208,7 @@ function hop( ball ) {
 	ball.height += ball.rise * STEP;
 	if ( ball.height <= 0 ) {
 		ball.height = 0;
-		ball.rise = ball.rise < -0.6 ? -ball.rise * 0.45 : 0;
+		ball.rise = ball.rise < -0.6 ? -ball.rise * 0.55 : 0;
 	}
 }
 
@@ -183,25 +217,29 @@ function hop( ball ) {
  *
  * @param {number} seed which throw (the same seed is the same throw)
  * @param {number} wheelStart the wheel's angle when the ball is thrown
- * @param {number} [strength] how hard the ball is thrown: 1 is the usual throw (0.6 to 1.5)
+ * @param {number} [strength] how hard the ball is thrown: 1 is the usual throw (0.6 to 2.2)
  * @param {number} [slots] pockets of the wheel: 38 (American), 37 (French), 39 (triple zero), 13 (mini)
+ * @param {number} [pace] how fast the wheel turns: 1 the usual, up to 2.5 (the faster, the harder the frets strike the ball)
  * @returns {{step: number, path: Float32Array, seconds: number, pocket: number, strikes: number}} path: angle,
  *   radius and height above the surface for every step; pocket: where the ball came to rest; strikes: how often it
  *   struck a fret
  */
-export function simulate( seed, wheelStart, strength = 1, slots = SLOTS ) {
+export function simulate( seed, wheelStart, strength = 1, slots = SLOTS, pace = 1 ) {
 	if ( ! [ 13, 37, 38, 39 ].includes( slots ) ) {
 		throw new RangeError( `A roulette wheel has 13, 37, 38 or 39 pockets, not ${ slots }` );
 	}
+	if ( ! ( pace >= 0.5 && pace <= 2.5 ) ) {
+		throw new RangeError( `The wheel turns at 0.5 to 2.5 times its usual pace, not ${ pace }` );
+	}
 	const random = numbers( seed );
-	const ball = { slots, angle: random() * Math.PI * 2, speed: -BALL_SPEED * Math.min( 1.5, Math.max( 0.6, strength ) ), radius: ORBIT_RADIUS, inward: 0, height: 0, rise: 0, deflector: -1, strikes: 0 };
+	const ball = { slots, angle: random() * Math.PI * 2, speed: -BALL_SPEED * Math.min( 2.2, Math.max( 0.6, strength ) ), radius: ORBIT_RADIUS, inward: 0, height: 0, rise: 0, deflector: -1, strikes: 0 };
 	const steps = Math.round( MAX_SECONDS / STEP );
 	const path = new Float32Array( steps * 3 );
 	let count = 0;
 	let resting = false;
 	for ( ; count < steps && ! resting; count++ ) {
 		const seconds = count * STEP;
-		const turning = { angle: wheelAngle( wheelStart, seconds ), speed: wheelSpeed( seconds ) };
+		const turning = { angle: wheelAngle( wheelStart, seconds, pace ), speed: wheelSpeed( seconds, pace ) };
 		ball.angle += ball.speed * STEP;
 		const wasOutside = ball.radius >= POCKET_OUTER;
 		ball.radius = Math.min( ORBIT_RADIUS, ball.radius - ball.inward * STEP );
@@ -222,7 +260,7 @@ export function simulate( seed, wheelStart, strength = 1, slots = SLOTS ) {
 		path.set( [ ball.angle, ball.radius, ball.height ], count * 3 );
 	}
 	const seconds = ( count - 1 ) * STEP;
-	return { step: STEP, path: path.subarray( 0, count * 3 ), seconds, pocket: pocketAt( ball.angle - wheelAngle( wheelStart, seconds ), slots ), strikes: ball.strikes };
+	return { step: STEP, path: path.subarray( 0, count * 3 ), seconds, pocket: pocketAt( ball.angle - wheelAngle( wheelStart, seconds, pace ), slots ), strikes: ball.strikes };
 }
 
 /**
@@ -233,16 +271,17 @@ export function simulate( seed, wheelStart, strength = 1, slots = SLOTS ) {
  * @param {number} seed which throw
  * @param {number} [strength] how hard the ball is thrown, see simulate()
  * @param {number} [slots] pockets of the wheel, see simulate()
+ * @param {number} [pace] how fast the wheel turns, see simulate()
  * @returns {{throw: ReturnType<typeof simulate>, wheelStart: number}} wheelStart is wheelNow or up to one turn more
  */
-export function plan( winning, wheelNow, seed, strength = 1, slots = SLOTS ) {
+export function plan( winning, wheelNow, seed, strength = 1, slots = SLOTS, pace = 1 ) {
 	let found = null;
 	// Turning the wheel by whole pockets moves the throw's last pocket by as many; one more try settles the rare
 	// throw that passes a fret within a rounding error of it.
 	for ( let attempt = 0; attempt < 4 && found === null; attempt++ ) {
-		const first = simulate( seed + attempt, wheelNow, strength, slots );
+		const first = simulate( seed + attempt, wheelNow, strength, slots, pace );
 		const wheelStart = wheelNow + ( ( first.pocket - winning ) % slots + slots ) % slots * Math.PI * 2 / slots;
-		const thrown = simulate( seed + attempt, wheelStart, strength, slots );
+		const thrown = simulate( seed + attempt, wheelStart, strength, slots, pace );
 		found = thrown.pocket === winning ? { throw: thrown, wheelStart } : null;
 	}
 	if ( found === null ) {

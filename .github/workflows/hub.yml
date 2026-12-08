@@ -1,0 +1,43 @@
+name: Live hub
+
+# Keeps the live hub (hub/server.mjs) running on the host. The host stops background processes after about an hour
+# and has no cron or supervisor, so this looks every ten minutes: if the hub does not answer on its socket it is
+# started, if its code on master changed it is started again (scripts/start-hub.sh; the deploy runs the same script).
+# While the hub is down the site still works: PHP looks for changes by itself (see "Live hub" in the README).
+# GitHub may start scheduled runs late, and stops them in a repository without activity for 60 days.
+# Manual run: Actions → Live hub → Run workflow.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-hub
+  cancel-in-progress: false
+
+jobs:
+  hub:
+    name: 🔌 Check the hub, start it if it is down
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check and start
+        env:
+          SSH_HOST: ${{ vars.SSH_HOST }}
+          SSH_PORT: ${{ vars.SSH_PORT }}
+          SSH_USER: ${{ vars.SSH_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          chmod 600 "$key"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$key"
+          status="$(SSH_KEY_FILE="$key" ./scripts/start-hub.sh)"
+          echo "hub: $status"
+          echo "### 🔌 Live hub: \`$status\`" >> "$GITHUB_STEP_SUMMARY"

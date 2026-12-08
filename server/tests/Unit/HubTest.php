@@ -26,13 +26,26 @@ final class HubTest extends TestCase
         self::assertNotSame(Hub::topic('dominoes', 'a'), Hub::topic('chat', 'a'));
     }
 
-    public function testWithoutAHubNothingBreaksAndTheCauseIsLogged(): void
+    public function testWithoutAHubNothingBreaks(): void
     {
         $hub = $this->hub(sys_get_temp_dir() . '/no-hub-here-' . bin2hex(random_bytes(4)) . '.sock');
         self::assertFalse($hub->publish(Hub::topic('dominoes', 'a')));
         self::assertNull($hub->listen(Hub::topic('dominoes', 'a')));
-        self::assertCount(2, $this->logged);
+        self::assertSame([], $this->logged, 'no hub was ever started: nothing to report');
+    }
+
+    public function testAHubThatWasStoppedIsLoggedOnceAndItsSocketFileRemoved(): void
+    {
+        $socket = sys_get_temp_dir() . '/hub-' . bin2hex(random_bytes(4)) . '.sock';
+        $server = stream_socket_server('unix://' . $socket);
+        self::assertNotFalse($server);
+        fclose($server); // the file stays, nobody listens
+        $hub = $this->hub($socket);
+        self::assertFalse($hub->publish(Hub::topic('dominoes', 'a')));
+        self::assertFalse($hub->publish(Hub::topic('dominoes', 'a')));
+        self::assertCount(1, $this->logged);
         self::assertStringContainsString('[hub] no answer', $this->logged[0]);
+        self::assertFileDoesNotExist($socket);
     }
 
     public function testAHubThatRefusesIsLoggedToo(): void

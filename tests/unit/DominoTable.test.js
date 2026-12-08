@@ -47,13 +47,15 @@ test( 'a domino fits with its matching number next to an open end, on free cells
 	assert.equal( fits( round, [ 6, 6 ], 12, 5, 0 ), false, 'matches nothing' );
 } );
 
-test( 'the line turns only after two dominoes in a row', () => {
-	const after = ( run ) => ( { ...round, ends: [ round.ends[ 0 ], { ...round.ends[ 1 ], run } ] } );
-	// The 4 after the open 4, the 1 below it.
-	assert.equal( fits( after( 1 ), [ 1, 4 ], 11, 7, 3 ), false );
-	assert.equal( fits( after( 2 ), [ 1, 4 ], 11, 7, 3 ), true, 'standing out from the end' );
-	assert.equal( fits( after( 2 ), [ 1, 4 ], 10, 6, 0 ), false, 'never back along the line' );
-	assert.equal( fits( after( 1 ), [ 1, 4 ], 10, 6, 0 ), false );
+test( 'the line turns only after three dominoes in a row, across its two rows', () => {
+	// The second row is below the 4: the turn stands just after it, across both rows, and heads down.
+	const after = ( run, sy = 1 ) => ( { ...round, ends: [ round.ends[ 0 ], { ...round.ends[ 1 ], sy, run } ] } );
+	assert.equal( fits( after( 2 ), [ 1, 4 ], 12, 6, 3 ), false, 'two in a row are not enough' );
+	assert.equal( fits( after( 3 ), [ 1, 4 ], 12, 6, 3 ), true, 'its 4 after the 4, its 1 in the row below' );
+	assert.equal( fits( after( 3 ), [ 1, 4 ], 11, 7, 3 ), false, 'never out into a third row' );
+	assert.equal( fits( after( 3 ), [ 1, 4 ], 12, 4, 1 ), false, 'never against the open side' );
+	assert.equal( fits( after( 3, -1 ), [ 1, 4 ], 12, 4, 1 ), true, 'the row above is open: the turn goes up' );
+	assert.equal( fits( after( 3 ), [ 1, 4 ], 10, 6, 0 ), false, 'never back along the line' );
 } );
 
 test( 'the first domino fits anywhere on the table, but not over its edge', () => {
@@ -70,14 +72,14 @@ test( 'a short line offers only the two places beside the end, half a domino fur
 	assert.deepEqual( placements( round, [ 6, 6 ] ), [] );
 } );
 
-test( 'after two dominoes in a row the line may turn, and a double is offered once per place', () => {
-	const long = { ...round, ends: [ round.ends[ 0 ], { ...round.ends[ 1 ], run: 2 } ] };
+test( 'after three dominoes in a row the line may turn, and a double is offered once per place', () => {
+	const long = { ...round, ends: [ round.ends[ 0 ], { ...round.ends[ 1 ], sy: 1, run: 3 } ] };
 	const places = placements( long, [ 1, 4 ] );
-	// At the 4 (heading right): on above or below it, or standing out from it upwards or downwards.
-	assert.equal( places.filter( ( place ) => place.straight ).length, 2 );
-	assert.deepEqual( places.filter( ( place ) => ! place.straight ).map( ( { x, y, dir } ) => [ x, y, dir ] ).sort(), [ [ 11, 3, 1 ], [ 11, 7, 3 ] ] );
+	// At the 4 (heading right, its second row below): on below it, or standing across both rows just after it.
+	assert.equal( places.filter( ( place ) => place.straight ).length, 1 );
+	assert.deepEqual( places.filter( ( place ) => ! place.straight ).map( ( { x, y, dir } ) => [ x, y, dir ] ), [ [ 12, 6, 3 ] ] );
 	const doubles = placements( long, [ 4, 4 ] );
-	assert.equal( doubles.length, 4 );
+	assert.equal( doubles.length, 2 );
 	assert.equal( new Set( doubles.map( ( place ) => cellsOf( place.x, place.y, place.dir ).map( String ).sort().join() ) ).size, doubles.length );
 } );
 

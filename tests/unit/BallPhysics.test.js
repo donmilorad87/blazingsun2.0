@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BALL_RADIUS, FRET, ORBIT_RADIUS, POCKET_INNER, POCKET_OUTER, REST_RADIUS, SLICE, SLOTS, plan, pocketAt, pocketCentre, simulate, wheelAngle } from '../../src/space/BallPhysics.js';
+import { BALL_RADIUS, FRET, ORBIT_RADIUS, POCKET_INNER, POCKET_OUTER, REST_RADIUS, RIDGE, SLICE, SLOTS, plan, pocketAt, pocketCentre, simulate, wheelAngle } from '../../src/space/BallPhysics.js';
 
 const last = ( thrown ) => [ ...thrown.path.subarray( thrown.path.length - 3 ) ];
 
@@ -59,9 +59,10 @@ test( 'a planned throw ends on the winning number, with the wheel started within
 } );
 
 test( 'a harder throw circles the bowl longer than a weaker one, and both end on the winning number', () => {
-	const circling = ( thrown ) => thrown.path.filter( ( value, index ) => index % 3 === 1 && value >= ORBIT_RADIUS - 0.001 ).length; // the path holds 32-bit numbers
+	// Steps until it first starts down the slope (a diamond may throw it back up later); the path holds 32-bit numbers.
+	const circling = ( thrown ) => thrown.path.findIndex( ( value, index ) => index % 3 === 1 && value < ORBIT_RADIUS - 0.001 );
 	for ( let seed = 1; seed <= 20; seed++ ) {
-		const [ weak, hard ] = [ plan( 7, 0.3, seed, 0.7 ), plan( 7, 0.3, seed, 1.4 ) ];
+		const [ weak, hard ] = [ plan( 7, 0.3, seed, 0.7 ), plan( 7, 0.3, seed, 2 ) ];
 		assert.ok( circling( hard.throw ) > circling( weak.throw ) );
 		assert.deepEqual( [ weak.throw.pocket, hard.throw.pocket ], [ 7, 7 ] );
 	}
@@ -94,4 +95,52 @@ test( 'the frets are walls: the ball never passes through one, it strikes them a
 		}
 	}
 	assert.ok( strikes / 40 >= 2, `${ strikes / 40 } strikes a throw` );
+} );
+
+test( 'in the pockets the ball is unpredictable: it mostly hops on to others, now and then far across the wheel', () => {
+	const hops = [];
+	let far = 0;
+	for ( let seed = 1; seed <= 60; seed++ ) {
+		const thrown = simulate( seed, 0.3, 1.5 );
+		let first = -1;
+		let last = -1;
+		let changes = 0;
+		for ( let step = 0; step < thrown.path.length / 3; step++ ) {
+			const [ angle, radius ] = thrown.path.subarray( step * 3, step * 3 + 2 );
+			if ( radius < POCKET_OUTER ) {
+				const pocket = pocketAt( angle - wheelAngle( 0.3, step * thrown.step ) );
+				changes += last !== -1 && pocket !== last ? 1 : 0;
+				first = first === -1 ? pocket : first;
+				last = pocket;
+			}
+		}
+		hops.push( changes );
+		far += Math.abs( ( ( last - first ) % SLOTS + SLOTS + SLOTS / 2 ) % SLOTS - SLOTS / 2 ) >= 6 ? 1 : 0;
+	}
+	hops.sort( ( a, b ) => a - b );
+	assert.ok( hops[ 30 ] >= 1, `median ${ hops[ 30 ] } pockets` );
+	assert.ok( hops[ 0 ] === 0 || hops.filter( ( count ) => count === 0 ).length < 30, 'not always the same' );
+	assert.ok( far >= 3, `${ far } of 60 throws ended far from where the ball first fell in` );
+} );
+
+test( 'a wheel turned much faster throws the ball about harder, and the throw still ends on the winning number', () => {
+	let [ usual, fast ] = [ 0, 0 ];
+	for ( let seed = 1; seed <= 30; seed++ ) {
+		usual += simulate( seed, 0.3, 1.5, SLOTS, 1 ).strikes;
+		fast += simulate( seed, 0.3, 1.5, SLOTS, 2.4 ).strikes;
+		assert.equal( plan( 11, 0.3, seed, 1.5, SLOTS, 2.4 ).throw.pocket, 11 );
+	}
+	assert.ok( fast > usual * 1.2, `${ fast } strikes on a fast wheel, ${ usual } on the usual one` );
+	assert.throws( () => simulate( 1, 0, 1, SLOTS, 3 ), RangeError );
+} );
+
+test( 'over the band of the numbers the ball hops on the gold ridges between them', () => {
+	let hops = 0; // the ball leaves the band (without the ridges: about 13 times in these throws)
+	for ( let seed = 1; seed <= 20; seed++ ) {
+		const { path } = simulate( seed, 0.3, 1.5 );
+		for ( let index = 3; index < path.length; index += 3 ) {
+			hops += path[ index + 1 ] > RIDGE.from && path[ index + 1 ] < RIDGE.to && path[ index - 1 ] === 0 && path[ index + 2 ] > 0 ? 1 : 0;
+		}
+	}
+	assert.ok( hops > 60, `${ hops } hops over the band` );
 } );

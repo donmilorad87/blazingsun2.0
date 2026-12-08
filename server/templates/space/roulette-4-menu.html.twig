@@ -4,7 +4,7 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>Roulette 4 | Blazing Sun in Space</title>
+	<title>Roulette 3D | Blazing Sun in Space</title>
 	<meta name="robots" content="noindex, nofollow">
 	<link rel="icon" type="image/gif" href="/blazing-sun-in-space.gif">
 {% for css in assets.css %}
@@ -12,8 +12,9 @@
 {% endfor %}
 </head>
 <body class="roulette-menu" data-space-page="{{ page }}" data-space-address="{{ address }}">
+{% include 'space/roulette-loading.html.twig' with { label: 'Opening the casino' } %}
 	<main class="roulette-menu__box">
-		<h1 class="roulette-menu__title">Roulette 4</h1>
+		<h1 class="roulette-menu__title">Roulette 3D</h1>
 		<p class="roulette-menu__intro">Choose the table you want to play at.</p>
 		<nav class="roulette-menu__choices" aria-label="Roulette tables">
 			<a class="roulette-menu__choice" href="roulette-4/american">

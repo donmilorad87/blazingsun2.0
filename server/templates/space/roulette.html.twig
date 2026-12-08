@@ -24,6 +24,9 @@
 {% endfor %}
 </head>
 <body data-space-page="{{ page }}" data-space-address="{{ address }}">
+{% if element != 'mini-roulette' %}
+{% include 'space/roulette-loading.html.twig' %}
+{% endif %}
 {{ source('space/roulette-script.html')|raw }}
 {% if page == 'roulette-4' %}
 <a class="roulette-menu__back" href="../roulette-4">&larr; Tables</a>

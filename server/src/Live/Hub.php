@@ -9,7 +9,7 @@ use Closure;
 /**
  * The live hub (hub/server.mjs): a small Node process on this host that tells waiting pages at once that something
  * changed. It is reached through its socket file. Nothing depends on it: when it does not answer, the cause is
- * logged and the pages keep asking the API from time to time, as they did before it existed.
+ * logged and whoever waits looks for changes by itself (DominoesController::events).
  */
 final readonly class Hub
 {
@@ -17,6 +17,8 @@ final readonly class Hub
     /** The hub pings every two seconds: longer silence means it is gone. */
     private const int SILENCE_SEC = 20;
     private const int MAX_HEADER_LINES = 50;
+    /** errno ECONNREFUSED on Linux. */
+    private const int CONNECTION_REFUSED = 111;
 
     /** @param Closure(string): void $log */
     public function __construct(private string $socket, private Closure $log)
@@ -60,9 +62,18 @@ final readonly class Hub
     /** @return resource|null the hub's answer to a request it accepted, after its headers */
     private function ask(string $method, string $path, string $body)
     {
-        $hub = file_exists($this->socket) ? @stream_socket_client('unix://' . $this->socket, $code, $message, self::TIMEOUT_SEC) : false;
+        if (!file_exists($this->socket)) {
+            // No hub was ever started here (local development): nothing to report.
+            return null;
+        }
+        $hub = @stream_socket_client('unix://' . $this->socket, $code, $message, self::TIMEOUT_SEC);
         if ($hub === false) {
-            ($this->log)(sprintf('[hub] no answer on %s: %s', $this->socket, $message ?? 'no socket file'));
+            ($this->log)(sprintf('[hub] no answer on %s: %s', $this->socket, $message));
+            if ($code === self::CONNECTION_REFUSED) {
+                // Nobody listens: a hub that was stopped left its socket file. Removed, so that this is logged
+                // once and not at every move; a hub that starts makes a new one.
+                @unlink($this->socket);
+            }
 
             return null;
         }

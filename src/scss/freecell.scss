@@ -1,0 +1,397 @@
+// FreeCell page (/games/freecell/). Panels and buttons come from chat.scss, loaded with it.
+@use "tokens" as *;
+
+// Card faces: smoked glass with a moonlit edge in the dark theme, paper in the light one.
+.freecell__game {
+	--fc-face: linear-gradient(165deg, #1d2333 0%, #131826 70%, #10131d 100%);
+	--fc-edge: rgb(255 255 255 / 16%);
+	--fc-black: #eef1f8;
+	--fc-red: #ff6b96;
+	--fc-shadow: 0 6px 14px -8px rgb(0 0 0 / 90%);
+	--fc-gap: 4px;
+}
+
+:root.light .freecell__game {
+	--fc-face: linear-gradient(165deg, #fff 0%, #f6f9fc 70%, #eaf1f7 100%);
+	--fc-edge: rgb(16 40 61 / 22%);
+	--fc-black: #10283d;
+	--fc-red: #c21f55;
+	--fc-shadow: 0 6px 14px -8px rgb(16 40 61 / 55%);
+}
+
+.freecell__back {
+	margin-bottom: 1rem;
+}
+
+.freecell__game {
+	display: grid;
+	gap: 1rem;
+}
+
+.freecell__bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem 1.25rem;
+	align-items: center;
+	justify-content: center;
+}
+
+.freecell__title {
+	margin: 0;
+	font-family: var(--font-serif);
+	font-size: 2rem;
+	font-weight: 400;
+}
+
+.freecell__stat {
+	margin: 0;
+	color: var(--muted);
+
+	strong {
+		color: var(--text);
+		font-family: var(--font-mono);
+	}
+}
+
+.freecell__pick {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+}
+
+.freecell__label {
+	color: var(--muted);
+}
+
+.freecell__input {
+	width: 7.5em;
+	min-height: 44px;
+	padding: 0 0.75rem;
+	border: 1px solid var(--glass-border);
+	border-radius: 999px;
+	background: var(--glass-bg);
+	color: var(--text);
+	font: inherit;
+	font-family: var(--font-mono);
+
+	// Only shown on phones on their side, where the "Deal no." label is visually hidden.
+	&::placeholder {
+		color: transparent;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+}
+
+// The table: four free cells and four foundations side by side over the eight columns, all on one width.
+.freecell__table {
+	container-type: inline-size;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	column-gap: var(--fc-gap);
+	width: 100%;
+	max-width: 760px;
+	margin: 0 auto;
+	padding: 8px;
+	border: 1px solid var(--glass-border);
+	border-radius: 18px;
+	background: var(--glass-bg);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: var(--glass-blur);
+}
+
+.freecell__row {
+	// Sizes come from the table width, so eight columns fit a 360px phone.
+	--card-w: calc((100cqi - 7 * var(--fc-gap)) / 8);
+	--card-h: calc(var(--card-w) * 1.4);
+	--peek: max(18px, calc(var(--card-w) * 0.3));
+
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: var(--fc-gap);
+
+	&--columns {
+		grid-column: 1 / -1;
+		grid-template-columns: repeat(8, minmax(0, 1fr));
+		align-items: start;
+		margin-top: 12px;
+		padding-top: 12px;
+		border-top: 1px solid var(--line);
+	}
+}
+
+.freecell__column {
+	display: grid;
+	min-height: var(--card-h);
+
+	> * + * {
+		margin-top: calc(var(--peek) - var(--card-h));
+	}
+}
+
+.freecell__card,
+.freecell__slot {
+	position: relative;
+	width: 100%;
+	height: var(--card-h);
+	padding: 0;
+	border-radius: clamp(4px, calc(var(--card-w) * 0.1), 9px);
+	font: inherit;
+	cursor: pointer;
+	touch-action: manipulation;
+
+	&:focus-visible {
+		z-index: 2;
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+}
+
+.freecell__slot {
+	display: grid;
+	place-items: center;
+	border: 1px dashed var(--line);
+	background: rgb(255 255 255 / 2%);
+	color: var(--muted);
+	font-size: clamp(0.6rem, calc(var(--card-w) * 0.2), 0.85rem);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+
+	&--home {
+		border-color: var(--orbit);
+		color: var(--gold);
+		font-size: clamp(1rem, calc(var(--card-w) * 0.45), 2.2rem);
+		opacity: 0.75;
+	}
+
+	&:hover {
+		border-color: var(--btn-hover-border);
+	}
+}
+
+.freecell__card {
+	border: 1px solid var(--fc-edge);
+	background: var(--fc-face);
+	box-shadow: var(--fc-shadow);
+	color: var(--fc-black);
+	transition: transform 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+
+	&[data-red="true"] {
+		color: var(--fc-red);
+	}
+
+	&:hover {
+		border-color: var(--btn-hover-border);
+	}
+
+	&[aria-pressed="true"] {
+		border-color: var(--gold);
+		box-shadow: 0 0 0 1px var(--gold), 0 0 18px -4px var(--gold), var(--fc-shadow);
+		transform: translateY(-3px);
+	}
+}
+
+.freecell__corner {
+	position: absolute;
+	top: 2px;
+	left: 3px;
+	font-family: var(--font-mono);
+	font-size: clamp(0.66rem, calc(var(--card-w) * 0.2), 1rem);
+	font-weight: 700;
+	line-height: 1.1;
+	letter-spacing: -0.04em;
+	white-space: nowrap;
+}
+
+.freecell__pip {
+	position: absolute;
+	right: 8%;
+	bottom: 6%;
+	font-size: clamp(1.1rem, calc(var(--card-w) * 0.55), 2.8rem);
+	line-height: 1;
+	opacity: 0.85;
+}
+
+.freecell__table--won .freecell__card {
+	border-color: var(--gold);
+	box-shadow: 0 0 22px -6px var(--gold), var(--fc-shadow);
+}
+
+.freecell__status {
+	min-height: 1.5em;
+	margin: 0;
+	color: var(--muted);
+	text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.freecell__card,
+	.freecell__card[aria-pressed="true"] {
+		transition: none;
+		transform: none;
+	}
+}
+
+// Phones, upright or on their side: the game gets the whole screen (no site header or footer), the table takes
+// the height that is left and the column overlap shrinks with the longest column (--fc-depth, set by the app).
+$phone: "(max-width: #{$breakpoint-phone})";
+$phone-flat: "(orientation: landscape) and (max-height: 500px)";
+
+@media #{$phone}, #{$phone-flat} {
+	body:has([data-freecell]) {
+		.site-header,
+		.site-footer,
+		.back-to-top {
+			display: none;
+		}
+	}
+
+	.chat[data-freecell] {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		width: 100%;
+		max-width: none;
+		height: 100dvh;
+		min-height: 0;
+		padding:
+			max(8px, env(safe-area-inset-top))
+			max(8px, env(safe-area-inset-right))
+			max(8px, env(safe-area-inset-bottom))
+			max(8px, env(safe-area-inset-left));
+	}
+
+	.freecell__back {
+		margin: 0;
+	}
+
+	.freecell__game {
+		flex: 1 1 0;
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		gap: 6px;
+		min-height: 0;
+		padding: 0; // not the 100px every <section> of the site gets
+	}
+
+	.freecell__bar {
+		gap: 6px 8px;
+
+		.chat__button {
+			padding: 0 14px;
+		}
+	}
+
+	.freecell__title {
+		font-size: 1.3rem;
+	}
+
+	.freecell__input {
+		width: 6em;
+	}
+
+	.freecell__table {
+		container-type: size;
+		align-content: start;
+		padding: 4px;
+		overflow-y: auto;
+		border-radius: 12px;
+		touch-action: manipulation;
+		overscroll-behavior: contain;
+	}
+
+	.freecell__row--columns {
+		--fc-room: calc(100cqb - var(--card-h) - 17px);
+		--peek: clamp(14px, calc((var(--fc-room) - var(--card-h)) / max(1, var(--fc-depth, 1) - 1)), calc(var(--card-h) * 0.6));
+
+		margin-top: 8px;
+		padding-top: 8px;
+	}
+
+	.freecell__status {
+		font-size: 0.85rem;
+	}
+}
+
+// On its side: the controls are a slim column on the left, the free cells and foundations stand two by two
+// left and right of the eight columns, so the columns get the full height.
+@media #{$phone-flat} {
+	.chat[data-freecell] {
+		position: relative;
+	}
+
+	.freecell__back {
+		position: absolute;
+	}
+
+	.freecell__game {
+		grid-template-rows: minmax(0, 1fr) auto;
+		grid-template-columns: 9.5rem minmax(0, 1fr);
+		column-gap: 8px;
+	}
+
+	.freecell__bar {
+		flex-flow: column nowrap;
+		grid-row: 1 / -1;
+		align-items: stretch;
+		justify-content: start;
+		padding-top: 50px; // under the "All games" link
+		overflow-y: auto;
+	}
+
+	.freecell__pick {
+		gap: 6px;
+	}
+
+	.freecell__label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.freecell__input {
+		flex: 1;
+		width: auto;
+		min-width: 0;
+
+		&::placeholder {
+			color: var(--muted);
+		}
+	}
+
+	.freecell__table {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		column-gap: 10px;
+	}
+
+	.freecell__row {
+		--card-w: calc((100cqi - 9 * var(--fc-gap) - 20px) / 12);
+
+		&--cells,
+		&--homes {
+			grid-template-columns: repeat(2, var(--card-w));
+			align-content: start;
+		}
+
+		&--cells {
+			grid-area: 1 / 1;
+		}
+
+		&--homes {
+			grid-area: 1 / 3;
+		}
+
+		&--columns {
+			--fc-room: 100cqb;
+
+			grid-area: 1 / 2;
+			margin: 0;
+			padding: 0;
+			border: 0;
+		}
+	}
+}

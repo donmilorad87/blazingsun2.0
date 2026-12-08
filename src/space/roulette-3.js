@@ -135,11 +135,6 @@ const STYLE = `
 `;
 
 class MiniRouletteTable extends MiniRoulette3D {
-	/** The croupier's hand: now a weaker throw, now a harder one. */
-	throwStrength() {
-		return 0.7 + Math.random() * 0.7;
-	}
-
 	/** The bowl is narrower at its foot than under its gold top. */
 	wheelOptions() {
 		return { taper: 0.2, fine: true };
@@ -240,7 +235,7 @@ class MiniRouletteTable extends MiniRoulette3D {
 		[ this.tableState, this.tableShown ] = [ state, now ];
 		this.wheel3d.setChips( this.tableChips );
 		this.wheel3d.boardChanged();
-		if ( ! this.wheelAnimating ) {
+		if ( ! this.spinDraws ) {
 			this.renderCanvasWheel(); // a spin draws every frame itself
 		}
 		this.tableCost = performance.now() - now;
@@ -269,7 +264,7 @@ class MiniRouletteTable extends MiniRoulette3D {
 		const { turn, tilt, distance } = this.look;
 		const away = [ Math.sin( turn ) * Math.cos( tilt ), Math.sin( tilt ), Math.cos( turn ) * Math.cos( tilt ) ];
 		this.scene.eye = this.scene.target.map( ( value, axis ) => value + away[ axis ] * distance );
-		if ( this.wide?.matches && ! this.wheelAnimating ) {
+		if ( this.wide?.matches && ! this.spinDraws ) {
 			this.renderCanvasWheel(); // a spin draws every frame itself
 		}
 	}
@@ -374,7 +369,7 @@ class MiniRouletteTable extends MiniRoulette3D {
 	#placeLamp( direction, height ) {
 		const angle = direction * Math.PI / 180;
 		this.scene.lamp = [ LAMP.middle[ 0 ] + Math.cos( angle ) * LAMP.reach, height, LAMP.middle[ 1 ] + Math.sin( angle ) * LAMP.reach ];
-		if ( this.wide?.matches && ! this.wheelAnimating ) {
+		if ( this.wide?.matches && ! this.spinDraws ) {
 			this.renderCanvasWheel();
 		}
 	}

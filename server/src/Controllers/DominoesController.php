@@ -21,6 +21,9 @@ final readonly class DominoesController
     /** How long one answer of `events` stays open; the page then opens the next one by itself. */
     private const int STREAM_SEC = 240;
     private const int RECONNECT_MS = 1000;
+    /** Without the live hub: how often `events` looks whether the room changed, and how often it checks the game anyway. */
+    private const int WATCH_MS = 150;
+    private const float CHECK_SEC = 2.0;
 
     public function __construct(private Accounts $accounts, private DominoRooms $rooms, private Hub $hub)
     {
@@ -80,9 +83,10 @@ final readonly class DominoesController
     }
 
     /**
-     * GET /api/dominoes/events?room= — stays open and sends the game (as server-sent events) whenever it changes:
-     * at once when the live hub says so, and checked again at each of the hub's pings, which also shows that this
-     * player is there. Without the hub: 503, and the page keeps asking `state`.
+     * GET /api/dominoes/events?room= — stays open and sends the game (as server-sent events) whenever it changes.
+     * A change is heard from the live hub at once; while the hub is not there, the room's version is looked at
+     * several times a second instead. Every two seconds (the hub's ping, or the clock) the game is checked anyway:
+     * that shows this player is there, and notices one who left.
      */
     public function events(Request $request): never
     {
@@ -90,10 +94,8 @@ final readonly class DominoesController
         $room = self::room($request->query('room'));
         // Refuses whoever is not at this table, before anything is sent.
         $sent = self::encoded($this->rooms->state($room, $user['id']));
+        $version = $this->rooms->version($room);
         $hub = $this->hub->listen(Hub::topic('dominoes', $room));
-        if ($hub === null) {
-            throw new HttpException(503, 'Live updates are not available');
-        }
         // The session is locked while a request runs: released, or this player's moves would wait for this answer.
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_write_close();
@@ -107,22 +109,40 @@ final readonly class DominoesController
         echo 'retry: ', self::RECONNECT_MS, "\ndata: $sent\n\n";
         flush();
         $until = time() + self::STREAM_SEC;
-        // Ends with the hub, the time, a room that is gone, or (PHP stops the script) a page that left.
-        while (time() < $until && ($line = fgets($hub)) !== false) {
-            if (trim($line) === '') {
-                continue;
+        $checked = microtime(true);
+        // Ends with the time, a room that is gone, or (PHP stops the script) a page that left.
+        while (time() < $until) {
+            if ($hub !== null) {
+                $line = fgets($hub);
+                if ($line === false) {
+                    // The hub is gone: go on without it.
+                    fclose($hub);
+                    $hub = null;
+                } elseif (trim($line) === '') {
+                    continue;
+                }
+            } else {
+                usleep(self::WATCH_MS * 1000);
+                $now = $this->rooms->version($room);
+                if ($now === $version && microtime(true) - $checked < self::CHECK_SEC) {
+                    continue;
+                }
+                $version = $now;
             }
+            $checked = microtime(true);
             try {
-                $now = self::encoded($this->rooms->state($room, $user['id']));
+                $game = self::encoded($this->rooms->state($room, $user['id']));
             } catch (HttpException) {
                 break;
             }
             // Something is written each time: that is how PHP notices a page that left.
-            echo $now === $sent ? ": ping\n\n" : "data: $now\n\n";
+            echo $game === $sent ? ": ping\n\n" : "data: $game\n\n";
             flush();
-            $sent = $now;
+            $sent = $game;
         }
-        fclose($hub);
+        if ($hub !== null) {
+            fclose($hub);
+        }
         exit;
     }
 

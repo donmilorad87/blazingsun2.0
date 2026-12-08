@@ -4,6 +4,7 @@
 import './roulette.css';
 import './roulette-2.css';
 import './frame.js';
+import { doneLoading } from './loading.js';
 import { BALL_RADIUS, REST_RADIUS, plan, pocketCentre, wheelAngle, wheelSpeed } from './BallPhysics.js';
 import { HANDLE_REACH, NUMBERS, Wheel3D } from './Wheel3D.js';
 
@@ -69,9 +70,10 @@ const INFO_PART = 140 / 1640;
 // pocket (as long as the throw takes; it settles there differently every time), the result is shown, the pocket's
 // trapdoor opens (Wheel3D's TRAPDOOR), the ball drops into the wheel, the doors shut and the wheel runs out.
 const SPIN_UP = 1.4;
-const RESULT_AFTER = 1.2; // after the ball came to rest
+const CARRY = 0.5; // a spin started while the wheel still runs out: its old speed dies away in about this long (s)
+const RESULT_AFTER = 0; // after the ball came to rest: the player may bet and spin again at once
 const DROP_AFTER = 0.24; // after the first door was let go
-const DROP = { gravity: 2.4, gone: -0.26 }; // how fast it falls (of the wheel's radius / s²), and where it is out of sight
+const DROP = { gravity: 2.4, gone: -0.1 }; // how fast it falls (of the wheel's radius / s²), and where it has sunk into the coins under the pocket
 const SHUT_AFTER = 1.3; // after the first door was let go
 const SHUTTING = 0.5;
 const UNLATCH = { seconds: 0.06, open: 0.05 }; // a door first drops a little off its latch
@@ -171,7 +173,17 @@ export class MiniRoulette3D extends MiniRouletteGame {
 
 	/** How hard the ball is thrown: always the same. Another page of the game may vary it. */
 	throwStrength() {
-		return 1;
+		return 1.1 + Math.random() ** 2; // mostly a little harder than the usual throw, now and then much harder
+	}
+
+	/** A spin is drawing the wheel on every frame (also while it runs out, after the ball landed): nothing else need draw it. */
+	get spinDraws() {
+		return this.spin?.drawing === true;
+	}
+
+	/** How fast the croupier turns the wheel: mostly as usual, about one spin in four much faster (BallPhysics' pace). */
+	wheelPace() {
+		return Math.random() < 0.25 ? 1.8 + Math.random() * 0.7 : 1 + Math.random() * 0.3;
 	}
 
 	/** The shape of the wheel: Wheel3D's own. Another page of the game may have another. */
@@ -182,6 +194,7 @@ export class MiniRoulette3D extends MiniRouletteGame {
 	renderCanvasWheel() {
 		if ( ! this.wheel3d ) {
 			super.renderCanvasWheel();
+			doneLoading(); // no WebGL: the flat wheel
 			return;
 		}
 		// The game draws the wheel without its flat ball; the ball is a sphere of the 3D wheel.
@@ -192,6 +205,7 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		this.#clearShapes();
 		const ball = visible ? { angle: this.ballAngle, radius: this.ballRadiusRatio || 0, height: this.ballHeight || 0, scale: this.ballScale ?? 1 } : null;
 		this.wheel3d.render( this.wheelCanvas, this.wheelRotation || 0, ball, this.gate ?? null );
+		doneLoading(); // the first picture is drawn
 	}
 
 	/** One spin that ends on the server's number. Resolves when the result may be shown; the wheel runs out after it. */
@@ -203,15 +217,23 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		this.clearBall();
 		this.ballLanded = false;
 		this.wheelAnimating = true;
+		this.gate = null; // the last spin's trapdoor, if it is still open
+
 		const from = this.wheelRotation || 0;
+		// The wheel may still be running out of the last spin: it keeps that speed, dying away, under the new one.
+		const carried = this.spin?.turning ?? 0;
+		const carry = ( seconds ) => carried * CARRY * ( 1 - Math.exp( -seconds / CARRY ) );
 		// Brought up to speed evenly, the wheel turns this far; the throw may ask for up to one turn more.
-		const upToSpeed = wheelSpeed( 0 ) * SPIN_UP / 2;
-		const { throw: thrown, wheelStart } = plan( winning, from + upToSpeed, Math.floor( Math.random() * 2 ** 31 ), this.throwStrength(), this.wheelOrder.length );
-		const spin = { winning, from, upToSpeed, extra: wheelStart - from - upToSpeed, thrown, wheelStart, shown: false, stop: null, settle: settling() };
+		const pace = this.wheelPace();
+		const upToSpeed = wheelSpeed( 0, pace ) * SPIN_UP / 2;
+		const { throw: thrown, wheelStart } = plan( winning, from + carry( SPIN_UP ) + upToSpeed, Math.floor( Math.random() * 2 ** 31 ), this.throwStrength(), this.wheelOrder.length, pace );
+		const spin = { winning, pace, from, upToSpeed, carry, turning: 0, drawing: true, extra: wheelStart - from - carry( SPIN_UP ) - upToSpeed, thrown, wheelStart, shown: false, stop: null, settle: settling() };
+		this.spin = spin; // a spin started while the last one runs out takes the wheel over
 		const started = performance.now();
 		return new Promise( ( resolve ) => {
 			const frame = ( now ) => {
-				const running = this.isConnected && this.#spinFrame( spin, ( now - started ) / 1000, resolve );
+				const running = this.isConnected && this.spin === spin && this.#spinFrame( spin, ( now - started ) / 1000, resolve );
+				spin.drawing = running; // until its last frame the spin draws the wheel itself (see spinDraws)
 				this.renderCanvasWheel();
 				if ( running ) {
 					requestAnimationFrame( frame );
@@ -226,11 +248,11 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		const { thrown, wheelStart } = spin;
 		if ( seconds < SPIN_UP ) {
 			const part = seconds / SPIN_UP;
-			this.wheelRotation = spin.from + spin.upToSpeed * part * part + spin.extra * eased( part );
+			this.wheelRotation = spin.from + spin.carry( seconds ) + spin.upToSpeed * part * part + spin.extra * eased( part );
 			return true;
 		}
 		const flying = seconds - SPIN_UP;
-		const turning = wheelAngle( wheelStart, flying );
+		const turning = wheelAngle( wheelStart, flying, spin.pace );
 		const resting = flying - thrown.seconds;
 		const ended = thrown.path.subarray( thrown.path.length - 3 );
 		this.ballVisible = true;
@@ -243,7 +265,7 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		}
 		// In its pocket the ball keeps its momentum: it rocks between the pocket's walls, hops a little, and comes to
 		// rest in the middle of the pocket.
-		const offset = ended[ 0 ] - wheelAngle( wheelStart, thrown.seconds );
+		const offset = ended[ 0 ] - wheelAngle( wheelStart, thrown.seconds, spin.pace );
 		const centre = pocketCentre( spin.winning, this.wheelOrder.length );
 		const middle = centre + Math.round( ( offset - centre ) / ( Math.PI * 2 ) ) * Math.PI * 2;
 		const room = Math.max( 0, Math.PI / this.wheelOrder.length - BALL_RADIUS / REST_RADIUS ); // from the middle to a wall
@@ -264,22 +286,25 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		[ this.highlightedPocket, this.pocketAnimActive ] = [ spin.winning, false ];
 		if ( resting >= RESULT_AFTER && ! spin.shown ) {
 			spin.shown = true;
+			this.wheelAnimating = false; // the table is the player's again while the wheel runs out
 			resolve();
 		}
 		// The wheel turns on a while and runs out.
 		if ( resting < RUN_ON ) {
 			this.wheelRotation = turning;
+			spin.turning = wheelSpeed( flying, spin.pace );
 		} else {
-			spin.stop ??= { at: resting, angle: turning, speed: wheelSpeed( flying ) };
+			spin.stop ??= { at: resting, angle: turning, speed: wheelSpeed( flying, spin.pace ) };
 			const run = 1 - Math.exp( -STOPPING * ( resting - spin.stop.at ) );
 			this.wheelRotation = spin.stop.angle + spin.stop.speed / STOPPING * run;
+			spin.turning = spin.stop.speed * ( 1 - run );
 		}
 		this.ballAngle = this.wheelRotation + this.ballAngleOffset;
 		this.gate = Math.max( ...open ) > 0.001 ? { angle: this.wheelRotation + middle, open } : null;
 		if ( ! spin.stop || this.gate || spin.stop.speed * Math.exp( -STOPPING * ( resting - spin.stop.at ) ) > 0.005 ) {
 			return true;
 		}
-		[ this.highlightedPocket, this.wheelAnimating ] = [ -1, false ];
+		[ this.highlightedPocket, spin.turning ] = [ -1, 0 ];
 		return false;
 	}
 
@@ -290,7 +315,7 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		ctx.textBaseline = 'middle';
 		ctx.font = `bold ${ Math.round( radius * 0.088 ) }px Arial, sans-serif`;
 		ctx.lineWidth = radius * 0.006;
-		ctx.strokeStyle = '#e8b530';
+		ctx.strokeStyle = '#6e4f12'; // the shade under the gold ridges of the 3D wheel (Wheel3D's ridges)
 		const slice = Math.PI * 2 / this.wheelOrder.length;
 		this.wheelOrder.forEach( ( number, index ) => {
 			const from = index * slice - Math.PI / 2 + ( this.wheelRotation || 0 );

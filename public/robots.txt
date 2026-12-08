@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /adminportal/
+
+Sitemap: https://blazingsun.space/sitemap.xml

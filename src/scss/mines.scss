@@ -1,0 +1,450 @@
+// Mines page (/games/mines/). Panels and buttons come from chat.scss, loaded with it.
+@use "tokens" as *;
+
+// The expert board is 30 columns wide: this page gets the full site width instead of the chat column.
+.chat[data-mines] {
+	max-width: var(--max);
+}
+
+.mines__back {
+	margin-bottom: 1rem;
+}
+
+.mines__game {
+	// Number colours: a cool-to-warm ramp, so a higher number reads as more dangerous.
+	--mines-1: #6fd3ff;
+	--mines-2: #4fe0a6;
+	--mines-3: var(--gold);
+	--mines-4: #ff9c4a;
+	--mines-5: var(--pink);
+	--mines-6: #c792ff;
+	--mines-7: var(--text);
+	--mines-8: var(--muted);
+	--mines-open: rgb(0 0 0 / 22%);
+	--mines-hidden: linear-gradient(155deg, rgb(255 255 255 / 13%), rgb(255 255 255 / 4%));
+
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1rem;
+	justify-items: center;
+}
+
+:root.light .mines__game {
+	--mines-1: #0b5f9e;
+	--mines-2: #0b7048;
+	--mines-4: #a44a00;
+	--mines-6: #6a2fb0;
+	--mines-open: rgb(255 255 255 / 45%);
+	--mines-hidden: linear-gradient(155deg, rgb(255 255 255 / 30%), rgb(18 72 110 / 12%));
+}
+
+.mines__bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem 1.25rem;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+}
+
+.mines__title {
+	margin: 0;
+	font-family: var(--font-serif);
+	font-size: 2rem;
+	font-weight: 400;
+}
+
+.mines__levels {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	justify-content: center;
+}
+
+.mines__level {
+	padding: 0 14px;
+}
+
+.mines__stat {
+	margin: 0;
+	color: var(--muted);
+
+	strong {
+		display: inline-block;
+		min-width: 2.5ch;
+		color: var(--text);
+		font-family: var(--font-mono);
+	}
+}
+
+// The expert board is wider than a phone: it scrolls sideways inside this frame instead of shrinking past a tap size.
+.mines__scroll {
+	max-width: 100%;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+}
+
+.mines__board {
+	// Fits the width up to a comfortable size, never below a touch target.
+	--cell: clamp(1.9rem, (min(94vw, var(--max)) - 7rem) / var(--columns, 9), 2.6rem);
+
+	display: grid;
+	gap: 3px;
+	width: max-content;
+	margin-inline: auto;
+	padding: 8px;
+	border: 1px solid var(--glass-border);
+	border-radius: 18px;
+	background: var(--glass-bg);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: var(--glass-blur);
+	user-select: none;
+	-webkit-touch-callout: none;
+
+	[role="row"] {
+		display: grid;
+		grid-template-columns: repeat(var(--columns, 9), var(--cell));
+		gap: 3px;
+	}
+}
+
+.mines__board[data-over="lost"] {
+	border-color: var(--pink);
+}
+
+.mines__board[data-over="won"] {
+	border-color: var(--gold);
+	box-shadow: var(--glass-shadow), 0 0 40px -12px var(--gold);
+}
+
+.mines__cell {
+	position: relative;
+	display: grid;
+	place-items: center;
+	aspect-ratio: 1;
+	padding: 0;
+	border: 1px solid var(--glass-border);
+	border-radius: 7px;
+	background: var(--mines-hidden);
+	color: var(--text);
+	font-family: var(--font-mono);
+	font-size: calc(var(--cell) * 0.5);
+	font-weight: 800;
+	line-height: 1;
+	cursor: pointer;
+	touch-action: manipulation;
+	transition: background-color 0.15s, border-color 0.15s, transform 0.15s var(--ease-out);
+
+	&:hover {
+		border-color: var(--btn-hover-border);
+	}
+
+	&:focus-visible {
+		z-index: 1;
+		outline: 2px solid var(--gold);
+		outline-offset: 1px;
+	}
+
+	&::before {
+		content: "";
+	}
+
+	// Touched by a chord press (both mouse buttons or the middle one): sunk into the board while held.
+	&[data-pressed] {
+		border-color: transparent;
+		background: var(--mines-open);
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 35%);
+		transform: scale(0.94);
+	}
+
+	&[data-state="open"] {
+		border-color: transparent;
+		background: var(--mines-open);
+		cursor: default;
+	}
+
+	@for $number from 1 through 8 {
+		&[data-count="#{$number}"] {
+			color: var(--mines-#{$number});
+		}
+	}
+
+	// A pennant: a pole with a triangle, drawn from two gradients.
+	&[data-state="flag"]::before,
+	&[data-state="wrong"]::before {
+		width: 46%;
+		height: 56%;
+		background:
+			linear-gradient(var(--text), var(--text)) left / 2px 100% no-repeat,
+			linear-gradient(var(--gold), var(--gold)) 2px 0 / calc(100% - 2px) 60% no-repeat;
+		clip-path: polygon(0 0, 100% 30%, 4px 60%, 4px 100%, 0 100%);
+	}
+
+	&[data-state="wrong"] {
+		opacity: 0.7;
+	}
+
+	// A wrong flag is struck through.
+	&[data-state="wrong"]::after {
+		position: absolute;
+		inset: 0;
+		width: 70%;
+		height: 2px;
+		margin: auto;
+		background: var(--pink);
+		content: "";
+		transform: rotate(-45deg);
+	}
+
+	// A mine: a dark core with a glowing ring.
+	&[data-state="mine"]::before,
+	&[data-state="boom"]::before {
+		width: 42%;
+		aspect-ratio: 1;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 30%, var(--muted), var(--bg) 70%);
+		box-shadow: 0 0 0 2px var(--pink), 0 0 12px var(--pink);
+	}
+
+	&[data-state="boom"] {
+		border-color: var(--pink);
+		background: color-mix(in srgb, var(--pink) 45%, transparent);
+		animation: mines-boom 0.4s ease-out;
+	}
+}
+
+.mines__status,
+.mines__help {
+	min-height: 1.5em;
+	margin: 0;
+	color: var(--muted);
+	text-align: center;
+}
+
+.mines__help {
+	max-width: 46ch;
+	font-size: 0.875rem;
+}
+
+// Phones, upright or on their side: the game gets the whole screen and the board its own pannable frame, so the page
+// itself never scrolls sideways. The frame is a size container: the cells are sized from the space it really has.
+$phone: "(width <= 700px), (height <= 520px)";
+
+.mines__bar .mines__fit {
+	display: none;
+}
+
+@media #{$phone} {
+	// No site header, footer or back-to-top on top of the board; "All games" is the way out.
+	body:has([data-mines]) {
+		.site-header,
+		.site-footer,
+		.back-to-top {
+			display: none;
+		}
+	}
+
+	.chat[data-mines] {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		width: 100%;
+		min-height: 100vh;
+		min-height: 100dvh;
+		padding:
+			max(8px, env(safe-area-inset-top))
+			max(12px, env(safe-area-inset-right))
+			max(8px, env(safe-area-inset-bottom))
+			max(12px, env(safe-area-inset-left));
+	}
+
+	// Top left, beside the first line of controls.
+	.mines__back {
+		position: absolute;
+		top: max(8px, env(safe-area-inset-top));
+		left: max(12px, env(safe-area-inset-left));
+		margin: 0;
+
+		.chat__button {
+			min-height: 40px;
+			padding: 0 10px;
+			font-size: 0.8125rem;
+		}
+	}
+
+	.mines__game {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		gap: 6px;
+		place-items: stretch;
+		min-height: 0;
+		padding: 0;
+	}
+
+	.mines__bar {
+		gap: 6px 12px;
+	}
+
+	// Still the section's name for screen readers; on a phone the line goes to the board.
+	.mines__title {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.mines__levels {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		width: 100%;
+	}
+
+	.mines__level,
+	.mines__bar .mines__fit,
+	.mines__bar [data-new] {
+		min-height: 40px;
+		padding: 0 12px;
+		font-size: 0.8125rem;
+	}
+
+	.mines__bar .mines__fit {
+		display: inline-flex;
+	}
+
+	.mines__stat {
+		font-size: 0.875rem;
+	}
+
+	.mines__scroll {
+		display: grid;
+		flex: 1 1 0;
+		min-height: 12rem;
+		overflow: auto;
+		overscroll-behavior: contain;
+		container-type: size;
+		touch-action: manipulation;
+	}
+
+	.mines__board {
+		--gap: 2px;
+		--across: var(--columns, 9);
+		--down: var(--rows, 9);
+
+		// The cell size that shows the whole board in the frame.
+		--fit: min((100cqw - 18px) / var(--across) - var(--gap), (100cqh - 18px) / var(--down) - var(--gap));
+
+		// Tap-sized by default: a board bigger than the frame is panned with a finger.
+		--cell: clamp(2rem, var(--fit), 2.75rem);
+
+		gap: var(--gap);
+		margin: auto;
+
+		[role="row"] {
+			gap: var(--gap);
+		}
+
+		&[data-fitted] {
+			--cell: clamp(0.5rem, var(--fit), 2.75rem);
+		}
+	}
+
+	.mines__cell {
+		border-radius: min(7px, var(--cell) / 5);
+	}
+
+	.mines__status,
+	.mines__help {
+		min-height: 0;
+		font-size: 0.8rem;
+	}
+}
+
+// Upright: Fit and New game share the first line with "All games", then the levels, then the counters; and a wide
+// board is turned to fit the tall screen.
+@media (width <= 700px) and (orientation: portrait) {
+	.mines__bar {
+		.mines__fit {
+			margin-left: auto;
+		}
+
+		.mines__fit,
+		[data-new] {
+			order: -1;
+		}
+	}
+
+	// The expert board (30 wide, 16 high) is drawn turned: game row n is shown as column n. Same cells, same mines,
+	// same order for screen readers; the arrow keys follow the drawing (MinesApp.onKey).
+	.mines__board[data-wide] {
+		--across: var(--rows);
+		--down: var(--columns);
+
+		grid-template-rows: repeat(var(--columns), var(--cell));
+		grid-auto-columns: var(--cell);
+		grid-auto-flow: column;
+
+		[role="row"] {
+			display: contents;
+		}
+	}
+}
+
+// On its side the phone is short: the controls make a column on the left and the board takes the full height.
+@media (height <= 520px) and (orientation: landscape) {
+	.mines__game {
+		display: grid;
+		grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr);
+		grid-template-rows: auto auto minmax(0, 1fr);
+		gap: 6px 12px;
+		height: calc(100dvh - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)));
+	}
+
+	.mines__bar {
+		grid-column: 1;
+		align-content: start;
+		padding-top: 46px; // below "All games"
+	}
+
+	.mines__levels {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+
+		.mines__level:last-child {
+			grid-column: 1 / -1;
+		}
+	}
+
+	.mines__status,
+	.mines__help {
+		grid-column: 1;
+		text-align: start;
+	}
+
+	// The last line of the column scrolls on its own when the screen is too short for it.
+	.mines__help {
+		overflow-y: auto;
+	}
+
+	.mines__scroll {
+		grid-row: 1 / -1;
+		grid-column: 2;
+		min-height: 0;
+	}
+}
+
+@keyframes mines-boom {
+	from {
+		transform: scale(1.35);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mines__cell,
+	.mines__cell[data-state="boom"] {
+		transition: none;
+		animation: none;
+	}
+}

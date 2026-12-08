@@ -8,6 +8,7 @@ use BlazingSun\Api\Account\Avatars;
 use BlazingSun\Api\Auth\AdminAuth;
 use BlazingSun\Api\Auth\NativeSession;
 use BlazingSun\Api\Chat\ChatRooms;
+use BlazingSun\Api\Chess\ChessRooms;
 use BlazingSun\Api\Config\Config;
 use BlazingSun\Api\Content\ContentEditor;
 use BlazingSun\Api\Content\ContentSeeder;
@@ -17,6 +18,7 @@ use BlazingSun\Api\Controllers\Admin\MediaController;
 use BlazingSun\Api\Controllers\AccountController;
 use BlazingSun\Api\Controllers\BingoController;
 use BlazingSun\Api\Controllers\ChatController;
+use BlazingSun\Api\Controllers\ChessController;
 use BlazingSun\Api\Controllers\DominoesController;
 use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
@@ -30,6 +32,8 @@ use BlazingSun\Api\Database\SqlMigrationRunner;
 use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
 use BlazingSun\Api\Http\Router;
+use BlazingSun\Api\Controllers\JambController;
+use BlazingSun\Api\Jamb\JambRooms;
 use BlazingSun\Api\Live\Hub;
 use BlazingSun\Api\Mail\FileMailer;
 use BlazingSun\Api\Mail\NoMailer;
@@ -154,6 +158,20 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/dominoes/state', [$dominoes, 'state']);
     $router->add('GET', '/dominoes/events', [$dominoes, 'events']);
     $router->add('POST', '/dominoes/act', [$dominoes, 'act']);
+
+    // Chess (/games/chess/): two logged-in accounts in a room with a password, like dominoes (and the same live hub).
+    $chess = new ChessController($accounts, new ChessRooms($config->path('chess', $root . '/storage/chess'), static fn (): int => time(), random_int(...)), $hub);
+    $router->add('POST', '/chess/enter', [$chess, 'enter']);
+    $router->add('GET', '/chess/state', [$chess, 'state']);
+    $router->add('GET', '/chess/events', [$chess, 'events']);
+    $router->add('POST', '/chess/act', [$chess, 'act']);
+
+    // Jamb (/games/jamb/): the dice game for two logged-in accounts in a room with a password; the server rolls the dice.
+    $jamb = new JambController($accounts, new JambRooms($config->path('jamb', $root . '/storage/jamb'), static fn (): int => time(), random_int(...)), $hub);
+    $router->add('POST', '/jamb/enter', [$jamb, 'enter']);
+    $router->add('GET', '/jamb/state', [$jamb, 'state']);
+    $router->add('GET', '/jamb/events', [$jamb, 'events']);
+    $router->add('POST', '/jamb/act', [$jamb, 'act']);
 
     // Blazing Sun in Space (/space/): the slot machine with its mini game, the roulette and the wallet (Stripe), for the logged-in
     // account. Its pages are whole documents shown in a frame of the site; the webhook is called by Stripe.

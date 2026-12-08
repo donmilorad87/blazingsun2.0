@@ -47,12 +47,13 @@ final class DominoGameTest extends TestCase
         }
     }
 
-    public function testDealsEightTilesEachFromTheWholeSet(): void
+    public function testDealsTenTilesEachFromTheWholeSet(): void
     {
-        foreach ([5 => 21, 6 => 28, 12 => 91, 16 => 153] as $size => $tiles) {
+        // The double-five set has 21 tiles: nine each, so three stay in the pile.
+        foreach ([5 => [21, 9], 6 => [28, 10], 12 => [91, 10], 16 => [153, 10]] as $size => [$tiles, $hand]) {
             $round = DominoGame::deal($size, null, random_int(...));
-            self::assertCount(8, $round['hands'][0]);
-            self::assertCount(8, $round['hands'][1]);
+            self::assertCount($hand, $round['hands'][0]);
+            self::assertCount($hand, $round['hands'][1]);
             $all = [...$round['hands'][0], ...$round['hands'][1], ...$round['pile']];
             self::assertCount($tiles, array_unique(array_map(json_encode(...), $all)), "double-$size");
         }
@@ -138,30 +139,43 @@ final class DominoGameTest extends TestCase
     }
 
     /**
-     * A turn at the 4 of started(): the domino stands under the open 4, its 4 up (the high number is the one on
-     * (x, y) + direction), and the line goes on downwards.
+     * The ends of started() after $run dominoes in a row at the 4, whose second row is on side $sy (1 below, -1 above).
      *
-     * @param Round $round
-     * @return Round
+     * @return list<array<string, int>>
      */
-    private static function turned(array $round): array
+    private static function longLine(int $run, int $sy): array
     {
-        return DominoGame::play($round, 0, [1, 4], 11, 7, 3);
+        return [['value' => 3, 'x' => 10, 'y' => 5, 'dx' => -1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => 1], ['value' => 4, 'x' => 11, 'y' => 5, 'dx' => 1, 'dy' => 0, 'sx' => 0, 'sy' => $sy, 'run' => $run]];
     }
 
-    public function testTheLineTurnsOnlyAfterTwoDominoesInARow(): void
+    public function testTheLineTurnsOnlyAfterThreeDominoesInARow(): void
     {
         $hands = ['hands' => [[[1, 4], [6, 6]], [[1, 1]]]];
-        $this->assertFails(409, static fn () => self::turned(self::started($hands)));
+        // Standing across both rows just after the open 4: its 4 on (12, 5), its 1 below on (12, 6).
+        $turn = static fn (int $run): array => DominoGame::play(self::started([...$hands, 'ends' => self::longLine($run, 1)]), 0, [1, 4], 12, 6, 3);
+        $this->assertFails(409, static fn () => $turn(1));
+        $this->assertFails(409, static fn () => $turn(2));
+        self::assertSame(['tile' => [1, 4], 'x' => 12, 'y' => 6, 'dir' => 3], $turn(3)['table'][1]);
+    }
 
-        $ends = static fn (int $run): array => [['value' => 3, 'x' => 10, 'y' => 5, 'dx' => -1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => 1], ['value' => 4, 'x' => 11, 'y' => 5, 'dx' => 1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => $run]];
-        $this->assertFails(409, static fn () => self::turned(self::started([...$hands, 'ends' => $ends(1)])));
-        $turned = self::turned(self::started([...$hands, 'ends' => $ends(2)]));
-        self::assertSame(['tile' => [1, 4], 'x' => 11, 'y' => 7, 'dir' => 3], $turned['table'][1]);
-        // The turned domino is the first of its new row, and its second row may be on either side.
-        self::assertSame(['value' => 1, 'x' => 11, 'y' => 7, 'dx' => 0, 'dy' => 1, 'sx' => 0, 'sy' => 0, 'run' => 1], $turned['ends'][1]);
-        // Back along the line, under it, a domino never lies.
-        $this->assertFails(409, static fn () => DominoGame::play(self::started([...$hands, 'ends' => $ends(2)]), 0, [1, 4], 10, 6, 0));
+    public function testATurnStaysInTheTwoRowsAndGoesWhereTheNextDominoWouldHaveGone(): void
+    {
+        $hands = ['hands' => [[[1, 4], [6, 6]], [[1, 1]]]];
+        // The next domino would go to the row below: the turn stands across both rows and the line goes on down, in
+        // two columns again (the turned domino's and the one beyond it).
+        $down = DominoGame::play(self::started([...$hands, 'ends' => self::longLine(3, 1)]), 0, [1, 4], 12, 6, 3);
+        self::assertSame(['value' => 1, 'x' => 12, 'y' => 6, 'dx' => 0, 'dy' => 1, 'sx' => 1, 'sy' => 0, 'run' => 1], $down['ends'][1]);
+        // The row above: the turn goes up.
+        $up = DominoGame::play(self::started([...$hands, 'ends' => self::longLine(3, -1)]), 0, [1, 4], 12, 4, 1);
+        self::assertSame(['value' => 1, 'x' => 12, 'y' => 4, 'dx' => 0, 'dy' => -1, 'sx' => 1, 'sy' => 0, 'run' => 1], $up['ends'][1]);
+        // Never out into a third row, never against the open side, never back along the line.
+        $long = self::started([...$hands, 'ends' => self::longLine(3, 1)]);
+        $this->assertFails(409, static fn () => DominoGame::play($long, 0, [1, 4], 11, 7, 3));
+        $this->assertFails(409, static fn () => DominoGame::play($long, 0, [1, 4], 12, 4, 1));
+        $this->assertFails(409, static fn () => DominoGame::play($long, 0, [1, 4], 10, 6, 0));
+        // After the turn the next domino lies in the column beyond, half a domino further down.
+        $next = DominoGame::play([...$down, 'turn' => 0, 'hands' => [[[1, 6], [0, 0]], [[1, 1]]]], 0, [1, 6], 13, 6, 1);
+        self::assertSame(['value' => 6, 'x' => 13, 'y' => 7, 'dx' => 0, 'dy' => 1, 'sx' => -1, 'sy' => 0, 'run' => 2], $next['ends'][1]);
     }
 
     public function testAPlayerWhoCanNeitherPlayNorBuyIsPassedWithoutAsking(): void
@@ -183,15 +197,15 @@ final class DominoGameTest extends TestCase
 
     public function testADominoMustLeaveRoomAtBothEnds(): void
     {
-        // The line starts in the corner, along the top edge. The 4–5 under its 4 leaves the 5 on (2, 1), and the next
-        // domino would go back to the top row, on (2, 0) and (3, 0): unless something lies there.
+        // The line lies along the top edge. The 4–5 under its 4 leaves the 5 on (5, 1), and the next domino would go
+        // back to the top row, on (5, 0) and (6, 0): unless something lies there.
         $corner = static fn (array $more): array => self::round([
             'hands' => [[[4, 5], [0, 0]], [[0, 0]]],
-            'table' => [['tile' => [3, 4], 'x' => 0, 'y' => 0, 'dir' => 0], ...$more],
-            'ends' => [['value' => 3, 'x' => 0, 'y' => 0, 'dx' => -1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => 2], ['value' => 4, 'x' => 1, 'y' => 0, 'dx' => 1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => 2]],
+            'table' => [['tile' => [3, 4], 'x' => 3, 'y' => 0, 'dir' => 0], ...$more],
+            'ends' => [['value' => 3, 'x' => 3, 'y' => 0, 'dx' => -1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => 1], ['value' => 4, 'x' => 4, 'y' => 0, 'dx' => 1, 'dy' => 0, 'sx' => 0, 'sy' => 0, 'run' => 2]],
         ]);
-        self::assertCount(2, DominoGame::play($corner([]), 0, [4, 5], 1, 1, 0)['table']);
-        $this->assertFails(409, static fn () => DominoGame::play($corner([['tile' => [1, 2], 'x' => 3, 'y' => 0, 'dir' => 0]]), 0, [4, 5], 1, 1, 0));
+        self::assertCount(2, DominoGame::play($corner([]), 0, [4, 5], 4, 1, 0)['table']);
+        $this->assertFails(409, static fn () => DominoGame::play($corner([['tile' => [1, 2], 'x' => 6, 'y' => 0, 'dir' => 0]]), 0, [4, 5], 4, 1, 0));
     }
 
     public function testPlayingTheLastTileWinsTheRound(): void

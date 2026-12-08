@@ -1,0 +1,646 @@
+// Solitaire page (/games/solitaire/, Klondike rules). Panels and buttons come from chat.scss, loaded with it.
+// Cards are drawn in CSS: a corner index, a large centre mark, and a striped back in the site's gold and pink.
+@use "sass:list";
+@use "sass:math";
+@use "tokens" as *;
+
+.solitaire__back {
+	margin-bottom: 1rem;
+}
+
+.solitaire__game {
+	display: grid;
+	gap: 1rem;
+	justify-items: center;
+}
+
+.solitaire__bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem 1.25rem;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+}
+
+.solitaire__title {
+	margin: 0;
+	font-family: var(--font-serif);
+	font-size: 2rem;
+	font-weight: 400;
+}
+
+.solitaire__stat {
+	margin: 0;
+	color: var(--muted);
+
+	strong {
+		color: var(--text);
+		font-family: var(--font-mono);
+	}
+}
+
+.solitaire__options {
+	width: min(100%, 760px);
+
+	summary {
+		display: inline-block;
+		cursor: pointer;
+	}
+}
+
+.solitaire__choice {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1rem;
+	align-items: center;
+	margin: 0.75rem 0 0;
+	padding: 0.75rem;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+
+	legend {
+		padding: 0 0.25rem;
+		color: var(--muted);
+	}
+
+	label {
+		display: inline-flex;
+		gap: 0.35rem;
+		align-items: center;
+		cursor: pointer;
+	}
+
+	input {
+		accent-color: var(--gold);
+	}
+
+	input:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+}
+
+.solitaire__note {
+	flex-basis: 100%;
+	margin: 0;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.solitaire__table {
+	--card-face: #f8f3e8;
+	--card-ink: #191d2b;
+	--card-red: #c21f3d;
+	--card-edge: rgb(0 0 0 / 35%);
+	--card-back:
+		repeating-linear-gradient(45deg, rgb(255 226 99 / 22%) 0 2px, transparent 2px 7px),
+		repeating-linear-gradient(-45deg, rgb(255 79 135 / 18%) 0 2px, transparent 2px 7px),
+		linear-gradient(160deg, #22283f, #121524);
+	--card-back-rim: rgb(255 226 99 / 55%);
+	--stock-edge-light: #d9d2c3;
+	--stock-edge-dark: #6f6a62;
+	--gap: clamp(4px, 1.2vw, 12px);
+
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: calc(var(--gap) * 2) var(--gap);
+	align-items: start;
+	width: min(100%, 760px);
+	padding: var(--gap);
+	border: 1px solid var(--glass-border);
+	border-radius: 18px;
+	background: var(--glass-bg);
+	box-shadow: var(--glass-shadow);
+	backdrop-filter: var(--glass-blur);
+	user-select: none;
+}
+
+:root.light .solitaire__table {
+	--card-face: #fffdf7;
+	--card-edge: rgb(16 40 61 / 30%);
+	--card-back:
+		repeating-linear-gradient(45deg, rgb(255 255 255 / 30%) 0 2px, transparent 2px 7px),
+		repeating-linear-gradient(-45deg, rgb(216 109 11 / 30%) 0 2px, transparent 2px 7px),
+		linear-gradient(160deg, #2b6e96, #17405c);
+	--card-back-rim: rgb(255 255 255 / 70%);
+	--stock-edge-light: #fffdf7;
+	--stock-edge-dark: #8fa6b5;
+}
+
+.solitaire__column {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	padding-bottom: 8px; // room to drop a card below a long column
+}
+
+// Cards and empty slots share the shape; each is a size container so its marks scale with its width.
+.solitaire__card,
+.solitaire__slot {
+	container-type: inline-size;
+	position: relative;
+	box-sizing: border-box;
+	width: 100%;
+	aspect-ratio: 5 / 7;
+	margin: 0;
+	padding: 0;
+	border-radius: clamp(4px, 1.1vw, 9px);
+	font: inherit;
+	transition: transform 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+
+.solitaire__card {
+	display: block; // the waste's fanned cards are spans
+	border: 1px solid var(--card-edge);
+	background: var(--card-face);
+	box-shadow: 0 2px 6px -2px rgb(0 0 0 / 45%);
+	color: var(--card-ink);
+	cursor: pointer;
+}
+
+// Columns fan downwards: a face-up card shows 28% of the card's width of itself, a face-down one less.
+// Vertical margins in % follow the column's width, which is the card's width.
+.solitaire__column > * + * {
+	margin-top: -112%;
+}
+
+.solitaire__column > .solitaire__card--down + * {
+	margin-top: -124%;
+}
+
+.solitaire__card--red {
+	color: var(--card-red);
+}
+
+.solitaire__card--down {
+	display: block;
+	background: var(--card-back);
+	background-color: #121524;
+
+	// The back's frame, reused under a stack's edges.
+	--card-inset: inset 0 0 0 3px var(--card-face), inset 0 0 0 4px var(--card-back-rim);
+
+	box-shadow: var(--card-inset), 0 2px 6px -2px rgb(0 0 0 / 45%);
+	cursor: default;
+}
+
+button.solitaire__card--down {
+	cursor: pointer;
+}
+
+.solitaire__corner {
+	position: absolute;
+	top: 5cqi;
+	left: 7cqi;
+	font-family: var(--font-sans);
+	font-size: 24cqi;
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: -0.04em;
+
+	span {
+		margin-left: 2cqi;
+	}
+}
+
+.solitaire__pip {
+	position: absolute;
+	inset: 30% 0 0;
+	display: grid;
+	place-items: center;
+	font-size: 58cqi;
+	line-height: 1;
+}
+
+.solitaire__card--face .solitaire__pip {
+	inset: 34% 12% 12%;
+	border: 1px solid currentcolor;
+	border-radius: 6cqi;
+	font-family: var(--font-serif);
+	font-size: 46cqi;
+	font-style: italic;
+}
+
+.solitaire__count {
+	position: absolute;
+	right: 8cqi;
+	bottom: 6cqi;
+	padding: 1cqi 6cqi;
+	border-radius: 20cqi;
+	background: rgb(0 0 0 / 55%);
+	color: #fff;
+	font-family: var(--font-mono);
+	font-size: 20cqi;
+}
+
+.solitaire__slot {
+	display: grid;
+	place-items: center;
+	border: 1px dashed var(--line);
+	background: rgb(255 255 255 / 3%);
+	color: var(--muted);
+	cursor: pointer;
+	opacity: 0.8;
+
+	// Container units resolve against an ancestor container, so the mark (a child) sizes from the slot.
+	span {
+		font-size: 44cqi;
+	}
+}
+
+.solitaire__card--selected {
+	box-shadow: 0 0 0 2px var(--pink), 0 8px 18px -6px rgb(0 0 0 / 60%);
+	transform: translateY(-3px);
+}
+
+.solitaire__card:focus-visible,
+.solitaire__slot:focus-visible {
+	z-index: 2;
+	outline: 3px solid var(--gold);
+	outline-offset: 2px;
+}
+
+.solitaire__card--dragging {
+	z-index: 10;
+	box-shadow: 0 14px 28px -8px rgb(0 0 0 / 70%);
+	transition: none;
+	pointer-events: none;
+}
+
+.solitaire__status {
+	min-height: 1.5em;
+	margin: 0;
+	color: var(--muted);
+	text-align: center;
+}
+
+.solitaire__game--won .solitaire__status {
+	color: var(--gold);
+	font-family: var(--font-serif);
+	font-size: 1.6rem;
+}
+
+.solitaire__game--won .solitaire__table {
+	animation: solitaire-glow 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes solitaire-glow {
+	to {
+		box-shadow: var(--glass-shadow), 0 0 60px -10px var(--gold);
+	}
+}
+
+@media (hover: hover) {
+	.solitaire__card:not(.solitaire__card--down, .solitaire__stack):hover,
+	button.solitaire__card--down:not(.solitaire__stack):hover {
+		box-shadow: 0 0 0 1px var(--gold), 0 4px 10px -4px rgb(0 0 0 / 50%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.solitaire__card,
+	.solitaire__slot {
+		transition: none;
+	}
+
+	.solitaire__card--selected {
+		transform: none;
+	}
+
+	.solitaire__game--won .solitaire__table {
+		animation: none;
+	}
+}
+
+// The waste spans two grid cells so draw three can fan its top three cards; each card is one cell wide.
+.solitaire__waste {
+	position: relative;
+	grid-column: span 2;
+
+	> * {
+		width: calc((100% - var(--gap)) / 2);
+	}
+
+	> * + * {
+		position: absolute;
+		top: 0;
+	}
+}
+
+.solitaire__fan--1 {
+	left: 25%;
+}
+
+.solitaire__fan--2 {
+	left: 50%;
+}
+
+// Stock, waste and foundations are stacks: one paper edge (alternating light and dark) per four cards under the top card,
+// below and right of it; the top card rises by the same amount. The stock also leans back slightly.
+@for $layers from 0 through 6 {
+	$edges: ();
+
+	// Sass counts down from 1 through 0, so the empty stack is skipped explicitly.
+	@if $layers > 0 {
+		@for $k from 1 through $layers {
+			$colour: var(--stock-edge-dark);
+
+			@if $k % 2 == 1 {
+				$colour: var(--stock-edge-light);
+			}
+
+			$edges: list.append($edges, #{$k}px #{$k}px 0 0 $colour, comma);
+		}
+	}
+
+	.solitaire__stack--#{$layers} {
+		--rise: #{-$layers * 0.5}px;
+
+		box-shadow:
+			var(--card-inset, 0 0 transparent),
+			$edges,
+			#{$layers + 1}px #{$layers + 3}px 8px -2px rgb(0 0 0 / 50%);
+		transform: translate(var(--rise), var(--rise));
+	}
+}
+
+.solitaire__stock {
+	transform: perspective(500px) rotateX(6deg) translate(var(--rise), var(--rise));
+}
+
+// The selection ring wins over a stack's edges while the top card is picked.
+.solitaire__stack.solitaire__card--selected {
+	box-shadow: 0 0 0 2px var(--pink), 0 8px 18px -6px rgb(0 0 0 / 60%);
+}
+
+// A card lifted off a stack leaves the stack's edges behind.
+.solitaire__stack.solitaire__card--dragging {
+	box-shadow: 0 14px 28px -8px rgb(0 0 0 / 70%);
+}
+
+.solitaire__passes {
+	position: absolute;
+	top: 6cqi;
+	left: 8cqi;
+	padding: 1cqi 6cqi;
+	border-radius: 20cqi;
+	background: var(--gold);
+	color: #1d1405;
+	font-family: var(--font-mono);
+	font-size: 20cqi;
+	font-weight: 700;
+}
+
+.solitaire__slot--spent span {
+	padding: 0 6cqi;
+	color: var(--muted);
+	font-size: 15cqi;
+	line-height: 1.15;
+	text-align: center;
+}
+
+.solitaire__slot--recycle {
+	border: 1px solid var(--gold);
+	color: var(--gold);
+	opacity: 1;
+
+	span {
+		transition: transform 0.4s var(--ease-out);
+	}
+}
+
+@media (hover: hover) {
+	.solitaire__stack:hover {
+		filter: brightness(1.15);
+	}
+
+	.solitaire__slot--recycle:hover span {
+		transform: rotate(-180deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.solitaire__slot--recycle span {
+		transition: none;
+	}
+
+	.solitaire__stack,
+	.solitaire__stock {
+		transform: none;
+	}
+}
+
+// Phones, upright or on their side: the game gets the whole screen (no site header or footer) and the table takes
+// the height that is left. Cards size from the table's width; the columns fan by --peek, which shrinks as the
+// deepest column grows (--depth, set by the app) so a long column still fits, down to a strip that shows the corner.
+$phone: "(max-width: #{$breakpoint-phone})";
+$phone-flat: "(orientation: landscape) and (max-height: 500px)";
+
+@media #{$phone}, #{$phone-flat} {
+	body:has([data-solitaire]) {
+		.site-header,
+		.site-footer,
+		.back-to-top {
+			display: none;
+		}
+	}
+
+	.chat[data-solitaire] {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		width: 100%;
+		max-width: none;
+		height: 100dvh;
+		min-height: 0;
+		padding:
+			max(8px, env(safe-area-inset-top))
+			max(8px, env(safe-area-inset-right))
+			max(8px, env(safe-area-inset-bottom))
+			max(8px, env(safe-area-inset-left));
+
+		.chat__button {
+			min-height: 40px;
+			padding: 0 14px;
+			font-size: 0.9rem;
+		}
+	}
+
+	.solitaire__back {
+		margin: 0;
+	}
+
+	.solitaire__game {
+		flex: 1 1 0;
+		grid-template-rows: auto auto minmax(0, 1fr) auto;
+		gap: 6px;
+		min-height: 0;
+		padding: 0; // not the 100px every <section> of the site gets
+	}
+
+	.solitaire__bar {
+		gap: 6px 8px;
+	}
+
+	.solitaire__title {
+		font-size: 1.3rem;
+	}
+
+	.solitaire__options summary {
+		display: inline-flex;
+	}
+
+	.solitaire__table {
+		--gap: 5px;
+		--cols: 7;
+		--card-h: calc((100cqi - (var(--cols) - 1) * var(--gap)) / var(--cols) * 1.4);
+
+		container-type: size;
+		gap: var(--gap);
+		align-content: start;
+		width: 100%;
+		height: 100%;
+		padding: 6px;
+		overflow-y: auto;
+		border-radius: 12px;
+		touch-action: manipulation;
+		overscroll-behavior: contain;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	// The room under the top row; units resolve against the table, the cards' nearest container.
+	.solitaire__column {
+		--room: calc(100cqb - 2 * var(--card-h) - var(--gap) - 8px);
+		--peek: clamp(15px, calc(var(--room) / max(1, var(--depth, 6))), calc(var(--card-h) * 0.4));
+	}
+
+	.solitaire__column > * + * {
+		margin-top: calc(var(--peek) - var(--card-h));
+	}
+
+	.solitaire__column > .solitaire__card--down + * {
+		margin-top: calc(var(--peek) / 2 - var(--card-h));
+	}
+
+	// A bigger corner index: on a phone it is most of what shows of a fanned card.
+	.solitaire__corner {
+		font-size: 28cqi;
+	}
+
+	.solitaire__status {
+		min-height: 1.3em;
+		font-size: 0.85rem;
+	}
+}
+
+// On its side: the controls are a slim column on the left; on the table the stock stands above the waste on the left
+// of the seven columns and the foundations two by two on their right, so the columns get the full height.
+@media #{$phone-flat} {
+	.chat[data-solitaire] {
+		position: relative;
+	}
+
+	.solitaire__back {
+		position: absolute;
+	}
+
+	.solitaire__game {
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		grid-template-columns: 9rem minmax(0, 1fr);
+		column-gap: 8px;
+		align-items: start;
+	}
+
+	.solitaire__bar {
+		flex-wrap: wrap;
+		grid-area: 1 / 1;
+		justify-content: start;
+		padding-top: 46px; // under the "All games" link
+
+		.chat__button {
+			flex: 1 0 100%;
+		}
+	}
+
+	.solitaire__title {
+		flex-basis: 100%;
+		font-size: 1.1rem;
+	}
+
+	.solitaire__stat {
+		font-size: 0.85rem;
+	}
+
+	// The options open in place and scroll inside the column.
+	.solitaire__options {
+		grid-area: 2 / 1;
+		max-height: 100%;
+		overflow-y: auto;
+
+		summary {
+			width: 100%;
+		}
+	}
+
+	.solitaire__choice {
+		padding: 0.5rem;
+		font-size: 0.85rem;
+	}
+
+	.solitaire__table {
+		--cols: 10;
+
+		grid-template-rows: auto auto minmax(0, 1fr);
+		grid-template-columns: repeat(10, minmax(0, 1fr));
+		grid-area: 1 / 2 / 3;
+		align-self: stretch;
+	}
+
+	.solitaire__table > :first-child {
+		grid-area: 1 / 1;
+	}
+
+	@for $i from 0 through 3 {
+		.solitaire__table > :nth-child(#{$i + 3}) {
+			grid-area: #{1 + math.div($i - $i % 2, 2)} / #{9 + $i % 2};
+		}
+	}
+
+	@for $i from 0 through 6 {
+		.solitaire__table > :nth-child(#{$i + 7}) {
+			grid-area: 1 / #{2 + $i} / 4;
+		}
+	}
+
+	.solitaire__column {
+		--room: calc(100cqb - var(--card-h) - 8px);
+	}
+
+	// One cell wide: draw three fans its cards downwards.
+	.solitaire__waste {
+		grid-area: 2 / 1;
+
+		> * {
+			width: 100%;
+		}
+	}
+
+	.solitaire__fan--1 {
+		top: 22%;
+		left: 0;
+	}
+
+	.solitaire__fan--2 {
+		top: 44%;
+		left: 0;
+	}
+
+	.solitaire__status {
+		grid-area: 3 / 1 / auto / -1;
+		overflow: hidden;
+		text-align: start;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}

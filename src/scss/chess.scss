@@ -1,0 +1,494 @@
+// Chess page (/games/chess/). Only the game's own styles: panels, forms and buttons come from chat.scss, loaded with it.
+@use "tokens" as *;
+
+// The board is the same in both themes: warm sand and moonlit slate, the site's sun and moon.
+$square-light: #efe2c6;
+$square-dark: #5d6b8f;
+$frame: #1a1f2e;
+
+// The outline of each side's pieces (their fill is a gradient in ChessPieces.js): a dark line round the ivory, a
+// light rim round the charcoal, so both read on both squares.
+$piece-white-line: #2b2418;
+$piece-black-line: #c9cdd8;
+$check: #ff4f5e;
+
+// A phone held sideways: the board on the left at the full height of the screen, everything else beside it.
+$landscape-phone: "(orientation: landscape) and (max-height: 540px)";
+
+// The game has the whole window: no header, footer or back-to-top button of the site on this page.
+body:has([data-chess]) {
+	.site-header,
+	.site-footer,
+	.back-to-top {
+		display: none;
+	}
+}
+
+.chat[data-chess] {
+	gap: 0;
+	width: 100%;
+	max-width: none;
+	min-height: 100dvh;
+	padding: 0;
+
+	// Messages float over the game instead of taking a line of it.
+	.chat__status {
+		position: fixed;
+		top: calc(10px + env(safe-area-inset-top));
+		left: 50%;
+		z-index: 60;
+		max-width: calc(100% - 24px);
+		min-height: 0;
+		padding: 8px 16px;
+		transform: translateX(-50%);
+		border-radius: 999px;
+		background: rgb(0 0 0 / 80%);
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	[data-view="auth"] {
+		width: min(560px, calc(100% - 24px));
+		margin: clamp(16px, 6vh, 48px) auto;
+	}
+}
+
+.chess {
+	&__lobby {
+		display: grid;
+		gap: 18px;
+		width: min(860px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+		margin: clamp(16px, 6vh, 48px) auto;
+		padding-bottom: env(safe-area-inset-bottom);
+
+		@media (min-width: $breakpoint-phone + 1) {
+			grid-template-columns: 1fr 1fr;
+			align-items: start;
+		}
+	}
+
+	// "All games": the way out of a page without the site's header.
+	&__back {
+		grid-column: 1 / -1;
+	}
+
+	// Phones first: a column of the room's name, the turn, the board (as wide as the screen allows, keeping room for
+	// the moves) and, below it, the moves, which take what height is left, and the buttons.
+	// Doubled class: wins over .chat__panel whichever stylesheet loads last.
+	&__game.chat__panel {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-height: 100dvh;
+		padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+		border: 0;
+		border-radius: 0;
+		touch-action: manipulation;
+
+		h2 {
+			font-size: clamp(1.15rem, 4vw, 1.5rem);
+		}
+
+		@media (min-width: $breakpoint-phone + 1) {
+			gap: 8px;
+			padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+		}
+	}
+
+	&__turn {
+		min-height: 1.55em;
+		color: var(--text);
+		font-weight: 600;
+	}
+
+	// The board with the players above and below it and, beside it (below it on a phone), the moves.
+	&__play {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 8px;
+		align-items: center;
+
+		@media (min-width: $breakpoint-tablet + 1) {
+			display: grid;
+			grid-template-columns: auto 260px;
+			gap: 16px;
+			align-items: start;
+			justify-content: center;
+		}
+	}
+
+	&__main {
+		display: grid;
+		gap: 4px;
+
+		// As large as the window allows, keeping room for the texts above and the moves and buttons below.
+		width: min(100%, calc(100dvh - 310px), 680px);
+		min-width: min(100%, 280px);
+
+		@media (min-width: $breakpoint-tablet + 1) {
+			gap: 6px;
+			width: min(calc(100vw - 320px), calc(100dvh - 230px), 680px);
+		}
+	}
+
+	&__player {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 1.8em;
+		padding: 2px 10px;
+		border-left: 3px solid transparent;
+		color: var(--muted);
+
+		&--turn {
+			border-left-color: var(--gold);
+			color: var(--text);
+			font-weight: 650;
+		}
+	}
+
+	&__taken {
+		display: flex;
+		flex-wrap: wrap;
+
+		.chess__piece {
+			width: 1.35rem;
+			height: 1.35rem;
+		}
+	}
+
+	// Always a square of 64 equal squares: the height follows the width, the 8 tracks share it, and nothing in a
+	// square (a piece, a coordinate, a mark) has a size of its own that could stretch it.
+	&__board {
+		display: grid;
+		grid-template-rows: repeat(8, minmax(0, 1fr));
+		grid-template-columns: repeat(8, minmax(0, 1fr));
+		box-sizing: border-box;
+		width: 100%;
+		height: auto;
+		aspect-ratio: 1;
+		overflow: hidden;
+		padding: 4px;
+		border-radius: 10px;
+		background: $frame;
+		box-shadow: 0 0 0 1px var(--glass-border), 0 24px 48px -24px rgb(0 0 0 / 70%);
+		container-type: inline-size;
+
+		@media (min-width: $breakpoint-phone + 1) {
+			padding: 6px;
+		}
+	}
+
+	&__square {
+		position: relative;
+		display: grid;
+		place-items: center;
+		min-width: 0;
+		min-height: 0;
+		padding: 0;
+		overflow: hidden;
+		border: 0;
+		background: $square-light;
+		cursor: pointer;
+		font-size: 0;
+		line-height: 1;
+		touch-action: manipulation;
+
+		&--dark {
+			background: $square-dark;
+		}
+
+		// The coordinates on the left column and the bottom row (set by ChessApp.js as the board turns).
+		&::before,
+		&::after {
+			position: absolute;
+			color: $frame;
+			font-family: var(--font-mono);
+			font-size: 2.4cqi;
+			font-weight: 700;
+			opacity: 0.7;
+			pointer-events: none;
+		}
+
+		&::before {
+			top: 3%;
+			left: 5%;
+			content: attr(data-rank);
+		}
+
+		&::after {
+			right: 5%;
+			bottom: 2%;
+			content: attr(data-file);
+		}
+
+		&--dark::before,
+		&--dark::after {
+			color: $square-light;
+		}
+
+		&--last {
+			box-shadow: inset 0 0 0 100vmax rgb(255 214 90 / 38%);
+		}
+
+		&--check {
+			background-image: radial-gradient(circle, $check 0 30%, rgb(255 79 94 / 50%) 55%, transparent 75%);
+		}
+
+		&--selected {
+			box-shadow: inset 0 0 0 100vmax rgb(255 214 90 / 55%), inset 0 0 0 3px var(--gold);
+		}
+
+		// Where the picked piece may go: a dot, or a ring around a piece it would take.
+		&--target {
+			background-image: radial-gradient(circle, rgb(20 24 36 / 45%) 0 15%, transparent 17%);
+		}
+
+		&--capture {
+			background-image: radial-gradient(circle, transparent 0 62%, rgb(20 24 36 / 45%) 64%);
+		}
+
+		&:focus-visible {
+			z-index: 1;
+			outline: 3px solid var(--pink);
+			outline-offset: -3px;
+		}
+
+		@media (hover: hover) {
+			&--target:hover {
+				box-shadow: inset 0 0 0 3px var(--gold);
+			}
+		}
+	}
+
+	// A piece (an SVG of ChessPieces.js): as large as its square allows, its outline in the colour of its side.
+	&__piece {
+		display: block;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+		filter: drop-shadow(0 0.06em 0.05em rgb(0 0 0 / 45%));
+		pointer-events: none;
+		transition: transform 0.15s var(--ease-out);
+
+		&--w {
+			color: $piece-white-line;
+		}
+
+		&--b {
+			color: $piece-black-line;
+		}
+	}
+
+	&__square &__piece {
+		position: absolute;
+		inset: 4%;
+		width: 92%;
+		height: 92%;
+		font-size: 2.2cqi;
+	}
+
+	&__square--selected &__piece {
+		transform: scale(1.1);
+	}
+
+	// On a phone as wide as the board, filling the height left under it.
+	&__side {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 8px;
+		width: min(100%, calc(100dvh - 310px), 680px);
+		min-width: min(100%, 280px);
+
+		@media (min-width: $breakpoint-tablet + 1) {
+			display: grid;
+			gap: 10px;
+			align-content: start;
+			width: auto;
+			min-width: 0;
+		}
+	}
+
+	&__moves-title {
+		margin: 0;
+		font-size: 1rem;
+	}
+
+	// The moves in pairs, numbered by the list.
+	&__moves {
+		flex: 1 1 0;
+		min-height: 3.6em;
+		margin: 0;
+		padding: 6px 6px 6px 2.6em;
+		overflow-y: auto;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--glass-bg);
+		font-family: var(--font-mono);
+		font-size: 0.9rem;
+		font-variant-numeric: tabular-nums;
+
+		@media (min-width: $breakpoint-tablet + 1) {
+			max-height: 50dvh;
+		}
+
+		li {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			padding: 1px 0;
+		}
+
+		li::marker {
+			color: var(--muted);
+		}
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+
+		> * {
+			flex: 1 1 auto;
+
+			@media (min-width: $breakpoint-tablet + 1) {
+				flex: none;
+			}
+		}
+	}
+
+	// The choice of piece for a pawn on the last rank, over the board.
+	&__promotion {
+		position: fixed;
+		top: 50%;
+		left: 50%;
+		z-index: 70;
+		display: grid;
+		gap: 12px;
+		justify-items: center;
+		padding: 16px 20px;
+		transform: translate(-50%, -50%);
+		border: 1px solid var(--glass-border);
+		border-radius: 14px;
+		background: var(--panel);
+		box-shadow: 0 30px 80px -20px rgb(0 0 0 / 80%);
+
+		&[hidden] {
+			display: none;
+		}
+
+		p {
+			margin: 0;
+			font-weight: 650;
+		}
+	}
+
+	&__choices {
+		display: flex;
+		gap: 8px;
+	}
+
+	&__choice {
+		width: 56px;
+		height: 56px;
+		border: 2px solid var(--line);
+		border-radius: 10px;
+		padding: 4px;
+		background: $square-light;
+		cursor: pointer;
+
+		&:hover,
+		&:focus-visible {
+			border-color: var(--gold);
+			outline: none;
+		}
+	}
+}
+
+// The pieces' drawings and fills, added to the page once (see ChessPieces.js): takes no room.
+.chess__sprite {
+	position: absolute;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+}
+
+// Sideways: the board fills the height on the left; the name, the turn, the players, the moves and the buttons
+// stack up on the right. The wrappers of the board and of the moves step aside so all of it shares one grid.
+@media #{$landscape-phone} {
+	.chess {
+		&__game.chat__panel {
+			display: grid;
+			grid-template-rows: auto auto auto auto minmax(0, 1fr);
+			grid-template-columns: auto minmax(0, 1fr);
+			gap: 6px 16px;
+			align-content: start;
+			height: 100dvh;
+			min-height: 0;
+			padding-block: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-bottom));
+
+			> * {
+				grid-column: 2;
+			}
+		}
+
+		&__play,
+		&__main {
+			display: contents;
+		}
+
+		&__board {
+			grid-row: 1 / -1;
+			grid-column: 1;
+			align-self: center;
+			width: min(calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), calc(100vw - 300px));
+		}
+
+		&__player {
+			grid-column: 2;
+		}
+
+		&__player[data-player="them"] {
+			grid-row: 3;
+		}
+
+		&__player[data-player="you"] {
+			grid-row: 4;
+		}
+
+		&__side {
+			display: flex;
+			grid-row: 5;
+			grid-column: 2;
+			width: auto;
+			min-width: 0;
+			min-height: 0;
+		}
+
+		&__moves {
+			min-height: 2.4em;
+			max-height: none;
+		}
+
+		&__actions > * {
+			flex: 1 1 auto;
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.chess__piece {
+		transition: none;
+	}
+}

@@ -183,7 +183,7 @@ body:has([data-dominoes]) {
 
 	// The game fills the window: its texts and the hands take what they need, the table gets the rest.
 	&__game {
-		grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+		grid-template-rows: auto auto auto minmax(0, 1fr) auto;
 		gap: 8px;
 		height: 100dvh;
 		padding: 10px 12px;
@@ -195,8 +195,10 @@ body:has([data-dominoes]) {
 	}
 
 	&__score {
+		flex: 1;
 		font-variant-numeric: tabular-nums;
 		font-weight: 750;
+		text-align: center;
 	}
 
 	&__turn {
@@ -205,22 +207,105 @@ body:has([data-dominoes]) {
 		font-weight: 600;
 	}
 
-	&__hint {
-		color: var(--muted);
-		font-size: 0.85rem;
+	// The header's right end: the pile, Instructions and Leave.
+	&__top {
+		display: flex;
+		gap: 10px;
+		align-items: center;
 	}
 
-	// The table and, beside it (below it on a phone), the pile.
+	&__pile {
+		display: flex;
+		gap: 4px;
+		align-items: center;
+	}
+
+	&__icon {
+		display: none;
+		font-weight: 800;
+	}
+
+	// How to play, over the game.
+	&__help {
+		width: min(560px, calc(100% - 24px));
+		max-height: min(86dvh, 640px);
+		padding: 0;
+		overscroll-behavior: contain;
+		border: 1px solid var(--border, rgb(255 255 255 / 15%));
+		border-radius: 16px;
+		background: var(--surface, #15171c);
+		color: var(--text);
+
+		&::backdrop {
+			background: rgb(0 0 0 / 65%);
+		}
+
+		// Focused when the dialog opens (autofocus), so its text starts at the top; it is no control to outline.
+		h2 {
+			margin: 0 0 10px;
+			font-size: 1.25rem;
+			outline: none;
+		}
+
+		ul {
+			display: grid;
+			gap: 8px;
+			margin: 0 0 16px;
+			padding-left: 1.2em;
+			line-height: 1.45;
+		}
+
+		form {
+			display: flex;
+			justify-content: flex-end;
+		}
+	}
+
+	// The padding lives here: a click on the dialog itself is a click on its backdrop (DominoesApp.js closes it).
+	&__help-body {
+		padding: 20px;
+	}
+
+	// The table, with its buttons floating in its top right corner, where the leaning table leaves room.
 	&__play {
+		position: relative;
 		display: grid;
-		grid-template-rows: minmax(0, 1fr) auto;
-		gap: 12px;
 		min-width: 0;
 		min-height: 0;
+	}
 
-		@media (min-width: $breakpoint-tablet + 1) {
-			grid-template-rows: minmax(0, 1fr);
-			grid-template-columns: minmax(0, 1fr) 230px;
+	&__tools {
+		position: absolute;
+		top: 0;
+		right: 0;
+		z-index: 5;
+		display: flex;
+		gap: 6px;
+		align-items: center;
+	}
+
+	// A small round button: an icon, its short name beside it on a big screen, its full name for screen readers.
+	&__tool {
+		display: inline-flex;
+		gap: 6px;
+		align-items: center;
+		justify-content: center;
+		min-width: 36px;
+		min-height: 36px;
+		padding: 0 12px 0 8px;
+		font-size: 0.85rem;
+
+		&[hidden] {
+			display: none;
+		}
+
+		svg {
+			width: 20px;
+			height: 20px;
+			fill: none;
+			stroke: currentcolor;
+			stroke-width: 2;
+			stroke-linecap: round;
 		}
 	}
 
@@ -342,21 +427,6 @@ body:has([data-dominoes]) {
 		}
 	}
 
-	&__side {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		align-items: flex-start;
-
-		// A big pile scrolls in its corner instead of taking the table's room.
-		max-height: 24dvh;
-		overflow: auto;
-
-		@media (min-width: $breakpoint-tablet + 1) {
-			max-height: none;
-		}
-	}
-
 	&__count {
 		font-variant-numeric: tabular-nums;
 		font-weight: 750;
@@ -366,18 +436,21 @@ body:has([data-dominoes]) {
 	// whole block is turned in space, so the stacks touch; each brick is a real box: its top and the two sides
 	// that face the viewer.
 	&__stacks {
-		--brick-w: 26px;
-		--brick-h: 52px;
-		--brick-thick: 8px;
+		--brick-w: 12px;
+		--brick-h: 24px;
+		--brick-thick: 4px;
 
+		// Two rows, growing sideways: the header stays one line high.
 		display: grid;
-		grid-template-columns: repeat(4, var(--brick-w));
+		grid-template-rows: repeat(2, var(--brick-h));
+		grid-auto-columns: var(--brick-w);
+		grid-auto-flow: column;
 
 		// A hair between the stacks, so each one is told from its neighbours.
 		gap: 1px;
 
 		// Turned, the block reaches out of its own box.
-		margin: 44px 34px 10px;
+		margin: 0 12px 0 8px;
 		transform: rotateX(56deg) rotateZ(28deg);
 		transform-style: preserve-3d;
 	}
@@ -455,8 +528,11 @@ body:has([data-dominoes]) {
 		touch-action: none;
 		transition: transform 0.15s var(--ease-out);
 
-		&:hover:enabled {
-			transform: translateY(-6px);
+		// Only a real pointer hovers: a tap would leave the domino lifted.
+		@media (hover: hover) {
+			&:hover:enabled {
+				transform: translateY(-6px);
+			}
 		}
 
 		&:focus-visible {
@@ -472,5 +548,197 @@ body:has([data-dominoes]) {
 		@media (prefers-reduced-motion: reduce) {
 			transition: none;
 		}
+	}
+}
+
+// Phones and small tablets, held upright or on their side: the whole game on one screen, without scrolling the
+// page and without asking to turn the phone. The table gets every pixel the rest does not need; the hand is
+// always below it (upright) or beside it (on its side). Stronger selectors: chat.scss is loaded after this file.
+@media (width <= $breakpoint-tablet), (height <= 500px) {
+	.chat[data-dominoes] {
+		[data-view="auth"],
+		.dominoes__lobby {
+			margin: max(16px, env(safe-area-inset-top)) auto 16px;
+		}
+
+		.dominoes__game {
+			grid-template:
+				"head" auto
+				"turn" auto
+				"opponent" auto
+				"play" minmax(0, 1fr)
+				"hand" auto
+				/ minmax(0, 1fr);
+			gap: 6px 8px;
+			padding:
+				max(6px, env(safe-area-inset-top))
+				max(8px, env(safe-area-inset-right))
+				max(6px, env(safe-area-inset-bottom))
+				max(8px, env(safe-area-inset-left));
+			border: 0;
+			border-radius: 0;
+			touch-action: manipulation;
+
+			> .chat__room-header {
+				grid-area: head;
+				flex-wrap: nowrap;
+				gap: 8px;
+
+				h2 {
+					overflow: hidden;
+					min-width: 0;
+					font-size: 1.1rem;
+					text-overflow: ellipsis;
+					white-space: nowrap;
+				}
+			}
+
+			> .dominoes__turn {
+				grid-area: turn;
+				align-self: center;
+				font-size: 0.9rem;
+			}
+
+			> .dominoes__hand--opponent {
+				grid-area: opponent;
+			}
+
+			> .dominoes__play {
+				grid-area: play;
+			}
+
+			> .dominoes__hand:not(.dominoes__hand--opponent) {
+				grid-area: hand;
+			}
+		}
+
+		.chat__button {
+			min-height: 40px;
+			padding: 0 12px;
+			font-size: 0.9rem;
+		}
+
+		// Only the icons: their names stay for screen readers and in the tooltips.
+		.dominoes__help-button,
+		.dominoes__tool {
+			min-width: 40px;
+			padding: 0;
+		}
+	}
+
+	.dominoes {
+		&__score {
+			flex: 1;
+			min-width: 0;
+			font-size: 0.8rem;
+			text-align: right;
+		}
+
+		&__top {
+			gap: 6px;
+		}
+
+		&__help {
+			font-size: 0.9rem;
+		}
+
+		&__help-body {
+			padding: 16px;
+		}
+
+		&__label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		&__icon {
+			display: inline;
+		}
+
+		&__tools {
+			flex-direction: column;
+			align-items: flex-end;
+		}
+
+		&__scene {
+			padding: 0 2%;
+		}
+
+		&__board {
+			border-width: 8px;
+			border-radius: 16px;
+			box-shadow:
+				inset 0 0 0 2px rgb(0 0 0 / 35%),
+				inset 0 0 40px rgb(0 0 0 / 45%),
+				0 6px 0 #3d2713,
+				0 12px 18px rgb(0 0 0 / 55%);
+		}
+
+		&__stacks {
+			display: none;
+		}
+
+		&__hand {
+			gap: 6px;
+			justify-content: center;
+			min-height: 0;
+
+			.domino {
+				--u: 36px;
+			}
+
+			&--opponent {
+				gap: 3px;
+				justify-content: flex-start;
+
+				.domino {
+					--u: 14px;
+				}
+			}
+		}
+	}
+}
+
+// On its side the phone is wide and low: the table takes the left, the texts and the hand the right.
+@media (height <= 500px) and (orientation: landscape) {
+	.chat[data-dominoes] .dominoes__game {
+		grid-template:
+			"play head" auto
+			"play turn" auto
+			"play opponent" auto
+			"play hand" minmax(0, 1fr) / minmax(0, 1fr) clamp(200px, 34vw, 300px);
+
+		// A narrow column: the score goes under the name and the buttons.
+		> .chat__room-header {
+			flex-wrap: wrap;
+			row-gap: 2px;
+
+			h2 {
+				flex: 1;
+			}
+
+			.dominoes__score {
+				flex-basis: 100%;
+				order: 1;
+				text-align: left;
+			}
+		}
+
+		> .dominoes__hand:not(.dominoes__hand--opponent) {
+			align-content: start;
+			overflow-y: auto;
+		}
+	}
+
+	.dominoes__hand .domino {
+		--u: 32px;
+	}
+
+	.dominoes__hand--opponent .domino {
+		--u: 12px;
 	}
 }

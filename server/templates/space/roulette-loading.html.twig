@@ -1,0 +1,20 @@
+{# Shown over the 3D roulette until its first picture is drawn (src/space/loading.js takes it away). Its style is here,
+   not in the page's CSS, so that it shows with the first bytes of the page. If the game never draws (an error, logged
+   in the console), it gives up after 20 s and lets the page be seen. #}
+<style>
+	.roulette-loading { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: radial-gradient(circle at 50% 45%, #10301c, #050c08 70%); color: #f1d58a; font: 600 15px/1.2 Georgia, serif; letter-spacing: 0.18em; text-transform: uppercase; transition: opacity 0.5s ease, visibility 0.5s; animation: roulette-loading-give-up 0.5s 20s forwards; }
+	.roulette-loading--done { opacity: 0; visibility: hidden; }
+	.roulette-loading__wheel { position: relative; width: 96px; height: 96px; border-radius: 50%; background: radial-gradient(circle, #6b3a14 0 30%, transparent 31%), repeating-conic-gradient(#b3122a 0 9.47deg, #111 9.47deg 18.95deg); box-shadow: 0 0 0 6px #c99a2e, 0 0 0 9px #6b4a12, 0 0 34px 10px rgba(241, 213, 138, 0.25); animation: roulette-loading-turn 2.4s linear infinite; }
+	.roulette-loading__wheel::after { content: ""; position: absolute; inset: 41%; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3c4, #c99a2e 60%, #6b4a12); }
+	.roulette-loading__ball { position: absolute; inset: -16px; animation: roulette-loading-turn 1.2s linear infinite reverse; }
+	.roulette-loading__ball::before { content: ""; position: absolute; top: 0; left: 50%; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #c8c8c8 70%, #8a8a8a); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+	.roulette-loading__text::after { content: ""; animation: roulette-loading-dots 1.5s steps(4) infinite; }
+	@keyframes roulette-loading-turn { to { transform: rotate(360deg); } }
+	@keyframes roulette-loading-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+	@keyframes roulette-loading-give-up { to { opacity: 0; visibility: hidden; } }
+	@media (prefers-reduced-motion: reduce) { .roulette-loading__wheel, .roulette-loading__ball, .roulette-loading__text::after { animation: none; } }
+</style>
+<div class="roulette-loading" role="status" aria-live="polite">
+	<div class="roulette-loading__wheel" aria-hidden="true"><span class="roulette-loading__ball"></span></div>
+	<span class="roulette-loading__text">{{ label|default('Setting the table') }}</span>
+</div>
