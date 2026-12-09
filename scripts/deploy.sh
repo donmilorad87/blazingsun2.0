@@ -21,7 +21,7 @@ fi
 : "${DB_HOST:?missing}" "${DB_PORT:?missing}" "${DB_NAME:?missing}" "${DB_USER:?missing}" "${DB_PASSWORD:?missing}" "${MIGRATION_TOKEN:?missing}"
 SITE_URL="${SITE_URL:-https://blazingsun.space}"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
-for required in dist/asset-manifest.json dist/.htaccess dist/maintenance.php dist/api/index.php dist/api/page.php dist/api/.htaccess hub/server.mjs; do
+for required in dist/asset-manifest.json dist/.htaccess dist/maintenance.php dist/api/index.php dist/api/page.php dist/api/.htaccess dist/api/bin/check-platform.php hub/server.mjs; do
 	# The .htaccess files route the page and /api/* to PHP; without them every page is a 404 (one was once lost in a CI artifact).
 	[[ -f "$required" ]] || { echo "dist/ is incomplete: $required is missing — run npm run build first" >&2; exit 1; }
 done
@@ -46,6 +46,12 @@ on_exit() {
 }
 trap on_exit EXIT
 scripts/write-api-config.sh dist/api/config/config.php
+
+echo "▶ Checking the server's PHP (extensions, GD formats)"
+# Only the checker and its class are sent first; a PHP without e.g. GD stops the deploy before the site changes.
+rsync -rlzR --no-perms --no-owner --no-group --chmod=D755,F644 -e "ssh ${ssh_opts[*]}" \
+	dist/./api/bin/check-platform.php dist/./api/src/Platform.php "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
+remote "php api/bin/check-platform.php"
 
 echo "▶ Maintenance mode on"
 remote "touch .maintenance"

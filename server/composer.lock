@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7b2fd051ec6fcf7ba148347d55cdff4b",
+    "content-hash": "51a54b4138e3d9868d59003b3a141f20",
     "packages": [
         {
             "name": "symfony/deprecation-contracts",
@@ -624,7 +624,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-15T19:58:26+00:00"
+            "time": "2026-11-15T19:58:26+00:00",
+            "published-time": "2026-11-15T19:58:39+00:00"
         },
         {
             "name": "phpunit/php-code-coverage",
@@ -2116,12 +2117,15 @@
     "prefer-lowest": false,
     "platform": {
         "php": ">=8.5",
+        "ext-ctype": "*",
         "ext-dom": "*",
+        "ext-gd": "*",
         "ext-json": "*",
+        "ext-mbstring": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
         "ext-uri": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

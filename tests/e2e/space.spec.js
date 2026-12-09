@@ -112,189 +112,195 @@ test( 'the roulette is played in a frame of the site with the credits of the acc
 	expect( errors ).toEqual( [] );
 } );
 
-test( 'Roulette 2 is the roulette with its wheel in 3D: the same game, account and API', async ( { page } ) => {
-	test.setTimeout( 240_000 ); // the whole spin is drawn in software here, beside other tests
-	const errors = [];
-	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
-	await page.goto( '/games/roulette-2/' );
-	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-3d' );
-	await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
-	const wheel = game.locator( '#wheelCanvas' );
-	await expect( wheel ).toBeVisible();
-	// The canvas on the page is the 3D one (WebGL, wider than high); the game's flat drawing is its texture.
-	expect( await wheel.evaluate( ( canvas ) => [ canvas.getContext( '2d' ), canvas.clientWidth > canvas.clientHeight ] ) ).toEqual( [ null, true ] );
-	// Something was drawn: the middle of the view is the lit wheel, not the empty room.
-	const lit = await wheel.evaluate( ( canvas, element ) => {
-		element.renderCanvasWheel();
-		const copy = Object.assign( document.createElement( 'canvas' ), { width: canvas.width, height: canvas.height } ).getContext( '2d' );
-		copy.drawImage( canvas, 0, 0 );
-		return copy.getImageData( canvas.width / 2, canvas.height / 2, 1, 1 ).data[ 3 ];
-	}, await game.elementHandle() );
-	expect( lit ).toBe( 255 );
-	// The ball is thrown (BallPhysics.js) and comes to rest in the pocket of the number the server drew.
-	expect( await game.evaluate( async ( element ) => {
-		await element.animateWheel( '17' );
-		const slice = Math.PI * 2 / 38;
-		const pocket = Math.floor( ( ( element.ballAngleOffset + Math.PI / 2 ) / slice % 38 + 38 ) % 38 );
-		return [ element.ballLanded, element.wheelOrder[ pocket ] ];
-	} ) ).toEqual( [ true, '17' ] ); // (it may have dropped through the trapdoor by now: frames are slow here)
-	// The info panel is cut off the table's canvas and shown under it, as wide as the game.
-	const panel = game.locator( 'canvas.info-panel' );
-	await expect( panel ).toBeVisible();
-	expect( await panel.evaluate( ( canvas ) => canvas.getBoundingClientRect().top >= canvas.getRootNode().querySelector( '#rouletteBoard' ).getBoundingClientRect().bottom - 1 ) ).toBe( true );
-	// Playing needs the account, as in the roulette.
-	await game.locator( '#addCreditsBtn' ).click();
-	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette-2\/$/ );
-	expect( errors ).toEqual( [] );
-} );
+// The three 3D wheels are drawn in software here: side by side they starve each other past their timeouts, so they
+// run one after another (in one worker; a failure does not skip the others).
+test.describe( 'roulette in 3D', () => {
+	test.describe.configure( { mode: 'default' } );
+
+	test( 'Roulette 2 is the roulette with its wheel in 3D: the same game, account and API', async ( { page } ) => {
+		test.setTimeout( 240_000 ); // the whole spin is drawn in software here, beside other tests
+		const errors = [];
+		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+		await page.goto( '/games/roulette-2/' );
+		const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-3d' );
+		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
+		const wheel = game.locator( '#wheelCanvas' );
+		await expect( wheel ).toBeVisible();
+		// The canvas on the page is the 3D one (WebGL, wider than high); the game's flat drawing is its texture.
+		expect( await wheel.evaluate( ( canvas ) => [ canvas.getContext( '2d' ), canvas.clientWidth > canvas.clientHeight ] ) ).toEqual( [ null, true ] );
+		// Something was drawn: the middle of the view is the lit wheel, not the empty room.
+		const lit = await wheel.evaluate( ( canvas, element ) => {
+			element.renderCanvasWheel();
+			const copy = Object.assign( document.createElement( 'canvas' ), { width: canvas.width, height: canvas.height } ).getContext( '2d' );
+			copy.drawImage( canvas, 0, 0 );
+			return copy.getImageData( canvas.width / 2, canvas.height / 2, 1, 1 ).data[ 3 ];
+		}, await game.elementHandle() );
+		expect( lit ).toBe( 255 );
+		// The ball is thrown (BallPhysics.js) and comes to rest in the pocket of the number the server drew.
+		expect( await game.evaluate( async ( element ) => {
+			await element.animateWheel( '17' );
+			const slice = Math.PI * 2 / 38;
+			const pocket = Math.floor( ( ( element.ballAngleOffset + Math.PI / 2 ) / slice % 38 + 38 ) % 38 );
+			return [ element.ballLanded, element.wheelOrder[ pocket ] ];
+		} ) ).toEqual( [ true, '17' ] ); // (it may have dropped through the trapdoor by now: frames are slow here)
+		// The info panel is cut off the table's canvas and shown under it, as wide as the game.
+		const panel = game.locator( 'canvas.info-panel' );
+		await expect( panel ).toBeVisible();
+		expect( await panel.evaluate( ( canvas ) => canvas.getBoundingClientRect().top >= canvas.getRootNode().querySelector( '#rouletteBoard' ).getBoundingClientRect().bottom - 1 ) ).toBe( true );
+		// Playing needs the account, as in the roulette.
+		await game.locator( '#addCreditsBtn' ).click();
+		await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette-2\/$/ );
+		expect( errors ).toEqual( [] );
+	} );
 
 
-test( 'Roulette 3 is one table: the wheel and the betting table on the same felt, bet on where it is clicked', async ( { page }, testInfo ) => {
-	test.skip( testInfo.project.name !== 'desktop', 'one table on wide screens only; narrow ones have the page of Roulette 2' );
-	test.setTimeout( 240_000 ); // the scene is drawn in software here, beside other tests
-	const errors = [];
-	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
-	await page.setViewportSize( { width: 1440, height: 900 } );
-	await page.goto( '/games/roulette-3/' );
-	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
-	await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
-	const scene = game.locator( '#wheelCanvas' );
-	await expect( scene ).toBeVisible();
-	// The game's own table is not shown; the scene is as wide as the window.
-	await expect( game.locator( '#rouletteBoard' ) ).toBeHidden();
-	expect( await scene.evaluate( ( canvas ) => canvas.clientWidth ) ).toBe( 1440 );
-	// A click on the scene where number 17 lies on the felt is a bet on 17. The place is looked for on the right
-	// half of the scene, where the betting table lies, with the game's own geometry.
-	const placed = await game.evaluate( ( element ) => {
-		const canvas = element.shadowRoot.querySelector( '#wheelCanvas' );
-		const box = canvas.getBoundingClientRect();
-		const table = element.rouletteCanvas;
-		for ( let y = box.top; y < box.bottom; y += 6 ) {
-			for ( let x = box.left + box.width * 0.4; x < box.right; x += 6 ) {
-				const hit = element.wheel3d.pick( x, y );
-				const cell = hit && element.getBoardCell( hit.u * table.width, hit.v * table.height );
-				if ( cell && JSON.stringify( cell.targets ?? cell.numbers ?? [ cell.value ?? cell.number ] ) === '["17"]' ) {
-					const before = element.state.placements.length;
-					canvas.dispatchEvent( new MouseEvent( 'click', { clientX: x + 4, clientY: y + 4, bubbles: true } ) );
-					const bet = element.state.placements.at( -1 );
-					return [ element.state.placements.length - before, bet?.targets?.map( String ), x > box.left + box.width / 2, element.tableChips.map( ( chip ) => chip.layers.length ) ];
+	test( 'Roulette 3 is one table: the wheel and the betting table on the same felt, bet on where it is clicked', async ( { page }, testInfo ) => {
+		test.skip( testInfo.project.name !== 'desktop', 'one table on wide screens only; narrow ones have the page of Roulette 2' );
+		test.setTimeout( 240_000 ); // the scene is drawn in software here, beside other tests
+		const errors = [];
+		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await page.goto( '/games/roulette-3/' );
+		const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
+		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
+		const scene = game.locator( '#wheelCanvas' );
+		await expect( scene ).toBeVisible();
+		// The game's own table is not shown; the scene is as wide as the window.
+		await expect( game.locator( '#rouletteBoard' ) ).toBeHidden();
+		expect( await scene.evaluate( ( canvas ) => canvas.clientWidth ) ).toBe( 1440 );
+		// A click on the scene where number 17 lies on the felt is a bet on 17. The place is looked for on the right
+		// half of the scene, where the betting table lies, with the game's own geometry.
+		const placed = await game.evaluate( ( element ) => {
+			const canvas = element.shadowRoot.querySelector( '#wheelCanvas' );
+			const box = canvas.getBoundingClientRect();
+			const table = element.rouletteCanvas;
+			for ( let y = box.top; y < box.bottom; y += 6 ) {
+				for ( let x = box.left + box.width * 0.4; x < box.right; x += 6 ) {
+					const hit = element.wheel3d.pick( x, y );
+					const cell = hit && element.getBoardCell( hit.u * table.width, hit.v * table.height );
+					if ( cell && JSON.stringify( cell.targets ?? cell.numbers ?? [ cell.value ?? cell.number ] ) === '["17"]' ) {
+						const before = element.state.placements.length;
+						canvas.dispatchEvent( new MouseEvent( 'click', { clientX: x + 4, clientY: y + 4, bubbles: true } ) );
+						const bet = element.state.placements.at( -1 );
+						return [ element.state.placements.length - before, bet?.targets?.map( String ), x > box.left + box.width / 2, element.tableChips.map( ( chip ) => chip.layers.length ) ];
+					}
 				}
 			}
-		}
-		return 'number 17 is not on the scene';
+			return 'number 17 is not on the scene';
+		} );
+		// The chip stands on the 3D table.
+		expect( placed ).toEqual( [ 1, [ '17' ], true, [ 1 ] ] );
+		// The chips to choose from and the buttons are under the table, flat: a click on the fifth chip chooses 20.
+		const controls = game.locator( 'canvas.controls-panel' );
+		await expect( controls ).toBeVisible();
+		const chosen = await controls.evaluate( ( canvas, element ) => {
+			const box = canvas.getBoundingClientRect();
+			// The game spreads its ten chips from 120 to 1880 of 2000, on the row 1445 of the strip that starts at 1380.
+			const [ x, y ] = [ ( 120 + 4 * 1760 / 9 ) / 2000 * box.width, ( 1445 - 1380 ) / 260 * box.height ];
+			canvas.dispatchEvent( new MouseEvent( 'click', { clientX: box.left + x, clientY: box.top + y, bubbles: true } ) );
+			return element.getClickedChip( 120 + 4 * 1760 / 9, 1445 );
+		}, await game.elementHandle() );
+		expect( chosen ).toBe( 20 );
+		// A second chip on 17, of the value chosen now, makes the stack two chips high: a 1 under a 20.
+		const stack = await game.evaluate( ( element ) => {
+			const cell = element.tableChips[ 0 ];
+			const box = element.rouletteCanvas.getBoundingClientRect();
+			element.handleRouletteClick( { clientX: box.left + cell.u * box.width, clientY: box.top + cell.v * box.height } );
+			element.drawRouletteCanvas();
+			return [ element.state.placements.map( ( bet ) => bet.multiplier ), element.tableChips.map( ( chip ) => chip.layers.length ), new Set( element.tableChips[ 0 ].layers.map( ( layer ) => layer.u ) ).size ];
+		} );
+		expect( stack ).toEqual( [ [ 1, 20 ], [ 2 ], 2 ] );
+		// The wheel is not where the betting table is.
+		expect( await game.evaluate( ( element ) => element.wheel3d.pick( 300, 400 ) ) ).toBeNull();
+		// The table is looked at from elsewhere with the arrow keys; 0 brings the first view back.
+		const eye = () => game.evaluate( ( element ) => element.wheel3d.view.eye.map( ( value ) => Math.round( value * 100 ) ) );
+		const first = await eye();
+		await scene.focus();
+		await scene.press( 'ArrowRight' );
+		expect( ( await eye() )[ 0 ] ).toBeGreaterThan( first[ 0 ] );
+		// Dragged far, the camera goes all the way round the table; Shift with the arrows moves along it.
+		const box = await scene.boundingBox();
+		await page.mouse.move( box.x + box.width - 20, box.y + 40 );
+		await page.mouse.down();
+		await page.mouse.move( box.x + 20, box.y + 40, { steps: 4 } );
+		await page.mouse.up();
+		expect( await game.evaluate( ( element ) => [ element.look.turn > Math.PI / 2, element.state.placements.length ] ) ).toEqual( [ true, 2 ] );
+		const target = () => game.evaluate( ( element ) => element.scene.target.map( ( value ) => Math.round( value * 100 ) ) );
+		const looked = await target();
+		await scene.press( 'Shift+ArrowUp' );
+		expect( await target() ).not.toEqual( looked );
+		await scene.press( '0' );
+		expect( await eye() ).toEqual( first );
+		expect( await target() ).toEqual( [ 242, -50, 30 ] );
+		// The lamp is moved round the table and up with the light panel.
+		const lamp = () => game.evaluate( ( element ) => element.scene.lamp.map( ( value ) => Math.round( value ) ) );
+		const lit = await lamp();
+		await game.locator( '.light-panel summary' ).click();
+		await game.locator( '.light-panel input' ).first().fill( '90' );
+		await game.locator( '.light-panel input' ).nth( 1 ).fill( '4' );
+		expect( await lamp() ).toEqual( [ 2, 4, 6 ] );
+		expect( lit ).toEqual( [ 7, 9, -4 ] );
+		// Reset view: the camera and the lamp where they started.
+		await scene.press( 'Shift+ArrowUp' );
+		await game.getByRole( 'button', { name: /Reset the camera/ } ).click();
+		expect( [ await eye(), await target(), await lamp() ] ).toEqual( [ first, [ 242, -50, 30 ], lit ] );
+		expect( errors ).toEqual( [] );
 	} );
-	// The chip stands on the 3D table.
-	expect( placed ).toEqual( [ 1, [ '17' ], true, [ 1 ] ] );
-	// The chips to choose from and the buttons are under the table, flat: a click on the fifth chip chooses 20.
-	const controls = game.locator( 'canvas.controls-panel' );
-	await expect( controls ).toBeVisible();
-	const chosen = await controls.evaluate( ( canvas, element ) => {
-		const box = canvas.getBoundingClientRect();
-		// The game spreads its ten chips from 120 to 1880 of 2000, on the row 1445 of the strip that starts at 1380.
-		const [ x, y ] = [ ( 120 + 4 * 1760 / 9 ) / 2000 * box.width, ( 1445 - 1380 ) / 260 * box.height ];
-		canvas.dispatchEvent( new MouseEvent( 'click', { clientX: box.left + x, clientY: box.top + y, bubbles: true } ) );
-		return element.getClickedChip( 120 + 4 * 1760 / 9, 1445 );
-	}, await game.elementHandle() );
-	expect( chosen ).toBe( 20 );
-	// A second chip on 17, of the value chosen now, makes the stack two chips high: a 1 under a 20.
-	const stack = await game.evaluate( ( element ) => {
-		const cell = element.tableChips[ 0 ];
-		const box = element.rouletteCanvas.getBoundingClientRect();
-		element.handleRouletteClick( { clientX: box.left + cell.u * box.width, clientY: box.top + cell.v * box.height } );
-		element.drawRouletteCanvas();
-		return [ element.state.placements.map( ( bet ) => bet.multiplier ), element.tableChips.map( ( chip ) => chip.layers.length ), new Set( element.tableChips[ 0 ].layers.map( ( layer ) => layer.u ) ).size ];
-	} );
-	expect( stack ).toEqual( [ [ 1, 20 ], [ 2 ], 2 ] );
-	// The wheel is not where the betting table is.
-	expect( await game.evaluate( ( element ) => element.wheel3d.pick( 300, 400 ) ) ).toBeNull();
-	// The table is looked at from elsewhere with the arrow keys; 0 brings the first view back.
-	const eye = () => game.evaluate( ( element ) => element.wheel3d.view.eye.map( ( value ) => Math.round( value * 100 ) ) );
-	const first = await eye();
-	await scene.focus();
-	await scene.press( 'ArrowRight' );
-	expect( ( await eye() )[ 0 ] ).toBeGreaterThan( first[ 0 ] );
-	// Dragged far, the camera goes all the way round the table; Shift with the arrows moves along it.
-	const box = await scene.boundingBox();
-	await page.mouse.move( box.x + box.width - 20, box.y + 40 );
-	await page.mouse.down();
-	await page.mouse.move( box.x + 20, box.y + 40, { steps: 4 } );
-	await page.mouse.up();
-	expect( await game.evaluate( ( element ) => [ element.look.turn > Math.PI / 2, element.state.placements.length ] ) ).toEqual( [ true, 2 ] );
-	const target = () => game.evaluate( ( element ) => element.scene.target.map( ( value ) => Math.round( value * 100 ) ) );
-	const looked = await target();
-	await scene.press( 'Shift+ArrowUp' );
-	expect( await target() ).not.toEqual( looked );
-	await scene.press( '0' );
-	expect( await eye() ).toEqual( first );
-	expect( await target() ).toEqual( [ 242, -50, 30 ] );
-	// The lamp is moved round the table and up with the light panel.
-	const lamp = () => game.evaluate( ( element ) => element.scene.lamp.map( ( value ) => Math.round( value ) ) );
-	const lit = await lamp();
-	await game.locator( '.light-panel summary' ).click();
-	await game.locator( '.light-panel input' ).first().fill( '90' );
-	await game.locator( '.light-panel input' ).nth( 1 ).fill( '4' );
-	expect( await lamp() ).toEqual( [ 2, 4, 6 ] );
-	expect( lit ).toEqual( [ 7, 9, -4 ] );
-	// Reset view: the camera and the lamp where they started.
-	await scene.press( 'Shift+ArrowUp' );
-	await game.getByRole( 'button', { name: /Reset the camera/ } ).click();
-	expect( [ await eye(), await target(), await lamp() ] ).toEqual( [ first, [ 242, -50, 30 ], lit ] );
-	expect( errors ).toEqual( [] );
-} );
 
-test( 'Roulette 4 starts with a menu of tables: French, triple zero and mini have their own wheel, board and racetrack', async ( { page }, testInfo ) => {
-	test.skip( testInfo.project.name !== 'desktop', 'the table of Roulette 3, on wide screens' );
-	test.setTimeout( 240_000 ); // the scene is drawn in software here, beside other tests
-	const errors = [];
-	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
-	await page.setViewportSize( { width: 1440, height: 900 } );
-	await page.goto( '/games/roulette-4/' );
-	const frame = page.frameLocator( 'iframe.space__frame' );
-	await expect( frame.locator( '.roulette-menu__choice' ) ).toHaveCount( 4 );
-	// The loading screen goes once the menu, then the table's first picture, is there.
-	const loading = frame.locator( '.roulette-loading:not(.roulette-loading--done)' );
-	await expect( loading ).toHaveCount( 0 );
-	await frame.getByRole( 'link', { name: /French roulette/ } ).click();
-	await expect( page ).toHaveURL( /\/games\/roulette-4\/french\/$/ );
-	const game = frame.locator( 'mini-roulette-table' );
-	await expect( game.locator( '#wheelCanvas' ) ).toBeVisible();
-	await expect( loading ).toHaveCount( 0 );
-	const table = await game.evaluate( ( element ) => {
-		// A click in the band of Voisins, on one of its numbers and in the pill of Jeu zéro.
-		const zones = [ element.getRouletteZone( 1150, 380 ), element.getRouletteZone( 1050, 270 ), element.getRouletteZone( 1500, 380 ), element.getRouletteZone( 800, 380 ), element.getRouletteZone( 200, 380 ) ];
-		element.placeRouletteBet( 'voisins' );
-		const bd = element.boardDimensions;
-		const zero = element.getBoardCell( bd.startX + 20, bd.y + bd.totalHeight - 20 );
-		const four = element.getBoardCell( bd.numbersStartX - bd.gap / 2, bd.y + bd.totalHeight );
-		return { slots: element.wheelOrder.length, zones, cost: element.getTotalStake(), zero: zero?.key, four: four?.targets, slices: element.wheel3d.slots };
+	test( 'Roulette 4 starts with a menu of tables: French, triple zero and mini have their own wheel, board and racetrack', async ( { page }, testInfo ) => {
+		test.skip( testInfo.project.name !== 'desktop', 'the table of Roulette 3, on wide screens' );
+		test.setTimeout( 240_000 ); // the scene is drawn in software here, beside other tests
+		const errors = [];
+		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await page.goto( '/games/roulette-4/' );
+		const frame = page.frameLocator( 'iframe.space__frame' );
+		await expect( frame.locator( '.roulette-menu__choice' ) ).toHaveCount( 4 );
+		// The loading screen goes once the menu, then the table's first picture, is there.
+		const loading = frame.locator( '.roulette-loading:not(.roulette-loading--done)' );
+		await expect( loading ).toHaveCount( 0 );
+		await frame.getByRole( 'link', { name: /French roulette/ } ).click();
+		await expect( page ).toHaveURL( /\/games\/roulette-4\/french\/$/ );
+		const game = frame.locator( 'mini-roulette-table' );
+		await expect( game.locator( '#wheelCanvas' ) ).toBeVisible();
+		await expect( loading ).toHaveCount( 0 );
+		const table = await game.evaluate( ( element ) => {
+			// A click in the band of Voisins, on one of its numbers and in the pill of Jeu zéro.
+			const zones = [ element.getRouletteZone( 1150, 380 ), element.getRouletteZone( 1050, 270 ), element.getRouletteZone( 1500, 380 ), element.getRouletteZone( 800, 380 ), element.getRouletteZone( 200, 380 ) ];
+			element.placeRouletteBet( 'voisins' );
+			const bd = element.boardDimensions;
+			const zero = element.getBoardCell( bd.startX + 20, bd.y + bd.totalHeight - 20 );
+			const four = element.getBoardCell( bd.numbersStartX - bd.gap / 2, bd.y + bd.totalHeight );
+			return { slots: element.wheelOrder.length, zones, cost: element.getTotalStake(), zero: zero?.key, four: four?.targets, slices: element.wheel3d.slots };
+		} );
+		expect( table ).toEqual( { slots: 37, zones: [ 'voisins', 'voisins', 'zero', 'orphelins', 'tiers' ], cost: 9, zero: 'straight-0', four: [ '0', '1', '2', '3' ], slices: 37 } );
+		// The ball comes to rest in the pocket of the number the server drew, on the wheel of 37 pockets.
+		expect( await game.evaluate( async ( element ) => {
+			await element.animateWheel( '26' );
+			const slice = Math.PI * 2 / 37;
+			const pocket = Math.floor( ( ( element.ballAngleOffset + Math.PI / 2 ) / slice % 37 + 37 ) % 37 );
+			return [ element.ballLanded, element.wheelOrder[ pocket ] ];
+		} ) ).toEqual( [ true, '26' ] );
+		// The way back to the menu; the American table is Roulette 3's.
+		await frame.getByRole( 'link', { name: /Tables/ } ).click();
+		await frame.getByRole( 'link', { name: /American roulette/ } ).click();
+		expect( await game.evaluate( ( element ) => [ element.wheelOrder.length, element.getRouletteZone( 200, 380 ) ] ) ).toEqual( [ 38, 'doubleZero' ] );
+		// Triple zero: three zero cells, the trio below them, the American zones around its zeros.
+		await frame.getByRole( 'link', { name: /Tables/ } ).click();
+		await frame.getByRole( 'link', { name: /Triple zero roulette/ } ).click();
+		expect( await game.evaluate( ( element ) => {
+			const trio = element.zeroSpots().find( ( spot ) => spot.key === 'street-0-00-000' );
+			return [ element.wheelOrder.length, element.zeroCells().map( ( cell ) => element.getBoardCell( cell.x + cell.w / 2, cell.y + cell.h / 2 ).key ), element.getBoardCell( trio.x, trio.y ).key, element.getRouletteZone( 1850, 380 ), element.wheel3d.slots ];
+		} ) ).toEqual( [ 39, [ 'straight-000', 'straight-00', 'straight-0' ], 'street-0-00-000', 'tripleZero', 39 ] );
+		// Mini: a board of four columns, no dozens, a short racetrack with its own zones.
+		await frame.getByRole( 'link', { name: /Tables/ } ).click();
+		await frame.getByRole( 'link', { name: /Mini roulette/ } ).click();
+		expect( await game.evaluate( ( element ) => {
+			element.placeRouletteBet( 'sun' );
+			return [ element.wheelOrder.length, element.boardGrid()[ 0 ], element.getRouletteZone( 660, 1150 ), element.getRouletteZone( 680, 380 ), element.state.placements[ 0 ].targets, element.wheel3d.slots ];
+		} ) ).toEqual( [ 13, [ 3, 6, 9, 12 ], 'low', 'sun', [ '8', '9', '2', '7', '1' ], 13 ] );
+		expect( errors ).toEqual( [] );
 	} );
-	expect( table ).toEqual( { slots: 37, zones: [ 'voisins', 'voisins', 'zero', 'orphelins', 'tiers' ], cost: 9, zero: 'straight-0', four: [ '0', '1', '2', '3' ], slices: 37 } );
-	// The ball comes to rest in the pocket of the number the server drew, on the wheel of 37 pockets.
-	expect( await game.evaluate( async ( element ) => {
-		await element.animateWheel( '26' );
-		const slice = Math.PI * 2 / 37;
-		const pocket = Math.floor( ( ( element.ballAngleOffset + Math.PI / 2 ) / slice % 37 + 37 ) % 37 );
-		return [ element.ballLanded, element.wheelOrder[ pocket ] ];
-	} ) ).toEqual( [ true, '26' ] );
-	// The way back to the menu; the American table is Roulette 3's.
-	await frame.getByRole( 'link', { name: /Tables/ } ).click();
-	await frame.getByRole( 'link', { name: /American roulette/ } ).click();
-	expect( await game.evaluate( ( element ) => [ element.wheelOrder.length, element.getRouletteZone( 200, 380 ) ] ) ).toEqual( [ 38, 'doubleZero' ] );
-	// Triple zero: three zero cells, the trio below them, the American zones around its zeros.
-	await frame.getByRole( 'link', { name: /Tables/ } ).click();
-	await frame.getByRole( 'link', { name: /Triple zero roulette/ } ).click();
-	expect( await game.evaluate( ( element ) => {
-		const trio = element.zeroSpots().find( ( spot ) => spot.key === 'street-0-00-000' );
-		return [ element.wheelOrder.length, element.zeroCells().map( ( cell ) => element.getBoardCell( cell.x + cell.w / 2, cell.y + cell.h / 2 ).key ), element.getBoardCell( trio.x, trio.y ).key, element.getRouletteZone( 1850, 380 ), element.wheel3d.slots ];
-	} ) ).toEqual( [ 39, [ 'straight-000', 'straight-00', 'straight-0' ], 'street-0-00-000', 'tripleZero', 39 ] );
-	// Mini: a board of four columns, no dozens, a short racetrack with its own zones.
-	await frame.getByRole( 'link', { name: /Tables/ } ).click();
-	await frame.getByRole( 'link', { name: /Mini roulette/ } ).click();
-	expect( await game.evaluate( ( element ) => {
-		element.placeRouletteBet( 'sun' );
-		return [ element.wheelOrder.length, element.boardGrid()[ 0 ], element.getRouletteZone( 660, 1150 ), element.getRouletteZone( 680, 380 ), element.state.placements[ 0 ].targets, element.wheel3d.slots ];
-	} ) ).toEqual( [ 13, [ 3, 6, 9, 12 ], 'low', 'sun', [ '8', '9', '2', '7', '1' ], 13 ] );
-	expect( errors ).toEqual( [] );
 } );
 
 test( 'the product keeps its own pages inside the site: home, games, slot machine with its mini game, and the wallet', async ( { page, isMobile }, testInfo ) => {

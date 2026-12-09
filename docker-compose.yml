@@ -31,6 +31,8 @@ services:
       - ./uploads:/var/www/uploads
       # The PHP unit tests check the real flags and sun GIF.
       - ./images-src:/var/www/images-src:ro
+      # ...and the generated animated/still WebP variants.
+      - ./public/images/responsive:/var/www/public/images/responsive:ro
       - ./docker/php/config.local.php:/var/www/config.local.php:ro
     environment:
       BLAZINGSUN_API_CONFIG: /var/www/config.local.php

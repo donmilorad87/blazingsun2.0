@@ -5,8 +5,11 @@
     "license": "proprietary",
     "require": {
         "php": ">=8.5",
+        "ext-ctype": "*",
         "ext-dom": "*",
+        "ext-gd": "*",
         "ext-json": "*",
+        "ext-mbstring": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
         "ext-uri": "*",

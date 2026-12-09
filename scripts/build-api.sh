@@ -10,6 +10,9 @@ rm -rf "$target"
 mkdir -p "$target"
 cp server/public/index.php server/public/page.php server/public/.htaccess "$target/"
 cp -r server/src server/routes server/migrations server/templates server/content "$target/"
+# The platform check that deploy.sh runs on the server before anything changes there (not web-reachable: see .htaccess).
+mkdir -p "$target/bin"
+cp server/bin/check-platform.php "$target/bin/"
 # The platform check is skipped: the build machine's PHP is not the server's (which runs the PHP the app needs).
 cp server/composer.json server/composer.lock "$target/"
 composer install --working-dir="$target" --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-progress --ignore-platform-reqs --quiet

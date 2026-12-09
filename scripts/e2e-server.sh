@@ -30,6 +30,8 @@ rm -rf "$mail"
 mkdir -p "$work/uploads"
 
 export BLAZINGSUN_API_CONFIG="$work/config.php"
+# A PHP without e.g. GD would fail the avatar tests in a puzzling way: say so up front.
+php server/bin/check-platform.php
 php server/bin/migrate.php --fresh
 # The live hub, as on the host. Its listeners keep a request open each, so PHP's server gets more than its one worker.
 node hub/server.mjs "$work/hub.sock" &

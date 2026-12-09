@@ -2,7 +2,7 @@
 <!-- shortcut: static list, so a language or product added in the admin portal is missing here; generate it from the CMS when that happens often. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 	<url><loc>https://blazingsun.space/</loc></url>
-	<url><loc>https://blazingsun.space/en/</loc></url>
+	<url><loc>https://blazingsun.space/sr/</loc></url>
 	<url><loc>https://blazingsun.space/fr/</loc></url>
 	<url><loc>https://blazingsun.space/products/</loc></url>
 	<url><loc>https://blazingsun.space/games/</loc></url>
