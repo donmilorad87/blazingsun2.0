@@ -70,7 +70,7 @@
 	transition:
 		transform 0.5s var(--ease-out),
 		box-shadow 0.5s var(--ease-out),
-		--sunrise 1.1s ease-in-out;
+		--sunrise 0.3s ease-in-out;
 
 	// Spotlight that follows the cursor (GlassSpotlight.js sets --spot-x / --spot-y).
 	&::before {
@@ -152,7 +152,7 @@
 		translate 0.8s var(--ease-out) var(--reveal-delay, 0s),
 		transform 0.5s var(--ease-out),
 		box-shadow 0.5s var(--ease-out),
-		--sunrise 1.1s ease-in-out;
+		--sunrise 0.3s ease-in-out;
 
 	&.is-revealed {
 		opacity: 1;
