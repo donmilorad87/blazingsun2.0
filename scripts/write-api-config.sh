@@ -15,10 +15,16 @@ output="${1:?usage: write-api-config.sh <output-file>}"
 : "${DB_HOST:?missing}" "${DB_PORT:?missing}" "${DB_NAME:?missing}" "${DB_USER:?missing}" "${DB_PASSWORD:?missing}"
 export MIGRATION_TOKEN="${MIGRATION_TOKEN:-}" SITE_URL="${SITE_URL:-https://blazingsun.space}"
 export ADMIN_USERNAME="${ADMIN_USERNAME:-}" ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
+export ROULETTE_ADMIN_USERNAME="${ROULETTE_ADMIN_USERNAME:-}" ROULETTE_ADMIN_PASSWORD="${ROULETTE_ADMIN_PASSWORD:-}"
 export SMTP_HOST="${SMTP_HOST:-}" SMTP_PORT="${SMTP_PORT:-465}" SMTP_USERNAME="${SMTP_USERNAME:-}" SMTP_PASSWORD="${SMTP_PASSWORD:-}" MAIL_FROM_NAME="${MAIL_FROM_NAME:-Blazing Sun}"
 export STRIPE_SECRET="${STRIPE_SECRET:-}" STRIPE_WEBHOOK_SECRET="${STRIPE_WEBHOOK_SECRET:-}"
 if [[ -n "$ADMIN_USERNAME" && ${#ADMIN_PASSWORD} -lt 12 ]]; then
 	echo "ADMIN_PASSWORD must be at least 12 characters when ADMIN_USERNAME is set" >&2
+	exit 1
+fi
+# The roulette's admin (/games/roulette/admin) is off on a live site unless both are set.
+if [[ -n "$ROULETTE_ADMIN_USERNAME" && ${#ROULETTE_ADMIN_PASSWORD} -lt 12 ]]; then
+	echo "ROULETTE_ADMIN_PASSWORD must be at least 12 characters when ROULETTE_ADMIN_USERNAME is set" >&2
 	exit 1
 fi
 
@@ -37,6 +43,10 @@ mkdir -p "$(dirname "$output")"
 		"admin" => [
 			"username" => getenv("ADMIN_USERNAME"),
 			"password_hash" => getenv("ADMIN_PASSWORD") === "" ? "" : password_hash(getenv("ADMIN_PASSWORD"), defined("PASSWORD_ARGON2ID") ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT),
+		],
+		"roulette_admin" => [
+			"username" => getenv("ROULETTE_ADMIN_USERNAME"),
+			"password_hash" => getenv("ROULETTE_ADMIN_PASSWORD") === "" ? "" : password_hash(getenv("ROULETTE_ADMIN_PASSWORD"), defined("PASSWORD_ARGON2ID") ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT),
 		],
 		"mail" => [
 			"host" => getenv("SMTP_HOST"),

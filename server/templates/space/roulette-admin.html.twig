@@ -1,0 +1,46 @@
+{# The roulette's admin page (/games/roulette/admin/): log in, then save the physics settings copied from the game's
+   Options (Copy settings); every game starts from them. Its script: src/space/roulette-admin.js. #}
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Roulette admin | Blazing Sun in Space</title>
+	<meta name="robots" content="noindex, nofollow">
+	<link rel="icon" type="image/gif" href="/blazing-sun-in-space.gif">
+{% for css in assets.css %}
+	<link rel="stylesheet" href="{{ css }}">
+{% endfor %}
+</head>
+<body class="roulette-admin" data-space-page="{{ page }}" data-space-address="{{ address }}">
+	<main class="roulette-admin__box">
+		<a class="roulette-admin__back" href="/games/roulette/" target="_top">&larr; Roulette</a>
+		<h1 class="roulette-admin__title">Roulette admin</h1>
+
+		<form class="roulette-admin__login" data-login hidden>
+			<h2>Log in</h2>
+			<label>Username <input name="username" autocomplete="username" required maxlength="200"></label>
+			<label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="1000"></label>
+			<button type="submit">Log in</button>
+		</form>
+
+		<section class="roulette-admin__editor" data-editor hidden aria-labelledby="physics-title">
+			<h2 id="physics-title">Physics settings</h2>
+			<p>Paste the settings copied in the game (Options &rarr; Physics &rarr; Copy settings). Saved, they are where every game starts.</p>
+			<label for="physics-json">Settings (JSON)</label>
+			<textarea id="physics-json" data-json rows="14" spellcheck="false"></textarea>
+			<div class="roulette-admin__actions">
+				<button type="button" data-save>Save</button>
+				<button type="button" data-logout class="roulette-admin__quiet">Log out</button>
+			</div>
+			<h3>Saved now</h3>
+			<pre class="roulette-admin__saved" data-saved>Loading…</pre>
+		</section>
+
+		<p class="roulette-admin__status" data-status role="status" aria-live="polite"></p>
+	</main>
+{% for js in assets.js %}
+	<script type="module" src="{{ js }}"></script>
+{% endfor %}
+</body>
+</html>

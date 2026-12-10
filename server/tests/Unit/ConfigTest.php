@@ -96,6 +96,14 @@ final class ConfigTest extends TestCase
         self::assertSame('$argon2id$x', $config->adminPasswordHash());
     }
 
+    public function testTheRouletteAdminIsOffUnlessConfigured(): void
+    {
+        self::assertSame(['username' => '', 'password_hash' => ''], Config::fromArray($this->validValues())->rouletteAdmin());
+
+        $config = Config::fromArray([...$this->validValues(), 'roulette_admin' => ['username' => 'admin', 'password_hash' => '$2y$x']]);
+        self::assertSame(['username' => 'admin', 'password_hash' => '$2y$x'], $config->rouletteAdmin());
+    }
+
     public function testRejectsASiteUrlWithAPath(): void
     {
         $this->expectException(ConfigException::class);

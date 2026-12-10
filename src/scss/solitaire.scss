@@ -638,6 +638,7 @@ $phone-flat: "(orientation: landscape) and (max-height: 500px)";
 
 	.solitaire__status {
 		grid-area: 3 / 1 / auto / -1;
+		justify-self: stretch; // as wide as the row, not as its one-line text (centred, a wider font ran off the screen)
 		overflow: hidden;
 		text-align: start;
 		text-overflow: ellipsis;

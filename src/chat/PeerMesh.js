@@ -33,6 +33,7 @@ export class PeerMesh extends EventTarget {
 		super();
 		Object.assign( this, { signaling, room, selfId, key, media, stream } );
 		this.peers = new Map();
+		this.screen = null; // a shared screen track, sent instead of the camera while set
 		this.stopped = false;
 		this.timer = 0;
 	}
@@ -101,7 +102,7 @@ export class PeerMesh extends EventTarget {
 		const pc = new RTCPeerConnection( { iceServers: PeerMesh.ICE_SERVERS } );
 		const peer = { id, nick, pc, channel: null, state: 'connecting', stream: null, timer: 0 };
 		this.peers.set( id, peer );
-		this.stream?.getTracks().forEach( ( track ) => pc.addTrack( track, this.stream ) );
+		this.stream?.getTracks().forEach( ( track ) => pc.addTrack( ( track.kind === 'video' && this.screen ) || track, this.stream ) );
 		pc.ontrack = ( event ) => {
 			peer.stream = event.streams[ 0 ];
 			this.#announce( peer );

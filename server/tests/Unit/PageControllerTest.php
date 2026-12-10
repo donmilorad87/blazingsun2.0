@@ -77,6 +77,42 @@ final class PageControllerTest extends TestCase
         self::assertStringNotContainsString('<script>alert', $html);
     }
 
+    public function testALoggedInAccountGetsItsNameInTheHeaderFromTheServerAndNeverInTheSharedCache(): void
+    {
+        $controller = $this->controller($this->content());
+        $controller->handle('/'); // the shared cached page exists
+
+        $mine = $controller->handle('/', false, 'mi<lo>rad');
+        self::assertStringContainsString('data-account-name>mi&lt;lo&gt;rad</button>', $mine['body']);
+        self::assertStringContainsString('<html lang="en" class="logged">', $mine['body']);
+        self::assertSame('private, no-cache', $mine['headers']['Cache-Control']);
+
+        $visitor = $controller->handle('/');
+        self::assertStringContainsString('data-account-name>Profile</button>', $visitor['body']);
+        self::assertStringNotContainsString('mi&lt;lo&gt;rad', $visitor['body']);
+        self::assertStringNotContainsString('class="logged"', $visitor['body']);
+    }
+
+    public function testTheBannerIsItsTitleAndButtonsOnly(): void
+    {
+        $html = $this->controller($this->content())->handle('/')['body'];
+
+        self::assertStringNotContainsString('hero__lead', $html);
+        self::assertStringNotContainsString('hero__available', $html);
+    }
+
+    public function testSectionEyebrowsShowTheSunCrossingTheSkyInsteadOfNumbers(): void
+    {
+        $html = $this->controller($this->content())->handle('/')['body'];
+
+        self::assertStringNotContainsString('01 / ', $html);
+        self::assertSame(6, substr_count($html, '<svg class="eyebrow__sun"'), 'one sun per section after the banner');
+        // Profile: the sun has just risen on the left; Contact: it is setting on the right.
+        preg_match_all('/<svg class="eyebrow__sun".*?<circle cx="([\d.]+)"/s', $html, $suns);
+        self::assertLessThan(10, (float) $suns[1][0]);
+        self::assertGreaterThan(30, (float) $suns[1][5]);
+    }
+
     public function testOtherLanguagesHaveTheirOwnPathAndFallBackToMain(): void
     {
         $html = $this->controller($this->content())->handle('/sr/')['body'];
@@ -225,11 +261,14 @@ final class PageControllerTest extends TestCase
         $roulette = $controller->handle('/games/roulette/')['body'];
         self::assertStringContainsString('<main id="top" class="space" data-region="main" data-space data-own-sky>', $roulette);
         self::assertStringContainsString('<title>Roulette |', $roulette);
-        self::assertStringContainsString('<title>Roulette 2 |', $controller->handle('/games/roulette-2/')['body']);
-        self::assertStringContainsString('<title>Roulette 3 |', $controller->handle('/games/roulette-3/')['body']);
-        self::assertStringContainsString('<title>Roulette 3D |', $controller->handle('/games/roulette-4/')['body']);
-        self::assertStringContainsString('<title>Roulette 3D |', $controller->handle('/games/roulette-4/triple-zero/')['body']);
-        self::assertSame(404, $controller->handle('/games/roulette-4/quadruple/')['status']);
+        // One roulette: its tables are its page; the roulettes it replaced are gone.
+        self::assertStringContainsString('<title>Roulette |', $controller->handle('/games/roulette/triple-zero/')['body']);
+        self::assertSame(404, $controller->handle('/games/roulette/quadruple/')['status']);
+        // The roulette's admin page (where its physics settings are saved) is its page too.
+        self::assertStringContainsString('<title>Roulette |', $controller->handle('/games/roulette/admin/')['body']);
+        foreach (['/games/roulette-2/', '/games/roulette-3/', '/games/roulette-4/', '/games/roulette-4/french/'] as $gone) {
+            self::assertSame(404, $controller->handle($gone)['status'], $gone);
+        }
         self::assertStringContainsString('"/assets/space-abc.js"', $roulette);
     }
 
@@ -240,12 +279,10 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<h1 class="products__title">Games</h1>', $html);
         self::assertStringContainsString('<h3><a href="/games/slot/">Slot Machine</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/games/roulette/">Roulette</a></h3>', $html);
-        // Only the first roulette and the 3D one are listed (their other versions keep their address).
-        self::assertStringNotContainsString('href="/games/roulette-2/"', $html);
-        self::assertStringNotContainsString('href="/games/roulette-3/"', $html);
-        self::assertStringContainsString('<h3><a href="/games/roulette-4/">Roulette 3D</a></h3>', $html);
+        // One roulette is listed.
+        self::assertSame(1, substr_count($html, '<h3><a href="/games/roulette'));
         // Every game has its icon.
-        self::assertSame(13, substr_count($html, '<svg class="products__icon"'));
+        self::assertSame(12, substr_count($html, '<svg class="products__icon"'));
         self::assertStringContainsString('<h3><a href="/games/bingo/">Bingo</a></h3>', $html);
         self::assertStringContainsString('<a href="/games/" hreflang="en">All games</a>', $html);
         self::assertStringContainsString('<a href="/profile/#wallet">Wallet</a>', $html);

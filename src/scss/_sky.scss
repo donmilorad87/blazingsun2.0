@@ -42,6 +42,7 @@
 	width: var(--orb-size);
 	aspect-ratio: 1;
 	transform: translateY(-50%);
+	translate: calc(-80vw * cos(var(--orb-arc) * 90deg)) calc(100vh * (1 - sin(var(--orb-arc) * 90deg)));
 	pointer-events: none;
 
 
@@ -105,12 +106,12 @@
 		opacity: 0;
 	}
 
-	// Drops in from the top of the page and decelerates straight into its final place (no overshoot).
+	// Rises from the east along the arc and decelerates into its final place (no overshoot).
 	.orb-arrived & {
 		animation: orb-arrive 1.4s var(--ease-out) backwards;
 	}
 
-	// Theme switch: rises out of the top before the theme changes.
+	// Theme switch: sets in the west before the theme changes.
 	.orb-leaving & {
 		animation: orb-leave 0.6s cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
 	}
@@ -138,23 +139,38 @@ main,
 	z-index: 2;
 }
 
-// Only `translate` (a separate property that adds to the centring transform): `scale` would scale around the
-// un-centred box and make the orb drift sideways while landing.
+// The orb's place on the sky's half circle, in quarter turns: 0 = rising in the east (left horizon), 1 = its resting
+// spot at the top, 2 = setting in the west (right horizon). Registered so it animates and the translate follows the arc.
+@property --orb-arc {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 1;
+}
+
+// Arrive: rises from the east up to its place. Only `opacity` and --orb-arc are animated; the arc becomes `translate`
+// (a separate property that adds to the centring transform) on .theme-orb.
 @keyframes orb-arrive {
 	from {
+		--orb-arc: 0;
+
 		opacity: 0;
-		translate: 0 -75vh;
 	}
 
 	to {
-		translate: 0 0;
+		--orb-arc: 1;
 	}
 }
 
+// Theme switch: carries on down to the west.
 @keyframes orb-leave {
+	from {
+		--orb-arc: 1;
+	}
+
 	to {
+		--orb-arc: 2;
+
 		opacity: 0;
-		translate: 0 -75vh;
 	}
 }
 

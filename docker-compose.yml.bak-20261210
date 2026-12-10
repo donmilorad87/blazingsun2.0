@@ -1,0 +1,82 @@
+# Local development stack: nginx (frontend + /api) → PHP-FPM 8.5 → MySQL.
+#   npm run docker:up      start everything → http://local.blazingsun.com (needs "127.0.0.1 local.blazingsun.com" in /etc/hosts)
+#   npm run db:migrate     create/update tables and procedures
+# Ports bind to 127.0.0.1 only (other local sites use their own 127.0.0.x). Other PCs on the LAN reach it through
+# the shared reverse proxy (../reverse-proxy) at https://local.blazingsun.com.
+# Override with BLAZINGSUN_HTTP_PORT / BLAZINGSUN_DB_PORT in .env.
+name: blazingsun
+
+services:
+  nginx:
+    image: nginx:1.31-alpine
+    ports:
+      - "127.0.0.1:${BLAZINGSUN_HTTP_PORT:-80}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./dist:/var/www/dist:ro
+      - ./uploads:/var/www/uploads:ro
+    depends_on:
+      - php
+    restart: unless-stopped
+
+  php:
+    build: ./docker/php
+    # Run as your user so composer/vendor files on the host stay yours.
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: /var/www/server
+    volumes:
+      - ./server:/var/www/server
+      # The page renderer reads dist/asset-manifest.json; admin uploads are written to uploads/.
+      - ./dist:/var/www/dist:ro
+      - ./uploads:/var/www/uploads
+      # The PHP unit tests check the real flags and sun GIF.
+      - ./images-src:/var/www/images-src:ro
+      # ...and the generated animated/still WebP variants.
+      - ./public/images/responsive:/var/www/public/images/responsive:ro
+      - ./docker/php/config.local.php:/var/www/config.local.php:ro
+    environment:
+      BLAZINGSUN_API_CONFIG: /var/www/config.local.php
+      # Admin portal login, read from .env by docker compose.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-blazingsun}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-blazingsun}
+      # Mail server for bingo activation e-mails, read from .env (empty: e-mails go to server/storage/mail).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      # Stripe test keys for the wallet of Blazing Sun in Space, read from .env (empty: no payments).
+      STRIPE_SECRET: ${STRIPE_SECRET:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Used by `composer test:integration` inside this container.
+      TEST_DB_HOST: mysql
+      TEST_DB_PORT: "3306"
+      TEST_DB_NAME: blazingsun_test
+      TEST_DB_USER: blazingsun
+      TEST_DB_PASSWORD: blazingsun
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:26.10
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: blazingsun
+      MYSQL_USER: blazingsun
+      MYSQL_PASSWORD: blazingsun
+    ports:
+      - "127.0.0.1:${BLAZINGSUN_DB_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  mysql-data:

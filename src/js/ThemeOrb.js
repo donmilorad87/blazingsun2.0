@@ -9,9 +9,9 @@ const wait = ( ms ) => new Promise( ( resolve ) => window.setTimeout( resolve, m
 /**
  * The fixed sun/moon (.theme-orb wrapper with its image and glow, one per theme; CSS shows the current theme's).
  * - Placement: on desktop it is centred on the hero's glow spot (.hero__glow), via --orb-x/--orb-y on <html>.
- * - Entrance: hidden (html.orb-pending, set in <head>) until placed and loaded, then drops in from the top.
+ * - Entrance: hidden (html.orb-pending, set in <head>) until placed and loaded, then rises from the east (left).
  * - Preload: after the entrance the other theme's image is fetched too, ready for the first switch.
- * - Theme switch: leave() lets the current orb rise out; after the switch arrive() drops the new one in.
+ * - Theme switch: leave() sets the current orb in the west (right); after the switch arrive() rises the new one from the east.
  * State for CSS/tests: <html data-orb="arriving|idle|leaving">. Both methods resolve when their animation has finished.
  */
 export class ThemeOrb {
@@ -65,7 +65,7 @@ export class ThemeOrb {
 	}
 
 	/**
-	 * Drops the current theme's orb in from the top once its image and the web fonts are ready.
+	 * Rises the current theme's orb from the east once its image and the web fonts are ready.
 	 * Fonts change the hero's height (and so the spot), so the spot is measured only after they load:
 	 * the orb flies straight to its final place instead of landing and then being corrected.
 	 */
@@ -86,7 +86,7 @@ export class ThemeOrb {
 		this.root.dataset.orb = 'idle';
 	}
 
-	/** Lets the current orb rise out of the top of the page; resolves when it is gone. */
+	/** Sets the current orb in the west; resolves when it is gone. */
 	async leave() {
 		this.root.dataset.orb = 'leaving';
 		this.root.classList.remove( 'orb-arrived' );

@@ -1,11 +1,11 @@
 @use "sass:list";
 @use "tokens" as *;
 
-// Corner-tick colour animates in on hover (registered so the gradient can transition).
-@property --tick-color {
-	syntax: "<color>";
-	inherits: false;
-	initial-value: transparent;
+// How far the hover sunrise has come, 0…1 (registered so the background layers can transition).
+@property --sunrise {
+	syntax: "<number>";
+	inherits: true; // the edge (::after) follows the panel's value
+	initial-value: 0;
 }
 
 // The one glass surface: cards, header, footer and the language menu all use exactly this.
@@ -35,15 +35,16 @@
 	}
 }
 
-// Star-chart registration ticks in the four corners (drawn with background layers, not extra elements).
-// $extra: one more full-size background layer drawn under the ticks (e.g. the contact box's orbit rings).
-@mixin corner-ticks($size: 14px, $inset: 10px, $extra: null) {
-	$c: var(--tick-color);
-	$h: linear-gradient(to right, #{$c}, #{$c});
-	$images: $h, $h, $h, $h, $h, $h, $h, $h;
-	$sizes: $size 1px, 1px $size, $size 1px, 1px $size, $size 1px, 1px $size, $size 1px, 1px $size;
-	$end: calc(100% - #{$inset});
-	$positions: $inset $inset, $inset $inset, $end $inset, $end $inset, $inset $end, $inset $end, $end $end, $end $end;
+// Hover dawn glow (background layers): a warm light swells from the bottom and top edges as --sunrise goes 0…1.
+// The light flowing round the border itself is on the panel's edge (.panel::after).
+// $extra: one more full-size background layer drawn under it (e.g. the contact box's orbit rings).
+@mixin sunrise($extra: null) {
+	$glow: color-mix(in srgb, var(--tick) 16%, transparent);
+	$images:
+		radial-gradient(ellipse at 50% 100%, #{$glow}, transparent 70%),
+		radial-gradient(ellipse at 50% 0%, #{$glow}, transparent 70%);
+	$sizes: 100% calc(var(--sunrise) * 60%), 100% calc(var(--sunrise) * 60%);
+	$positions: 0 100%, 0 0;
 
 	@if $extra {
 		$images: list.append($images, $extra, comma);
@@ -57,10 +58,10 @@
 	background-position: $positions;
 }
 
-// A sheet of optical glass: hairline light-catching edge, cursor spotlight, corner ticks on hover.
+// A sheet of optical glass: hairline light-catching edge, cursor spotlight, a sunrise on hover.
 .panel {
 	@include glass;
-	@include corner-ticks;
+	@include sunrise;
 
 	position: relative;
 	isolation: isolate;
@@ -69,7 +70,7 @@
 	transition:
 		transform 0.5s var(--ease-out),
 		box-shadow 0.5s var(--ease-out),
-		--tick-color 0.4s ease;
+		--sunrise 1.1s ease-in-out;
 
 	// Spotlight that follows the cursor (GlassSpotlight.js sets --spot-x / --spot-y).
 	&::before {
@@ -84,15 +85,32 @@
 		pointer-events: none;
 	}
 
-	// Gradient hairline edge (a 1px ring masked out of a gradient).
+	// Gradient hairline edge (a ring masked out of a gradient). On hover, light flows round it like water through a
+	// pipe: from the top-left corner it runs both ways (along the top and down the left side), from the bottom-right
+	// corner both ways too (along the bottom and up the right side), each brightest at its front, until the four meet
+	// in the other two corners and the whole edge is lit (--sunrise 0…1). Angles are measured from the top-left corner
+	// round the centre: --corner (GlassSpotlight.js) is that corner's angle from the top, so the top and bottom edges
+	// span 2 × --corner and the sides the rest of each half turn. 1rad fits a card.
 	&::after {
+		$dim: color-mix(in srgb, var(--tick) 30%, transparent);
+		$along: calc(var(--sunrise) * 2 * var(--corner, 1rad)); // how far along the top / bottom edge
+		$down: calc(var(--sunrise) * (180deg - 2 * var(--corner, 1rad))); // how far along the side edges
+
 		content: "";
 		position: absolute;
 		inset: -1px;
 		z-index: 0;
-		padding: 1px;
+		padding: 1.5px;
 		border-radius: inherit;
-		background: var(--glass-edge);
+		background:
+			conic-gradient(
+				from calc(-1 * var(--corner, 1rad)),
+				#{$dim} 0deg, var(--tick) #{$along}, transparent #{$along},
+				transparent calc(180deg - #{$down}), var(--tick) calc(180deg - #{$down}), #{$dim} 180deg,
+				var(--tick) calc(180deg + #{$along}), transparent calc(180deg + #{$along}),
+				transparent calc(360deg - #{$down}), var(--tick) calc(360deg - #{$down}), #{$dim} 360deg
+			),
+			var(--edge, var(--glass-edge));
 		mask:
 			linear-gradient(#000 0 0) content-box exclude,
 			linear-gradient(#000 0 0);
@@ -106,7 +124,7 @@
 	}
 
 	&:hover {
-		--tick-color: var(--tick);
+		--sunrise: 1;
 
 		box-shadow: var(--hover-shadow);
 		transform: translateY(-4px);
@@ -116,7 +134,7 @@
 		}
 
 		&::after {
-			background: var(--hover-edge);
+			--edge: var(--hover-edge);
 		}
 	}
 
@@ -134,7 +152,7 @@
 		translate 0.8s var(--ease-out) var(--reveal-delay, 0s),
 		transform 0.5s var(--ease-out),
 		box-shadow 0.5s var(--ease-out),
-		--tick-color 0.4s ease;
+		--sunrise 1.1s ease-in-out;
 
 	&.is-revealed {
 		opacity: 1;

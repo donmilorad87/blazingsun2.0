@@ -1,4 +1,11 @@
-/* Roulette 4: its menu (the choice of wheel), and the way back to it from the table. */
+/* The roulette: its menu (the choice of wheel), and the way back to it from the table. */
+.roulette-menu,
+.roulette-menu *,
+.roulette-menu *::before,
+.roulette-menu *::after {
+	box-sizing: border-box;
+}
+
 .roulette-menu {
 	--menu-felt: #0a3d0a;
 	--menu-gold: #d4af37;
@@ -8,7 +15,6 @@
 	display: grid;
 	place-items: center;
 	padding: calc(var(--site-top, 0px) + 16px) 16px calc(var(--site-bottom, 0px) + 16px);
-	box-sizing: border-box;
 	background: radial-gradient(ellipse at center, #14601a 0%, var(--menu-felt) 70%, #052405 100%);
 	color: var(--menu-text);
 	font-family: Georgia, 'Times New Roman', serif;
@@ -33,14 +39,16 @@
 
 .roulette-menu__choices {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
 	gap: 20px;
 }
 
 .roulette-menu__choice {
 	display: grid;
 	gap: 14px;
-	padding: 28px 20px;
+	align-content: start; /* the cards of a row are as tall as the tallest: the room is left at the bottom, not shared out */
+	min-width: 0; /* as narrow as its column, whatever its content */
+	padding: 24px 16px;
 	border: 2px solid var(--menu-gold);
 	border-radius: 16px;
 	background: rgb(0 0 0 / 0.35);
@@ -68,22 +76,43 @@
 
 .roulette-menu__zeros {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: center;
 	gap: 8px;
 }
 
 .roulette-menu__zeros b {
-	min-width: 56px;
-	padding: 10px 8px;
+	min-width: 48px;
+	padding: 8px 6px;
 	border: 2px solid var(--menu-gold);
 	border-radius: 8px;
 	background: #0a8a0a;
-	font: bold 1.6rem Arial, sans-serif;
+	font: bold 1.4rem Arial, sans-serif;
 }
 
 .roulette-menu__about {
 	font-size: 0.95rem;
 	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+/* The way back to the site: above the title, in its flow, so that nothing lies over it. */
+.roulette-menu__home {
+	display: inline-block;
+	margin-bottom: 20px;
+	padding: 6px 14px;
+	border: 1px solid var(--menu-gold);
+	border-radius: 999px;
+	background: rgb(10 20 40 / 0.85);
+	color: var(--menu-text);
+	font: bold 0.9rem Arial, sans-serif;
+	text-decoration: none;
+}
+
+.roulette-menu__home:hover,
+.roulette-menu__home:focus-visible {
+	background: var(--menu-gold);
+	color: #0a1428;
 }
 
 .roulette-menu__back {

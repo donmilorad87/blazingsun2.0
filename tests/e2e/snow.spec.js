@@ -244,3 +244,32 @@ test( 'the record player: its button turns the record, the needle put on the rec
 	await expect( page ).toHaveURL( /\/terms\/$/ );
 	expect( await page.evaluate( () => window.snowEngine ) ).toBeUndefined();
 } );
+
+test( 'without WebGL the disco ball is drawn with the 2D canvas, and comes down with the music', async ( { page } ) => {
+	test.setTimeout( 120_000 );
+	await page.route( '**/api/visits', ( route ) => route.fulfill( { json: { total: 1 } } ) );
+	await page.addInitScript( () => {
+		// A browser whose GPU is off: no WebGL of any kind.
+		const own = HTMLCanvasElement.prototype.getContext;
+		HTMLCanvasElement.prototype.getContext = function ( kind, ...rest ) {
+			return /webgl/.test( kind ) ? null : own.call( this, kind, ...rest );
+		};
+		HTMLMediaElement.prototype.play = () => Promise.resolve();
+	} );
+	await page.goto( '/snow/' );
+	const player = page.getByRole( 'group', { name: 'Record player' } );
+	await player.getByRole( 'button', { name: 'Turn the record' } ).click();
+	await player.getByRole( 'button', { name: 'Power' } ).click();
+	await player.getByRole( 'slider', { name: /Needle/ } ).fill( '5' );
+	const ballTop = () => page.evaluate( () => window.snowEngine.middleLayer?.()?.y ?? null );
+	await expect.poll( ballTop, { timeout: 45_000 } ).toBeGreaterThan( -20 );
+	// The ball's own picture has its mirrors in the middle, under the chain; the scene shows it among the snowflakes.
+	const painted = () => page.evaluate( () => {
+		const layer = window.snowEngine.middleLayer();
+		const ball = layer.source.getContext( '2d' ).getImageData( layer.source.width / 2, layer.source.height * 0.31, 1, 1 ).data[ 3 ];
+		const scene = document.querySelector( '#snow' ).getContext( '2d' );
+		const centre = scene.getImageData( Math.round( layer.x + layer.width / 2 ), Math.round( layer.y + layer.height * 0.31 ), 1, 1 ).data;
+		return [ ball, centre[ 0 ] + centre[ 1 ] + centre[ 2 ] > 60 ];
+	} );
+	await expect.poll( painted, { timeout: 20_000 } ).toEqual( [ 255, true ] );
+} );

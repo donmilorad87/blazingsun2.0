@@ -2231,7 +2231,7 @@
 							{ key: 'orphelins', text: 'ORPHELINS', top: [2, 7], bottom: [5, 8], labelX: 550, color: 'rgba(255, 255, 255, 0.22)' },
 							{ key: 'voisins', text: 'VOISINS DU ZÉRO', top: [7, 14], bottom: [8, 14], labelX: 935, color: 'rgba(110, 200, 110, 0.45)' },
 						],
-						pill: { key: 'zero', text: 'JEU 0', from: 1420, to: 1745, color: 'rgba(140, 235, 130, 0.8)' },
+						pill: { key: 'zero', text: 'JEU 0', from: 1500, to: 1745, color: 'rgba(140, 235, 130, 0.8)', numbers: ['12', '35', '3', '26', '0', '32', '15'] },
 					},
 					// The American zones, laid on the triple-zero wheel: its three zeros lie together on the right.
 					triple: {
@@ -2254,7 +2254,7 @@
 						right: ['4', '0', '5'],
 						zones: [
 							{ key: 'sun', text: 'SUN', label: 'Sun', top: [0, 2], bottom: [0, 1], labelX: 40, color: 'rgba(250, 200, 80, 0.45)' },
-							{ key: 'moon', text: 'MOON', label: 'Moon', top: [2, 3], bottom: [1, 3], labelX: 205, color: 'rgba(170, 190, 255, 0.35)' },
+							{ key: 'moon', text: 'MOON', label: 'Moon', top: [2, 3], bottom: [1, 3], labelX: 228, color: 'rgba(170, 190, 255, 0.35)' },
 							{ key: 'star', text: 'STAR', label: 'Star', top: [3, 4], bottom: [3, 4], labelX: 375, color: 'rgba(255, 255, 255, 0.25)' },
 						],
 					},
@@ -2376,27 +2376,65 @@
 				return { startX: trackStartX, endX: trackEndX, cellWidth: 100, centerY: 300 + boardOffsetY, innerRadius: 60, outerRadius: 160, topY: 140 + boardOffsetY, midTopY: 240 + boardOffsetY, midBotY: 360 + boardOffsetY, botY: 460 + boardOffsetY };
 			}
 
-			// The outline of a zone of the racetrack (see trackZones), as a path on ctx.
-			traceTrackZone(ctx, zone, index) {
-				const { startX, endX, cellWidth, centerY, outerRadius, topY, midTopY, midBotY, botY } = this.trackGeometry();
+			// The outline of a zone of the racetrack (see trackZones), as a path on ctx. numbersOnly: only its numbers'
+			// cells (the rows and the curve's band), not the middle of the track where the zones' names are written.
+			traceTrackZone(ctx, zone, index, numbersOnly = false) {
+				const { startX, endX, cellWidth, centerY, innerRadius, outerRadius, topY, midTopY, midBotY, botY } = this.trackGeometry();
 				const at = (cell) => startX + cell * cellWidth;
 				ctx.beginPath();
 				ctx.rect(at(zone.top[0]), topY, (zone.top[1] - zone.top[0]) * cellWidth, midTopY - topY);
 				ctx.rect(at(zone.bottom[0]), midBotY, (zone.bottom[1] - zone.bottom[0]) * cellWidth, botY - midBotY);
-				ctx.moveTo(at(zone.top[0]), midTopY);
-				ctx.lineTo(at(zone.top[1]), midTopY);
-				ctx.lineTo(at(zone.bottom[1]), midBotY);
-				ctx.lineTo(at(zone.bottom[0]), midBotY);
-				ctx.closePath();
-				if (index === 0) {
-					ctx.moveTo(startX, centerY - outerRadius);
-					ctx.arc(startX, centerY, outerRadius, Math.PI * 1.5, Math.PI / 2, true);
+				if (!numbersOnly) {
+					ctx.moveTo(at(zone.top[0]), midTopY);
+					ctx.lineTo(at(zone.top[1]), midTopY);
+					ctx.lineTo(at(zone.bottom[1]), midBotY);
+					ctx.lineTo(at(zone.bottom[0]), midBotY);
 					ctx.closePath();
 				}
-				if (index === this.trackZones.length - 1) {
-					ctx.moveTo(endX, centerY - outerRadius);
-					ctx.arc(endX, centerY, outerRadius, -Math.PI / 2, Math.PI / 2);
+				// The curve at either end: the whole half circle, or only its band of numbers (out round, back in).
+				const curve = (x, from, to, outward) => {
+					ctx.moveTo(x, centerY - outerRadius);
+					ctx.arc(x, centerY, outerRadius, from, to, !outward);
+					if (numbersOnly) {
+						ctx.lineTo(x, centerY + innerRadius);
+						ctx.arc(x, centerY, innerRadius, to, from, outward);
+					}
 					ctx.closePath();
+				};
+				if (index === 0) {
+					curve(startX, Math.PI * 1.5, Math.PI / 2, false);
+				}
+				if (index === this.trackZones.length - 1) {
+					curve(endX, -Math.PI / 2, Math.PI / 2, true);
+				}
+			}
+
+			// The cells of these numbers on the racetrack (its rows and the curves at its ends), as one path on ctx.
+			traceTrackNumbers(ctx, numbers) {
+				const { startX, endX, cellWidth, centerY, innerRadius, outerRadius, topY, midTopY, midBotY, botY } = this.trackGeometry();
+				const wanted = new Set(numbers.map(String));
+				ctx.beginPath();
+				const rows = [[this.rouletteTopNumbers, topY, midTopY], [this.rouletteBottomNumbers, midBotY, botY]];
+				for (const [row, from, to] of rows) {
+					row.forEach((number, i) => {
+						if (wanted.has(number)) {
+							ctx.rect(startX + i * cellWidth, from, cellWidth, to - from);
+						}
+					});
+				}
+				// The curves: as drawRouletteCanvas() draws their cells (the left one from the bottom round, the right from the top).
+				const curves = [[this.rouletteLeftSectorNums, startX, Math.PI / 2], [this.rouletteRightSectorNums, endX, -Math.PI / 2]];
+				for (const [cells, x, first] of curves) {
+					cells.forEach((number, i) => {
+						if (!wanted.has(number)) {
+							return;
+						}
+						const [from, to] = [first + i * Math.PI / cells.length, first + (i + 1) * Math.PI / cells.length];
+						ctx.moveTo(x + Math.cos(from) * outerRadius, centerY + Math.sin(from) * outerRadius);
+						ctx.arc(x, centerY, outerRadius, from, to);
+						ctx.arc(x, centerY, innerRadius, to, from, true);
+						ctx.closePath();
+					});
 				}
 			}
 
@@ -3036,7 +3074,7 @@
 				const chipSize = 80; // Match pickerChipSize
 				const chipRadius = chipSize / 2;
 				const canvasWidth = 2000;
-				const sidePadding = 80;
+				const sidePadding = 60; // Blazing Sun: as the chips are drawn (drawRouletteCanvas); 80 missed the outer ones
 
 				const chipValues = [1, 2, 5, 10, 20, 30, 50, 100, 200, 500];
 				const chipCount = chipValues.length;
@@ -3718,8 +3756,10 @@
 
 				// Blazing Sun: the zones of the racetrack (trackZones) tinted in the band inside it (the European
 				// ones, as on a French table), the lines between them, and the pill of Jeu zéro inside Voisins.
+				// On the 3D table (printedOnFelt, Roulette 3) the zones are bare felt, level with the table: only their
+				// gold lines and their raised letters show.
 				this.trackZones.forEach((zone, index) => {
-					if (!zone.color) return;
+					if (!zone.color || this.printedOnFelt) return;
 					ctx.fillStyle = zone.color;
 					ctx.beginPath();
 					ctx.moveTo(startX + zone.top[0] * cellWidth, 240 + boardOffsetY);
@@ -3739,7 +3779,7 @@
 					}
 					ctx.fill();
 				});
-				if (this.trackPill?.color) {
+				if (this.trackPill?.color && !this.printedOnFelt) {
 					this.traceTrackPill(ctx);
 					ctx.fillStyle = this.trackPill.color;
 					ctx.fill();
@@ -3998,6 +4038,16 @@
 				const zoneLabels = [...this.trackZones, ...(this.trackPill ? [{ ...this.trackPill, labelX: (this.trackPill.from + this.trackPill.to) / 2 - startX }] : [])];
 				zoneLabels.forEach((zone) => {
 					ctx.save();
+					if (this.printedOnFelt) {
+						// Raised letters edged in gold, as the fields of the numbers (the 3D table raises what is not felt).
+						ctx.strokeStyle = '#d4af37';
+						ctx.lineWidth = 4;
+						ctx.strokeText(zone.text, startX + zone.labelX, centerY);
+						ctx.fillStyle = '#fdf8e8';
+						ctx.fillText(zone.text, startX + zone.labelX, centerY);
+						ctx.restore();
+						return;
+					}
 					ctx.shadowColor = '#d4af37';
 					ctx.shadowBlur = 8;
 					ctx.strokeStyle = 'black';
@@ -4015,9 +4065,9 @@
 				if (hoveredZone !== -1 || (this.trackPill && this.rouletteHoveredZone === this.trackPill.key)) {
 					ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
 					if (hoveredZone === -1) {
-						this.traceTrackPill(ctx);
+						this.traceTrackNumbers(ctx, this.trackPill.numbers); // its numbers on the track, not the pill
 					} else {
-						this.traceTrackZone(ctx, this.trackZones[hoveredZone], hoveredZone);
+						this.traceTrackZone(ctx, this.trackZones[hoveredZone], hoveredZone, true);
 					}
 					ctx.fill('nonzero');
 				}
@@ -4062,138 +4112,14 @@
 
 				// Draw premium casino chip (small version for board)
 				const drawSmallChip = (x, y, color, value, size = 50) => {
-					const chipR = size / 2;
 					// Blazing Sun: a subclass may want to know where the chips lie (Roulette 3 stands them up in 3D).
 					this.onSmallChip?.(x, y, size, color);
-
-					ctx.save();
-
-					// Drop shadow
-					ctx.beginPath();
-					ctx.arc(x + 2, y + 3, chipR, 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-					ctx.fill();
-
-					// === OUTER CHIP BASE (main color) ===
-					ctx.beginPath();
-					ctx.arc(x, y, chipR, 0, Math.PI * 2);
-					ctx.fillStyle = color;
-					ctx.fill();
-
-					// === EDGE STRIPE PATTERN (8 black/white rectangles) ===
-					const stripeCount = 8;
-					for (let i = 0; i < stripeCount; i++) {
-						const angle = (i / stripeCount) * Math.PI * 2 - Math.PI / 2;
-						ctx.save();
-						ctx.translate(x, y);
-						ctx.rotate(angle);
-						// Black outer stripe
-						ctx.fillStyle = '#1a1a1a';
-						const stripeDepth = chipR * 0.22;
-						const stripeWidth = chipR * 0.28;
-						ctx.fillRect(chipR - stripeDepth, -stripeWidth/2, stripeDepth, stripeWidth);
-						// White inner stripe
-						ctx.fillStyle = '#ffffff';
-						ctx.fillRect(chipR - stripeDepth + 2, -stripeWidth/2 + 2, stripeDepth - 4, stripeWidth - 4);
-						ctx.restore();
-					}
-
-					// === OUTER DARK RING ===
-					ctx.beginPath();
-					ctx.arc(x, y, chipR - 1, 0, Math.PI * 2);
-					ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
-					ctx.lineWidth = 1;
-					ctx.stroke();
-
-					// === WHITE DECORATIVE RING (with pattern) ===
-					ctx.beginPath();
-					ctx.arc(x, y, chipR * 0.75, 0, Math.PI * 2);
-					ctx.strokeStyle = '#ffffff';
-					ctx.lineWidth = chipR * 0.12;
-					ctx.stroke();
-
-					// === SMALL STARS/DOTS ON WHITE RING ===
-					const starCount = 8;
-					const starRadius = chipR * 0.75;
-					for (let i = 0; i < starCount; i++) {
-						const angle = (i / starCount) * Math.PI * 2 + Math.PI / 8;
-						const sx = x + Math.cos(angle) * starRadius;
-						const sy = y + Math.sin(angle) * starRadius;
-						// Draw small star
-						ctx.beginPath();
-						ctx.fillStyle = color;
-						const starSize = chipR * 0.06;
-						for (let j = 0; j < 5; j++) {
-							const starAngle = (j / 5) * Math.PI * 2 - Math.PI / 2;
-							const px = sx + Math.cos(starAngle) * starSize;
-							const py = sy + Math.sin(starAngle) * starSize;
-							if (j === 0) ctx.moveTo(px, py);
-							else ctx.lineTo(px, py);
-						}
-						ctx.closePath();
-						ctx.fill();
-					}
-
-					// === INNER COLORED RING ===
-					ctx.beginPath();
-					ctx.arc(x, y, chipR * 0.62, 0, Math.PI * 2);
-					ctx.strokeStyle = color;
-					ctx.lineWidth = chipR * 0.08;
-					ctx.stroke();
-
-					// === INNER DARK CENTER CIRCLE ===
-					ctx.beginPath();
-					ctx.arc(x, y, chipR * 0.52, 0, Math.PI * 2);
-					ctx.fillStyle = '#2a2a3a';
-					ctx.fill();
-
-					// Inner gradient for depth
-					const innerGrad = ctx.createRadialGradient(x - chipR * 0.1, y - chipR * 0.1, 0, x, y, chipR * 0.52);
-					innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
-					innerGrad.addColorStop(1, 'rgba(0, 0, 0, 0.2)');
-					ctx.fillStyle = innerGrad;
-					ctx.fill();
-
-					// === 4 WHITE DOTS at cardinal positions ===
-					const dotPositions = [0, Math.PI/2, Math.PI, Math.PI * 1.5];
-					const dotRadius = chipR * 0.88;
-					dotPositions.forEach(angle => {
-						const dx = x + Math.cos(angle) * dotRadius;
-						const dy = y + Math.sin(angle) * dotRadius;
-						ctx.beginPath();
-						ctx.arc(dx, dy, chipR * 0.05, 0, Math.PI * 2);
-						ctx.fillStyle = '#ffffff';
-						ctx.fill();
-					});
-
-					// === SPECULAR HIGHLIGHT ===
-					const gradient = ctx.createRadialGradient(
-							x - chipR * 0.3, y - chipR * 0.3, 0,
-							x - chipR * 0.3, y - chipR * 0.3, chipR * 0.4
-					);
-					gradient.addColorStop(0, 'rgba(255, 255, 255, 0.25)');
-					gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-					ctx.beginPath();
-					ctx.arc(x - chipR * 0.2, y - chipR * 0.2, chipR * 0.35, 0, Math.PI * 2);
-					ctx.fillStyle = gradient;
-					ctx.fill();
-
-					// === VALUE TEXT ===
-					const fontSize = Math.max(12, Math.floor(size * 0.4));
-					ctx.font = 'bold ' + fontSize + 'px Arial';
-					ctx.textAlign = 'center';
-					ctx.textBaseline = 'middle';
-					ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-					ctx.fillText(String(value), x + 1, y + 1);
-					ctx.fillStyle = '#ffffff';
-					ctx.fillText(String(value), x, y);
-
-					ctx.restore();
+					this.paintChip(ctx, x, y, size / 2, color, value);
 				};
 // 			Object.entries(this.summary).forEach(([key, info]) => {
 // 				// Only process sector bets
 // 				if (key.startsWith('sector-') && info.targets && info.chips > 0) {
-// 					const chipColor = sectorChipColors[info.lastMultiplier] || '#475569';
+// 					const chipColor = this.getChipColor(info.lastMultiplier);
 // 					const valuePerChip = info.lastMultiplier;
 //
 // 					// Draw a chip on each target number
@@ -4994,7 +4920,7 @@
 							const chipX = outsideStartX + slotIndex * (outsideWidth + outsideGap) + outsideWidth / 2;
 							const chipY = outsideY + outsideHeight / 2;
 							const chipSize = 56;
-							const chipColor = outsideChipColors[info.lastMultiplier] || '#475569';
+							const chipColor = this.getChipColor(info.lastMultiplier);
 							// Use drawSmallChip for premium casino style
 							drawSmallChip(chipX, chipY, chipColor, Math.round(info.totalValue), chipSize);
 						}
@@ -5077,117 +5003,8 @@
 
 					ctx.save();
 
-					// === OUTER CHIP BASE (main color) ===
-					ctx.beginPath();
-					ctx.arc(cx, cy, chipRadius, 0, Math.PI * 2);
-					ctx.fillStyle = chipColor;
-					ctx.fill();
-
-					// === EDGE STRIPE PATTERN (8 black/white rectangles) ===
-					const stripeCount = 8;
-					for (let i = 0; i < stripeCount; i++) {
-						const angle = (i / stripeCount) * Math.PI * 2 - Math.PI / 2;
-						ctx.save();
-						ctx.translate(cx, cy);
-						ctx.rotate(angle);
-						// Black outer stripe
-						ctx.fillStyle = '#1a1a1a';
-						const stripeDepth = chipRadius * 0.22;
-						const stripeWidth = chipRadius * 0.28;
-						ctx.fillRect(chipRadius - stripeDepth, -stripeWidth/2, stripeDepth, stripeWidth);
-						// White inner stripe
-						ctx.fillStyle = '#ffffff';
-						ctx.fillRect(chipRadius - stripeDepth + 2, -stripeWidth/2 + 2, stripeDepth - 4, stripeWidth - 4);
-						ctx.restore();
-					}
-
-					// === OUTER DARK RING ===
-					ctx.beginPath();
-					ctx.arc(cx, cy, chipRadius - 1, 0, Math.PI * 2);
-					ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
-					ctx.lineWidth = 1;
-					ctx.stroke();
-
-					// === WHITE DECORATIVE RING (with pattern) ===
-					ctx.beginPath();
-					ctx.arc(cx, cy, chipRadius * 0.75, 0, Math.PI * 2);
-					ctx.strokeStyle = '#ffffff';
-					ctx.lineWidth = chipRadius * 0.12;
-					ctx.stroke();
-
-					// === SMALL STARS ON WHITE RING ===
-					const starCount = 8;
-					const starRingRadius = chipRadius * 0.75;
-					for (let i = 0; i < starCount; i++) {
-						const angle = (i / starCount) * Math.PI * 2 + Math.PI / 8;
-						const sx = cx + Math.cos(angle) * starRingRadius;
-						const sy = cy + Math.sin(angle) * starRingRadius;
-						ctx.beginPath();
-						ctx.fillStyle = chipColor;
-						const starSize = chipRadius * 0.06;
-						for (let j = 0; j < 5; j++) {
-							const starAngle = (j / 5) * Math.PI * 2 - Math.PI / 2;
-							const px = sx + Math.cos(starAngle) * starSize;
-							const py = sy + Math.sin(starAngle) * starSize;
-							if (j === 0) ctx.moveTo(px, py);
-							else ctx.lineTo(px, py);
-						}
-						ctx.closePath();
-						ctx.fill();
-					}
-
-					// === INNER COLORED RING ===
-					ctx.beginPath();
-					ctx.arc(cx, cy, chipRadius * 0.62, 0, Math.PI * 2);
-					ctx.strokeStyle = chipColor;
-					ctx.lineWidth = chipRadius * 0.08;
-					ctx.stroke();
-
-					// === INNER DARK CENTER CIRCLE ===
-					ctx.beginPath();
-					ctx.arc(cx, cy, chipRadius * 0.52, 0, Math.PI * 2);
-					ctx.fillStyle = '#2a2a3a';
-					ctx.fill();
-
-					// Inner gradient for depth
-					const innerGrad = ctx.createRadialGradient(cx - chipRadius * 0.1, cy - chipRadius * 0.1, 0, cx, cy, chipRadius * 0.52);
-					innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
-					innerGrad.addColorStop(1, 'rgba(0, 0, 0, 0.2)');
-					ctx.fillStyle = innerGrad;
-					ctx.fill();
-
-					// === 4 WHITE DOTS at cardinal positions ===
-					const dotPositions = [0, Math.PI/2, Math.PI, Math.PI * 1.5];
-					const dotRingRadius = chipRadius * 0.88;
-					dotPositions.forEach(angle => {
-						const dx = cx + Math.cos(angle) * dotRingRadius;
-						const dy = cy + Math.sin(angle) * dotRingRadius;
-						ctx.beginPath();
-						ctx.arc(dx, dy, chipRadius * 0.05, 0, Math.PI * 2);
-						ctx.fillStyle = '#ffffff';
-						ctx.fill();
-					});
-
-					// === SPECULAR HIGHLIGHT ===
-					const gradient = ctx.createRadialGradient(
-							cx - chipRadius * 0.3, cy - chipRadius * 0.3, 0,
-							cx - chipRadius * 0.3, cy - chipRadius * 0.3, chipRadius * 0.4
-					);
-					gradient.addColorStop(0, 'rgba(255, 255, 255, 0.25)');
-					gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-					ctx.beginPath();
-					ctx.arc(cx - chipRadius * 0.2, cy - chipRadius * 0.2, chipRadius * 0.35, 0, Math.PI * 2);
-					ctx.fillStyle = gradient;
-					ctx.fill();
-
-					// === CHIP VALUE TEXT ===
-					ctx.font = 'bold 38px Arial';
-					ctx.textAlign = 'center';
-					ctx.textBaseline = 'middle';
-					ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-					ctx.fillText(String(value), cx + 1, cy + 1);
-					ctx.fillStyle = '#ffffff';
-					ctx.fillText(String(value), cx, cy);
+					// Blazing Sun: the chip as on the table (paintChip).
+					this.paintChip(ctx, cx, cy, chipRadius, this.getChipColor(value), value);
 
 					// === SELECTION/HOVER GLOW (white border) ===
 					if (isSelected || isHovered) {
@@ -6378,19 +6195,106 @@
 			}
 
 			getChipColor(multiplier) {
+				// Blazing Sun: the colours of real clay casino chips.
 				const palette = {
-					1: '#f59e0b',    // Amber/Gold
-					2: '#f97316',    // Orange
-					5: '#dc2626',    // Red
-					10: '#16a34a',   // Green
-					20: '#2563eb',   // Blue
-					30: '#7c3aed',   // Purple
-					50: '#0891b2',   // Cyan
-					100: '#1f2937',  // Dark gray/black
-					200: '#1d4ed8',  // Royal blue
-					500: '#7e22ce'   // Deep purple,
+					1: '#e9f1f4',    // White
+					2: '#7d7f84',    // Grey
+					5: '#d3202a',    // Red
+					10: '#2fa6dc',   // Sky blue
+					20: '#8ccf3f',   // Light green
+					30: '#1f9a4a',   // Green
+					50: '#1e4fb4',   // Blue
+					100: '#1b1b1d',  // Black
+					200: '#e66aa8',  // Pink
+					500: '#7a4fb3'   // Purple
 				};
 				return palette[multiplier] || palette[String(multiplier)] || '#475569';
+			}
+
+			/**
+			 * Blazing Sun: one casino chip, the same wherever it is drawn (the chips to choose from, the chips on the
+			 * table; Roulette 3 shows these pictures in 3D): a clay body of its colour with cream inserts round its edge,
+			 * small crowns between them, and a cream inlay with a thin ring and the value in black.
+			 */
+			paintChip(ctx, x, y, radius, color, label) {
+				const cream = '#f4ecdb';
+				const dark = this.getChipColor(1) === color; // the white chip: its inserts and crowns are in its rim colour
+				const accent = dark ? '#3a8fc0' : cream;
+				ctx.save();
+				ctx.translate(x, y);
+				// The body, a little shaded towards its edge.
+				const body = ctx.createRadialGradient(0, 0, radius * 0.5, 0, 0, radius);
+				body.addColorStop(0, color);
+				body.addColorStop(1, this.shadeChipColor(color, 0.82));
+				ctx.beginPath();
+				ctx.arc(0, 0, radius, 0, Math.PI * 2);
+				ctx.fillStyle = body;
+				ctx.fill();
+				// Eight inserts set into the edge.
+				for (let i = 0; i < 8; i++) {
+					ctx.save();
+					ctx.rotate(i * Math.PI / 4);
+					ctx.beginPath();
+					ctx.moveTo(radius * 0.74, -radius * 0.16);
+					ctx.lineTo(radius * 0.995, -radius * 0.2);
+					ctx.lineTo(radius * 0.995, radius * 0.2);
+					ctx.lineTo(radius * 0.74, radius * 0.16);
+					ctx.closePath();
+					ctx.fillStyle = accent;
+					ctx.fill();
+					ctx.restore();
+				}
+				// A small crown between every two inserts.
+				for (let i = 0; i < 8; i++) {
+					ctx.save();
+					ctx.rotate(i * Math.PI / 4 + Math.PI / 8);
+					ctx.translate(radius * 0.84, 0);
+					ctx.rotate(Math.PI / 2);
+					const c = radius * 0.075;
+					ctx.beginPath();
+					ctx.moveTo(-c, c * 0.6);
+					ctx.lineTo(-c, -c * 0.4);
+					ctx.lineTo(-c * 0.5, c * 0.05);
+					ctx.lineTo(0, -c * 0.7);
+					ctx.lineTo(c * 0.5, c * 0.05);
+					ctx.lineTo(c, -c * 0.4);
+					ctx.lineTo(c, c * 0.6);
+					ctx.closePath();
+					ctx.fillStyle = accent;
+					ctx.fill();
+					ctx.restore();
+				}
+				// The inlay, with a thin ring of the chip's colour, and the value.
+				ctx.beginPath();
+				ctx.arc(0, 0, radius * 0.66, 0, Math.PI * 2);
+				ctx.fillStyle = cream;
+				ctx.fill();
+				ctx.beginPath();
+				ctx.arc(0, 0, radius * 0.58, 0, Math.PI * 2);
+				ctx.strokeStyle = dark ? '#3a8fc0' : color;
+				ctx.lineWidth = Math.max(1, radius * 0.035);
+				ctx.stroke();
+				const text = String(label);
+				const size = radius * (text.length <= 2 ? 0.5 : text.length === 3 ? 0.4 : 0.32);
+				ctx.font = `bold ${size}px Georgia, 'Times New Roman', serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillStyle = '#141414';
+				ctx.fillText(text, 0, radius * 0.03);
+				// Its edge.
+				ctx.beginPath();
+				ctx.arc(0, 0, radius - 0.5, 0, Math.PI * 2);
+				ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+				ctx.lineWidth = 1;
+				ctx.stroke();
+				ctx.restore();
+			}
+
+			/** Blazing Sun: a '#rrggbb' colour made darker (factor below 1). */
+			shadeChipColor(color, factor) {
+				const value = parseInt(String(color).slice(1), 16);
+				const part = (shift) => Math.round(((value >> shift) & 255) * factor);
+				return `rgb(${part(16)}, ${part(8)}, ${part(0)})`;
 			}
 
 			updateChipNotice() {

@@ -30,10 +30,26 @@ test( 'the expanded CV section is translated (Serbian and French)', async ( { pa
 	await expect( section.locator( 'h2' ) ).toHaveText( 'More than a stack.' );
 } );
 
-test( 'sections are numbered in page order', async ( { page } ) => {
-	const numbers = await page.locator( 'main section .section-head .eyebrow, #contact .eyebrow' )
-		.evaluateAll( ( eyebrows ) => eyebrows.map( ( el ) => el.textContent.trim().slice( 0, 2 ) ) );
-	expect( numbers ).toEqual( [ '01', '02', '03', '04', '05', '06' ] );
+test( 'the sun crosses the sky from the first section to the last, with no numbers', async ( { page } ) => {
+	const suns = await page.locator( 'main section .section-head .eyebrow, #contact .eyebrow' )
+		.evaluateAll( ( eyebrows ) => eyebrows.map( ( el ) => ( {
+			x: Number( el.querySelector( '.eyebrow__sun circle' ).getAttribute( 'cx' ) ),
+			numbered: /^\d/.test( el.textContent.trim() ),
+		} ) ) );
+	expect( suns ).toHaveLength( 6 );
+	expect( suns.every( ( sun ) => ! sun.numbered ) ).toBe( true );
+	expect( suns.map( ( sun ) => sun.x ) ).toEqual( [ ...suns.map( ( sun ) => sun.x ) ].sort( ( a, b ) => a - b ) );
+} );
+
+test( 'section links scroll smoothly to their section', async ( { page } ) => {
+	await page.locator( '.hero .btn--ghost' ).click(); // Explore projects
+	await page.waitForTimeout( 120 );
+	const midway = await page.evaluate( () => window.scrollY );
+	const target = await page.locator( '#projects' ).evaluate( ( el ) => el.getBoundingClientRect().top + window.scrollY );
+	expect( midway ).toBeGreaterThan( 0 );
+	expect( midway ).toBeLessThan( target - 50 ); // still on its way, not jumped
+	await expect( page ).toHaveURL( /#projects$/ );
+	await expect.poll( () => page.locator( '#projects' ).evaluate( ( el ) => Math.round( el.getBoundingClientRect().top ) ) ).toBeLessThan( 120 );
 } );
 
 test( 'every section description sits below its title, left-aligned with it', async ( { page } ) => {
@@ -51,27 +67,24 @@ test( 'every section description sits below its title, left-aligned with it', as
 test( 'the hero banner reads naturally in every language', async ( { page } ) => {
 	const hero = {
 		title: page.locator( '.hero h1' ),
-		lead: page.locator( '.hero__lead' ),
 		primary: page.locator( '.hero .btn--primary' ),
 		secondary: page.locator( '.hero .btn--ghost' ),
-		available: page.locator( '.hero__available span' ),
 	};
 
-	await expect( hero.title ).toHaveText( 'Building digital systems' );
-	await expect( hero.title.locator( 'em' ) ).toHaveText( 'digital' );
+	await expect( hero.title ).toHaveText( 'Made by hand.' );
+	await expect( hero.title.locator( 'em' ) ).toHaveText( 'hand' );
+	await expect( page.locator( '.hero__lead, .hero__available' ) ).toHaveCount( 0 );
 
 	await chooseLanguage( page, 'Srpski' );
 	await expect( page.locator( '.hero .eyebrow' ) ).toHaveCount( 0 );
-	await expect( hero.title ).toHaveText( 'Gradimo digitalne sisteme' );
-	await expect( hero.title.locator( 'em' ) ).toHaveText( 'digitalne' );
-	await expect( hero.lead ).toContainText( 'senior full-stack inženjer koji razvija' );
+	await expect( hero.title ).toHaveText( 'Napravljeno ručno.' );
+	await expect( hero.title.locator( 'em' ) ).toHaveText( 'ručno' );
 	await expect( hero.primary ).toHaveText( 'Sarađujmo ↗' );
 	await expect( hero.secondary ).toHaveText( 'Pogledajte projekte' );
-	await expect( hero.available ).toHaveText( 'Iz Gornjeg Milanovca, Srbija · Otvoren za ambiciozne projekte' );
 
 	await chooseLanguage( page, 'Français' );
-	await expect( hero.title ).toHaveText( 'Construire des systèmes numériques' );
-	await expect( hero.title.locator( 'em' ) ).toHaveText( 'numériques' );
+	await expect( hero.title ).toHaveText( 'Fait main.' );
+	await expect( hero.title.locator( 'em' ) ).toHaveText( 'main' );
 	await expect( hero.primary ).toHaveText( 'Travaillons ensemble ↗' );
 	await expect( hero.secondary ).toHaveText( 'Découvrir les projets' );
 } );

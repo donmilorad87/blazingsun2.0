@@ -22,18 +22,31 @@ use Closure;
 final readonly class SpacePageController
 {
     /** page => its address on the site (the page around the frame; the wallet is a tab of the profile). */
-    public const array PAGES = ['home' => '/space/', 'slot-machine' => '/games/slot/', 'roulette' => '/games/roulette/', 'roulette-2' => '/games/roulette-2/', 'roulette-3' => '/games/roulette-3/', 'roulette-4' => '/games/roulette-4/', 'wallet' => '/profile/#wallet'];
+    public const array PAGES = ['home' => '/space/', 'slot-machine' => '/games/slot/', 'roulette' => '/games/roulette/', 'wallet' => '/profile/#wallet'];
 
     /** @param Closure(string): Assets $assets the tags of one Vite entry */
     public function __construct(private Accounts $accounts, private Wallet $wallet, private Templates $templates, private Closure $assets)
     {
     }
 
-    /** GET /api/space/page/{page}, and Roulette 4's tables: /api/space/page/roulette-4/{table} (RouletteGame::TABLES) */
+    /**
+     * GET /api/space/page/roulette/admin: the roulette's admin page, where its physics settings are saved (its login
+     * and saving are the API's, /api/roulette-admin/*: the page itself shows nothing of them).
+     */
+    public function rouletteAdmin(Request $request): JsonResponse
+    {
+        return JsonResponse::html(200, $this->templates->render('space/roulette-admin.html.twig', [
+            'page' => 'roulette',
+            'address' => self::PAGES['roulette'] . 'admin/',
+            'assets' => ($this->assets)('src/space/roulette-admin.js'),
+        ]));
+    }
+
+    /** GET /api/space/page/{page}, and the roulette's tables: /api/space/page/roulette/{table} (RouletteGame::TABLES) */
     public function show(Request $request): JsonResponse
     {
         $table = basename($request->path());
-        $page = isset(RouletteGame::TABLES[$table]) ? 'roulette-4' : $table;
+        $page = isset(RouletteGame::TABLES[$table]) ? 'roulette' : $table;
         $table = $page === $table ? null : $table;
         assert(isset(self::PAGES[$page]), 'routed for the known pages only');
         $user = $this->accounts->current();
@@ -49,7 +62,7 @@ final readonly class SpacePageController
             'user_id' => $user['id'] ?? 0,
             // A visitor's game shows what a new account starts with.
             'credits' => $user['credits'] ?? Accounts::GIFT_CREDITS,
-            // Roulette 4 starts with the menu of its tables; a table is the game with its wheel.
+            // The roulette starts with the menu of its tables; a table is the game with its wheel.
             'wheel' => $table === null ? null : RouletteGame::TABLES[$table],
         ];
         if ($user !== null && $page === 'wallet') {

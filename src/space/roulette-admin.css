@@ -1,0 +1,135 @@
+/* The roulette's admin page (roulette-admin.html.twig): a login, then the physics settings to save. */
+.roulette-admin,
+.roulette-admin *,
+.roulette-admin *::before,
+.roulette-admin *::after {
+	box-sizing: border-box;
+}
+
+.roulette-admin {
+	--admin-gold: #d4af37;
+	--admin-text: #fdf8e8;
+	margin: 0;
+	min-height: 100vh;
+	display: grid;
+	place-items: start center;
+	padding: calc(var(--site-top, 0px) + 24px) 16px calc(var(--site-bottom, 0px) + 24px);
+	background: radial-gradient(ellipse at center, #14601a 0%, #0a3d0a 70%, #052405 100%);
+	color: var(--admin-text);
+	font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.roulette-admin__box {
+	display: grid;
+	gap: 16px;
+	width: min(720px, 100%);
+	padding: 24px;
+	border: 1px solid var(--admin-gold);
+	border-radius: 12px;
+	background: rgb(20 10 4 / 0.85);
+}
+
+.roulette-admin__title {
+	margin: 0;
+	color: var(--admin-gold);
+	font-family: Georgia, "Times New Roman", serif;
+}
+
+.roulette-admin h2,
+.roulette-admin h3 {
+	margin: 0;
+	color: var(--admin-gold);
+}
+
+.roulette-admin__back {
+	color: var(--admin-gold);
+	justify-self: start;
+}
+
+.roulette-admin__login,
+.roulette-admin__editor {
+	display: grid;
+	gap: 12px;
+}
+
+.roulette-admin__login[hidden],
+.roulette-admin__editor[hidden] {
+	display: none;
+}
+
+.roulette-admin label {
+	display: grid;
+	gap: 4px;
+}
+
+.roulette-admin input,
+.roulette-admin textarea {
+	width: 100%;
+	padding: 8px 10px;
+	border: 1px solid rgb(212 175 55 / 0.6);
+	border-radius: 6px;
+	background: #120a04;
+	color: var(--admin-text);
+	font: inherit;
+}
+
+.roulette-admin textarea,
+.roulette-admin__saved {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 13px;
+}
+
+.roulette-admin__saved {
+	margin: 0;
+	padding: 10px;
+	max-height: 320px;
+	overflow: auto;
+	border-radius: 6px;
+	background: #120a04;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.roulette-admin__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.roulette-admin button {
+	padding: 10px 20px;
+	border: 1px solid var(--admin-gold);
+	border-radius: 8px;
+	background: linear-gradient(180deg, #e8c75a, #b8901f);
+	color: #1a0f05;
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.roulette-admin button.roulette-admin__quiet {
+	background: transparent;
+	color: var(--admin-gold);
+}
+
+.roulette-admin button:focus-visible,
+.roulette-admin input:focus-visible,
+.roulette-admin textarea:focus-visible,
+.roulette-admin__back:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 2px;
+}
+
+.roulette-admin button:disabled {
+	opacity: 0.6;
+	cursor: wait;
+}
+
+.roulette-admin__status {
+	min-height: 1.4em;
+	margin: 0;
+}
+
+.roulette-admin__status[data-kind="error"] {
+	color: #ff9b8a;
+}

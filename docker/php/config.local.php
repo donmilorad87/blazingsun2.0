@@ -39,4 +39,11 @@ return [
         // shortcut: hashed on every request with a cheap bcrypt cost, fine locally only; the deploy writes an argon2id hash.
         'password_hash' => password_hash(getenv('ADMIN_PASSWORD') ?: 'blazingsun', PASSWORD_BCRYPT, ['cost' => 4]),
     ],
+    // The roulette's admin (/games/roulette/admin, where the physics settings are saved): admin / admin locally,
+    // or ROULETTE_ADMIN_USERNAME / ROULETTE_ADMIN_PASSWORD when the environment has them.
+    'roulette_admin' => [
+        'username' => getenv('ROULETTE_ADMIN_USERNAME') ?: 'admin',
+        // shortcut: hashed on every request with a cheap bcrypt cost, fine locally only; the deploy writes an argon2id hash.
+        'password_hash' => password_hash(getenv('ROULETTE_ADMIN_PASSWORD') ?: 'admin', PASSWORD_BCRYPT, ['cost' => 4]),
+    ],
 ];

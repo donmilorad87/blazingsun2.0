@@ -2,21 +2,17 @@
 // seen by one camera: the wheel stands on its left and the game's betting table lies on the same felt to its right
 // (Wheel3D.setBoard), with the chips that are bet standing on it (Wheel3D.setChips). It is bet on as before: a click
 // is followed from the camera down to the table (Wheel3D.pick) and handed to the game as a click on that place of
-// its table. The game's info panel is above the table and its chips and buttons below it, flat. On a narrow screen
-// the page is Roulette 2's.
-import { MiniRoulette3D } from './roulette-2.js';
+// its table. Above the table is a bar with the coins, the bet, the history and the winning number, and under it the
+// chips and the game's buttons, as real buttons (RouletteHud.js). On a narrow screen the page is Roulette 2's.
+import { MiniRoulette3D, PICKER, canDraw3D, chooseView, pickerChip, restoreTable } from './roulette-2.js';
+import { RouletteHud } from './RouletteHud.js';
+import { PHYSICS, PHYSICS_DEFAULTS } from './BallPhysics.js';
+import { PHYSICS_CONTROLS, PHYSICS_KEY, restorePhysics } from './PhysicsSettings.js';
 
 // The game's table canvas, in its own units (2000 wide): the info panel, the betting table, the chips and buttons.
-const TABLE = { width: 2000, height: 1640, board: [ 148, 1372 ], controls: 1380 };
+const TABLE = { width: 2000, height: 1640, board: [ 148, 1372 ] };
 // The camera above the middle of the table, and the felt as far as it sees: of the colour the game's betting table
 // has (#0a3d0a), so that the betting table is printed on one felt that also lies under the wheel.
-// The chips to choose from, as the game draws them in a row on its canvas: a chip on the 3D table shows the
-// picture of the chip of its value.
-const PICKER = { values: [ 1, 2, 5, 10, 20, 30, 50, 100, 200, 500 ], first: 100, last: 1900, y: 1445, radius: 40 }; // where it draws them (its own hit test is a little off)
-const pickerChip = ( value ) => {
-	const index = Math.max( 0, PICKER.values.indexOf( value ) );
-	return { u: ( PICKER.first + index * ( PICKER.last - PICKER.first ) / ( PICKER.values.length - 1 ) ) / TABLE.width, v: PICKER.y / TABLE.height, radius: PICKER.radius / TABLE.width };
-};
 // The camera is far away with a long lens: seen from near, the wheel at the side of the view leans away from the
 // betting table and the two do not look like they lie on one plane.
 const SCENE = { eye: [ 0, 0, 0 ], target: [ 2.42, -0.5, 0.3 ], halfWidthTan: 0.345, halfHeightTan: 0.112, felt: [ 11, 14 ], feltColor: [ 10 / 255, 61 / 255, 10 / 255 ], lamp: [ 0, 0, 0 ], fine: 1 };
@@ -41,14 +37,29 @@ const BOARD = { x: BOARD_X, z: [ -BOARD_DEPTH / 2, BOARD_DEPTH / 2 ], v: TABLE.b
 SCENE.feltArea = [ BOARD.x[ 0 ] - FELT_MARGIN, BOARD.z[ 0 ] - FELT_MARGIN, BOARD.x[ 1 ] + FELT_MARGIN, BOARD.z[ 1 ] + FELT_MARGIN ];
 
 const STYLE = `
-	.controls-panel,
-	.view-controls {
-		display: none;
+	/* The game's own credits button, side panel, info panel and toasts give way to the bars (RouletteHud.js). */
+	#addCreditsBtn,
+	.summary-card,
+	.controls,
+	.toast-container,
+	.info-panel {
+		display: none !important;
+	}
+	/* The table fills the window, edge to edge: no frame round the game. */
+	.layout {
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+	.board-section {
+		--info-height: 64px;
+		--controls-height: 60px;
+		--gold: #d4af37;
+		--wood: linear-gradient(180deg, #3b2210, #22130a);
+		font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 	}
 	@media (min-width: 980px) {
 		.board-section {
-			--controls-width: min(100vw, 1150px);
-			--controls-height: calc(var(--controls-width) * ${ ( TABLE.height - TABLE.controls ) / TABLE.width });
 			display: block;
 			position: relative;
 			height: calc(100vh - var(--site-top, 0px) - var(--site-bottom, 0px));
@@ -57,7 +68,7 @@ const STYLE = `
 		}
 		.wheel-wrapper {
 			position: absolute;
-			inset: 7vw 0 var(--controls-height) 0;
+			inset: var(--info-height) 0 var(--controls-height) 0;
 			width: auto;
 			height: auto;
 			border: 0;
@@ -70,44 +81,6 @@ const STYLE = `
 			height: 100%;
 			touch-action: none; /* the fingers move the camera, not the page */
 		}
-		.view-controls {
-			display: flex;
-			align-items: flex-end;
-			gap: 8px;
-			position: absolute;
-			right: 12px;
-			bottom: calc(var(--controls-height) + 12px);
-		}
-		.view-reset,
-		.light-panel {
-			padding: 6px 12px;
-			border: 1px solid #d4af37;
-			border-radius: 10px;
-			background: rgb(10 20 40 / 0.85);
-			color: #fdf8e8;
-			font: bold 0.85rem Arial, sans-serif;
-		}
-		.view-reset {
-			cursor: pointer;
-		}
-		.view-reset:hover,
-		.view-reset:focus-visible {
-			background: #d4af37;
-			color: #0a1428;
-		}
-		.light-panel summary {
-			cursor: pointer;
-		}
-		.light-panel label {
-			display: grid;
-			gap: 4px;
-			margin-top: 8px;
-			font-weight: normal;
-		}
-		.light-panel input {
-			width: 180px;
-			accent-color: #d4af37;
-		}
 		/* The game still draws its table here; it is seen on the felt of the 3D table instead. */
 		#rouletteBoard {
 			position: absolute;
@@ -117,24 +90,410 @@ const STYLE = `
 			visibility: hidden;
 			pointer-events: none;
 		}
-		.info-panel {
-			position: absolute;
-			left: 0;
-			top: 0;
-			bottom: auto;
+
+	}
+	/* Options, at the start of the controls: it opens upwards. */
+	.hud-options {
+		position: relative;
+	}
+	a.hud-button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		text-decoration: none;
+	}
+	.hud-options-toggle {
+		display: flex;
+		align-items: center;
+		list-style: none;
+	}
+	.hud-options-toggle::-webkit-details-marker {
+		display: none;
+	}
+	.hud-options-panel {
+		display: grid;
+		gap: 8px;
+		position: absolute;
+		left: 0;
+		bottom: calc(100% + 10px);
+		width: 220px;
+		padding: 12px;
+		border: 1px solid var(--gold);
+		border-radius: 10px;
+		background: #22130a;
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+	}
+	.hud-options-panel label {
+		display: grid;
+		gap: 4px;
+		color: #fdf8e8;
+		font-size: 12px;
+	}
+	.hud-options-panel input {
+		accent-color: var(--gold);
+	}
+	.hud-options-panel .hud-check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.hud-options-panel {
+		max-height: calc(100vh - var(--site-top, 0px) - var(--controls-height) - 40px);
+		overflow-y: auto;
+	}
+	.hud-physics {
+		display: grid;
+		gap: 8px;
+		margin: 0;
+		padding: 8px;
+		border: 1px solid rgb(212 175 55 / 0.5);
+		border-radius: 8px;
+	}
+	.hud-physics legend {
+		padding: 0 4px;
+		color: var(--gold);
+		font-size: 12px;
+		font-weight: 700;
+	}
+	.hud-physics output {
+		color: var(--gold);
+		font-variant-numeric: tabular-nums;
+	}
+	.hud-message {
+		align-self: center;
+		margin: 0 8px;
+		color: #ffd27a;
+		font-size: 13px;
+		font-weight: 600;
+	}
+	/* The bar above the table: coins and bet, the history, and the winning number as tall as the bar. */
+	.hud-info {
+		display: flex;
+		align-items: stretch;
+		gap: 24px;
+		position: absolute;
+		inset: 0 0 auto;
+		height: var(--info-height);
+		padding-left: 20px;
+		border-bottom: 2px solid var(--gold);
+		background: var(--wood);
+		color: #fdf8e8;
+	}
+	.hud-stats {
+		display: flex;
+		align-items: center;
+		gap: 24px;
+		margin: 0;
+	}
+	.hud-stat {
+		display: grid;
+		gap: 2px;
+	}
+	.hud-label,
+	.hud-stat-label {
+		color: var(--gold);
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.hud-stat-value {
+		margin: 0;
+		font-size: 20px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	.hud-history {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 12px;
+		min-width: 0;
+		overflow: hidden;
+	}
+	.hud-history-list {
+		display: flex;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.hud-history-number {
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		border: 1px solid rgb(212 175 55 / 0.7);
+		border-radius: 50%;
+		font-size: 13px;
+		font-weight: 700;
+	}
+	.hud-win {
+		display: flex;
+		align-items: stretch;
+		border-left: 2px solid var(--gold);
+	}
+	.hud-win-text {
+		display: grid;
+		align-content: center;
+		justify-items: end;
+		gap: 4px;
+		padding: 0 14px;
+	}
+	.hud-win-note {
+		font-size: 13px;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.hud-win-number {
+		display: grid;
+		place-items: center;
+		min-width: var(--info-height);
+		padding: 0 10px;
+		box-sizing: border-box;
+		font-size: 36px;
+		font-weight: 800;
+		font-variant-numeric: tabular-nums;
+		background: #14240f;
+	}
+	[data-colour="red"] {
+		background: #b3121f;
+		color: #fff;
+	}
+	[data-colour="black"] {
+		background: #111;
+		color: #fff;
+	}
+	[data-colour="green"] {
+		background: #0b7a2e;
+		color: #fff;
+	}
+
+	/* The controls under the table, in one row: the chips, the multipliers, the game's buttons. */
+	.hud-controls {
+		display: flex;
+		align-items: center;
+		justify-content: safe center; /* never cut off its first item */
+		flex-wrap: wrap;
+		gap: 20px;
+		position: absolute;
+		inset: auto 0 0;
+		min-height: 60px; /* more when it wraps: RouletteHud sets --controls-height to its height */
+		box-sizing: border-box;
+		padding: 6px 16px;
+		border-top: 2px solid var(--gold);
+		background: var(--wood);
+	}
+	.hud-group {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.hud-group + .hud-group {
+		padding-left: 20px;
+		border-left: 1px solid rgb(212 175 55 / 0.45);
+	}
+	.hud-chip {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: var(--chip);
+		box-shadow: 0 2px 4px rgb(0 0 0 / 0.5);
+		cursor: pointer;
+		transition: transform 0.12s;
+	}
+	.hud-chip canvas {
+		width: 100%;
+		height: 100%;
+		border-radius: 50%;
+	}
+	.hud-chip[aria-pressed="true"] {
+		outline: 2px solid #ffd700;
+		outline-offset: 2px;
+		transform: translateY(-3px);
+	}
+	.hud-button {
+		height: 34px;
+		padding: 0 12px;
+		border: 1px solid var(--gold);
+		border-radius: 8px;
+		background: linear-gradient(180deg, #4a2d15, #2a170a);
+		color: #fdf8e8;
+		font-size: 12px;
+		font-weight: 700;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.hud-multiplier {
+		min-width: 38px;
+		padding: 0 8px;
+	}
+	.hud-button[aria-pressed="true"] {
+		background: var(--gold);
+		color: #1a0d06;
+	}
+	.hud-spin {
+		padding: 0 22px;
+		border-color: #ffd700;
+		background: linear-gradient(180deg, #f0cd64, #b8892a);
+		color: #1a0d06;
+		font-size: 14px;
+	}
+	.hud-chip:hover,
+	.hud-button:hover:not(:disabled) {
+		filter: brightness(1.15);
+	}
+	.hud-chip:focus-visible,
+	.hud-button:focus-visible {
+		outline: 2px solid #ffd700;
+		outline-offset: 2px;
+	}
+	.hud-button:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+	/* A narrow screen: the game's own layout (the wheel over the betting table), its board cut to the betting table
+	   alone, the bar over it and the controls under it held at the top and bottom of the window as it scrolls. */
+	@media (max-width: 979px) {
+		.hud-info,
+		.hud-controls {
+			position: sticky;
+			inset: auto;
+			z-index: 5;
+			grid-column: 1 / -1;
+			flex-wrap: wrap;
+			height: auto;
 		}
-		.controls-panel {
-			display: block;
-			position: absolute;
-			left: calc(50% - var(--controls-width) / 2);
+		.hud-info {
+			order: -1;
+			top: 0;
+			min-height: var(--info-height);
+			padding: 6px 0 6px 12px;
+			gap: 12px;
+		}
+		.hud-controls {
+			order: 99;
 			bottom: 0;
-			width: var(--controls-width);
-			cursor: pointer;
+			gap: 10px;
+			padding: 8px;
+		}
+		.hud-group + .hud-group {
+			padding-left: 10px;
+		}
+		.hud-options {
+			position: relative;
+		}
+		.hud-chip {
+			width: 32px;
+			height: 32px;
+		}
+		#rouletteBoard {
+			overflow: hidden;
+			aspect-ratio: 2000 / ${ TABLE.board[ 1 ] - TABLE.board[ 0 ] };
+		}
+		#roulette {
+			display: block;
+			width: 100%;
+			height: auto;
+			margin-top: -${ TABLE.board[ 0 ] / TABLE.width * 100 }%;
+		}
+	}
+	/* A window narrower than the full bar: everything a little smaller, so that it stays one row. */
+	@media (min-width: 980px) and (max-width: 1439px) {
+		.hud-controls {
+			gap: 10px;
+			padding-inline: 12px;
+		}
+		.hud-group + .hud-group {
+			padding-left: 10px;
+		}
+		.hud-chips {
+			gap: 4px;
+		}
+		.hud-chip {
+			width: 30px;
+			height: 30px;
+		}
+		.hud-button {
+			padding: 0 8px;
+			font-size: 11px;
+		}
+		.hud-multiplier {
+			min-width: 32px;
+		}
+		.hud-spin {
+			padding: 0 14px;
+		}
+	}
+	/* Options at the far left of the controls (a wide screen); the bar keeps as much room on either side, so that the
+	   chips and buttons stay in the middle and never run under it. */
+	@media (min-width: 980px) {
+		.hud-controls {
+			padding-inline: 116px;
+		}
+		.hud-options {
+			position: absolute;
+			left: 12px;
+			top: 50%;
+			transform: translateY(-50%);
+		}
+	}
+`;
+
+// The flat table (2D, chosen or without WebGL) on a wide screen: the same bars as the 3D table (STYLE), and between
+// them the game's flat wheel beside its betting table, cut to the betting table alone (148 to 1372 of its 1640, 2000
+// wide: the bars show its info panel and its chips and buttons).
+const FLAT_STYLE = `
+	@media (min-width: 980px) {
+		.board-section {
+			display: grid;
+			grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr);
+			align-items: center;
+			gap: 24px;
+			padding: calc(var(--info-height) + 16px) 24px calc(var(--controls-height) + 16px);
+			box-sizing: border-box;
+			background: radial-gradient(ellipse at center, #14601a 0%, #0a3d0a 70%, #052405 100%);
+		}
+		.wheel-wrapper {
+			position: static;
+			width: 100%;
+			max-height: 100%;
+			aspect-ratio: 1;
+			justify-self: center;
+		}
+		#wheelCanvas {
+			width: 100%;
+			height: 100%;
+		}
+		#rouletteBoard {
+			position: static;
+			width: 100%;
+			aspect-ratio: 2000 / ${ TABLE.board[ 1 ] - TABLE.board[ 0 ] };
+			overflow: hidden;
+			visibility: visible;
+			pointer-events: auto;
+		}
+		#roulette {
+			display: block;
+			width: 100%;
+			height: auto;
+			margin-top: -${ TABLE.board[ 0 ] / TABLE.width * 100 }%;
 		}
 	}
 `;
 
 class MiniRouletteTable extends MiniRoulette3D {
+	/** On the 3D table the racetrack's zones are bare felt with raised letters (roulette-script.html); flat, they are tinted. */
+	get printedOnFelt() {
+		return Boolean( this.wheel3d ) && this.wide?.matches === true;
+	}
+
 	/** The bowl is narrower at its foot than under its gold top. */
 	wheelOptions() {
 		return { taper: 0.2, fine: true };
@@ -142,14 +501,16 @@ class MiniRouletteTable extends MiniRoulette3D {
 
 	cacheElements() {
 		super.cacheElements();
+		// After the game has set itself up (the rest of its start runs right after this): the chips that were on the
+		// table before it was shown the other way.
+		setTimeout( () => restoreTable( this ), 0 );
 		if ( ! this.wheel3d || ! this.rouletteCanvas ) {
+			this.#flatTable();
 			return;
 		}
 		this.shadowRoot.append( Object.assign( document.createElement( 'style' ), { textContent: STYLE } ) );
-		this.controlsCanvas = Object.assign( document.createElement( 'canvas' ), { className: 'controls-panel' } );
-		this.controlsCanvas.setAttribute( 'role', 'img' );
-		this.controlsCanvas.setAttribute( 'aria-label', 'Chips and the buttons of the game' );
-		this.shadowRoot.querySelector( '.board-section' )?.append( this.controlsCanvas );
+		const section = this.shadowRoot.querySelector( '.board-section' );
+		this.hud = section ? new RouletteHud( this, section, PICKER.values, pickerChip ) : null;
 		const own = this.wheel3d.view;
 		this.scene = { ...SCENE, target: [ ...SCENE.target ] };
 		this.#placeLamp( LAMP.direction, LAMP.height );
@@ -165,27 +526,24 @@ class MiniRouletteTable extends MiniRoulette3D {
 		};
 		this.wide.addEventListener( 'change', arrange );
 		arrange();
-		// On the 3D table the place under the mouse is found by the camera; on the flat controls it is where it is.
-		const onScene = ( event ) => this.wheel3d.pick( event.clientX, event.clientY );
-		const onControls = ( event ) => ( {
-			u: event.offsetX / this.controlsCanvas.clientWidth,
-			v: ( TABLE.controls + event.offsetY / this.controlsCanvas.clientHeight * ( TABLE.height - TABLE.controls ) ) / TABLE.height,
+		// On the 3D table the place under the mouse is found by the camera. (A drag that moved the camera is no click:
+		// this.dragged is set again by the next press on the table.)
+		const element = this.wheelElement;
+		const place = ( event ) => this.wheel3d.pick( event.clientX, event.clientY );
+		element.addEventListener( 'mousemove', ( event ) => this.#overTable( element, place( event ), event ) );
+		element.addEventListener( 'mouseleave', () => this.#overTable( element, null, null ) );
+		element.addEventListener( 'click', ( event ) => ! this.dragged && this.#onTable( place( event ), event, ( at ) => this.handleRouletteClick( at ) ) );
+		element.addEventListener( 'contextmenu', ( event ) => {
+			// Both buttons held move the camera: that right button takes no chip off the table.
+			if ( this.dragged || event.buttons & 1 ) {
+				event.preventDefault();
+				return;
+			}
+			this.#onTable( place( event ), event, ( at ) => this.handleRouletteRightClick( at ) );
 		} );
-		for ( const [ element, place ] of [ [ this.wheelElement, onScene ], [ this.controlsCanvas, onControls ] ] ) {
-			element.addEventListener( 'mousemove', ( event ) => this.#overTable( element, place( event ), event ) );
-			element.addEventListener( 'mouseleave', () => this.#overTable( element, null, null ) );
-			element.addEventListener( 'click', ( event ) => ! this.dragged && this.#onTable( place( event ), event, ( at ) => this.handleRouletteClick( at ) ) );
-			element.addEventListener( 'contextmenu', ( event ) => {
-				// Both buttons held move the camera: that right button takes no chip off the table.
-				if ( this.dragged || event.buttons & 1 ) {
-					event.preventDefault();
-					return;
-				}
-				this.#onTable( place( event ), event, ( at ) => this.handleRouletteRightClick( at ) );
-			} );
-		}
 		this.#lookAround( this.wheelElement );
 		this.#lightControls();
+		this.#waysOut();
 	}
 
 	/** The game tells where it draws a chip on its table (roulette-script.html): those of the betting table stand up. */
@@ -211,19 +569,15 @@ class MiniRouletteTable extends MiniRoulette3D {
 		return this.state.placements.filter( here ).flatMap( ( bet ) => new Array( Math.max( 1, Number( bet.tokens ) || 1 ) ).fill( Number( bet.multiplier ) ) );
 	}
 
-	/** Whatever the game draws on its table is seen on the 3D table, and its chips and buttons under it. */
+	/** Whatever the game draws on its table is seen on the 3D table; the bar and the controls show the game as it is. */
 	drawRouletteCanvas() {
 		this.tableChips = [];
 		super.drawRouletteCanvas();
+		this.hud?.update();
 		const table = this.rouletteCanvas;
-		if ( ! this.wheel3d?.board || ! this.controlsCanvas || ! table?.width ) {
+		if ( ! this.wheel3d?.board || ! table?.width ) {
 			return;
 		}
-		const [ from, height ] = [ TABLE.controls, TABLE.height - TABLE.controls ].map( ( y ) => Math.round( y / TABLE.height * table.height ) );
-		if ( this.controlsCanvas.width !== table.width || this.controlsCanvas.height !== height ) {
-			Object.assign( this.controlsCanvas, { width: table.width, height } );
-		}
-		this.controlsCanvas.getContext( '2d' ).drawImage( table, 0, from, table.width, height, 0, 0, table.width, height );
 		// While chips lie on the table the game draws it again on every frame, for the pulse of its Spin button. The
 		// 3D table takes a new picture only when something on the betting table can have changed: its chips, what
 		// the mouse is over, the last number; and every second and a half anyway (less often where drawing it is slow), for what this list does not know.
@@ -374,30 +728,241 @@ class MiniRouletteTable extends MiniRoulette3D {
 		}
 	}
 
-	/** Beside the table: a panel where the lamp is moved (round the table, how high), and a button back to the first view. */
+	/**
+	 * The flat roulette (chosen, or without WebGL): the game as it draws itself, without its credits button; where the
+	 * browser can draw it, a button in the game's own controls brings the 3D table back.
+	 */
+	#flatTable() {
+		const can3D = canDraw3D();
+		const toThreeD = ( className ) => {
+			const button = Object.assign( document.createElement( 'button' ), { type: 'button', className, textContent: '3D table' } );
+			button.addEventListener( 'click', () => chooseView( '3d', this ) );
+			return button;
+		};
+		const section = this.shadowRoot.querySelector( '.board-section' );
+		this.shadowRoot.append( Object.assign( document.createElement( 'style' ), { textContent: STYLE + FLAT_STYLE } ) );
+		if ( ! section ) {
+			return;
+		}
+		// The same bars as the 3D table; its Options bring the 3D table back.
+		this.wide = window.matchMedia( '(min-width: 980px)' );
+		this.hud = new RouletteHud( this, section, PICKER.values, pickerChip );
+		if ( can3D ) {
+			this.hud.optionsPanel.append( toThreeD( 'hud-button' ) );
+		}
+		this.#waysOut();
+		this.hud.update();
+	}
+
+	/**
+	 * The ways out of the table, first in Options: back to the menu of tables (the page's own link, which otherwise
+	 * lies over the controls) and back to the site.
+	 */
+	#waysOut() {
+		const back = document.querySelector( '.roulette-menu__back' );
+		const panel = this.hud?.optionsPanel;
+		if ( ! panel ) {
+			return;
+		}
+		const link = ( text, href, target ) => Object.assign( document.createElement( 'a' ), { className: 'hud-button', textContent: text, href, ...( target ? { target } : {} ) } );
+		const ways = [ link( '← Blazing Sun', '/', '_top' ) ];
+		if ( back ) {
+			back.hidden = true;
+			ways.unshift( link( '← Tables', back.href ) );
+		}
+		panel.prepend( ...ways );
+	}
+
+	/** In the controls' Options: a button back to the first view, the lamp moved round the table and up, and the flat table. */
 	#lightControls() {
-		const controls = Object.assign( document.createElement( 'div' ), { className: 'view-controls' } );
-		const reset = Object.assign( document.createElement( 'button' ), { type: 'button', className: 'view-reset', textContent: 'Reset view' } );
+		const panel = this.hud?.optionsPanel;
+		if ( ! panel ) {
+			return;
+		}
+		const flat = Object.assign( document.createElement( 'button' ), { type: 'button', className: 'hud-button', textContent: 'Flat table (2D)' } );
+		flat.addEventListener( 'click', () => chooseView( '2d', this ) );
+		panel.append( flat );
+		const reset = Object.assign( document.createElement( 'button' ), { type: 'button', className: 'hud-button view-reset', textContent: 'Reset view' } );
 		reset.setAttribute( 'aria-label', 'Reset the camera and the light to where they start' );
 		reset.addEventListener( 'click', () => this.#resetView() );
-		const panel = Object.assign( document.createElement( 'details' ), { className: 'light-panel' } );
-		const summary = Object.assign( document.createElement( 'summary' ), { textContent: 'Light' } );
 		const slider = ( label, min, max, step, value ) => {
 			const input = Object.assign( document.createElement( 'input' ), { type: 'range', min, max, step, value, defaultValue: value } );
 			const wrapper = Object.assign( document.createElement( 'label' ), { textContent: label } );
 			wrapper.append( input );
-			panel.append( wrapper );
-			return input;
+			return [ wrapper, input ];
 		};
-		panel.append( summary );
-		const direction = slider( 'Direction', -180, 180, 1, LAMP.direction );
-		const height = slider( 'Height', ...LAMP.heights, 0.5, LAMP.height );
+		const [ directionLabel, direction ] = slider( 'Light direction', -180, 180, 1, LAMP.direction );
+		const [ heightLabel, height ] = slider( 'Light height', ...LAMP.heights, 0.5, LAMP.height );
 		const place = () => this.#placeLamp( Number( direction.value ), Number( height.value ) );
 		direction.addEventListener( 'input', place );
 		height.addEventListener( 'input', place );
 		this.lightInputs = [ direction, height ];
-		controls.append( reset, panel );
-		this.shadowRoot.querySelector( '.board-section' )?.append( controls );
+		panel.append( reset, directionLabel, heightLabel, this.#freePhysicsToggle(), this.#physicsControls() );
+	}
+
+	/**
+	 * Free physics: the server does not choose the number; the ball is thrown harder, unplanned, and the number is
+	 * wherever it comes to rest. No bet is placed or settled (roulette-2.js, handleSpin), so Spin needs no chips.
+	 */
+	#freePhysicsToggle() {
+		const input = Object.assign( document.createElement( 'input' ), { type: 'checkbox', checked: Boolean( this.freePhysics ) } );
+		const wrapper = Object.assign( document.createElement( 'label' ), { className: 'hud-check', title: 'The number comes from the ball, not the server; no coins are won or lost' } );
+		wrapper.append( input, 'Free physics (no bets)' );
+		input.addEventListener( 'change', () => {
+			this.freePhysics = input.checked;
+			this.hud?.update();
+		} );
+		return wrapper;
+	}
+
+	/**
+	 * The ball's physics and the heights of the wheel's parts, a slider for each (PhysicsSettings.js): kept in this
+	 * browser, they hold from the next throw; the wheel is drawn again when a height changes. Copy hands the settings
+	 * over as JSON (to be made the defaults); Reset puts the defaults back.
+	 */
+	#physicsControls() {
+		const store = ( value ) => {
+			try {
+				window.localStorage.setItem( PHYSICS_KEY, value );
+			} catch ( error ) {
+				console.warn( '[Roulette] the physics settings cannot be kept:', error );
+			}
+		};
+		let kept = null; // this browser's own tuning: over the defaults (the admin's saved settings, else the game's)
+		try {
+			kept = window.localStorage.getItem( PHYSICS_KEY );
+			restorePhysics( kept );
+		} catch ( error ) {
+			console.warn( '[Roulette] the kept physics settings cannot be read:', error );
+		}
+		const redraw = () => {
+			this.wheel3d?.rebuildGold();
+			if ( this.wide?.matches && ! this.spinDraws ) {
+				this.renderCanvasWheel(); // a spin draws every frame itself
+			}
+		};
+		const group = Object.assign( document.createElement( 'fieldset' ), { className: 'hud-physics' } );
+		group.append( Object.assign( document.createElement( 'legend' ), { textContent: 'Physics' } ), this.#exitChoice() );
+		const inputs = PHYSICS_CONTROLS.map( ( { key, label, min, max, step, geometry } ) => {
+			const input = Object.assign( document.createElement( 'input' ), { type: 'range', min, max, step, value: PHYSICS[ key ] } );
+			const shown = Object.assign( document.createElement( 'output' ), { value: String( PHYSICS[ key ] ) } );
+			const wrapper = Object.assign( document.createElement( 'label' ), { textContent: `${ label } ` } );
+			wrapper.append( shown, input );
+			input.addEventListener( 'input', () => {
+				PHYSICS[ key ] = Number( input.value );
+				shown.value = input.value;
+				store( JSON.stringify( PHYSICS ) );
+				if ( geometry ) {
+					redraw();
+				}
+			} );
+			group.append( wrapper );
+			return [ key, input, shown ];
+		} );
+		const button = ( text, onClick ) => {
+			const element = Object.assign( document.createElement( 'button' ), { type: 'button', className: 'hud-button', textContent: text } );
+			element.addEventListener( 'click', onClick );
+			return element;
+		};
+		const copy = button( 'Copy settings', async () => {
+			const json = JSON.stringify( PHYSICS );
+			try {
+				await navigator.clipboard.writeText( json );
+				this.hud?.say( 'Physics settings copied' );
+			} catch ( error ) {
+				console.warn( '[Roulette] the physics settings cannot be copied:', error );
+				this.hud?.say( json ); // to be copied by hand
+			}
+		} );
+		const sync = () => {
+			for ( const [ key, input, shown ] of inputs ) {
+				[ input.value, shown.value ] = [ PHYSICS[ key ], String( PHYSICS[ key ] ) ];
+			}
+			redraw();
+		};
+		let defaults = { ...PHYSICS_DEFAULTS };
+		// Reset: back to the defaults, and this browser's own tuning forgotten (later saves of the admin then hold).
+		const reset = button( 'Reset physics', () => {
+			Object.assign( PHYSICS, defaults );
+			try {
+				window.localStorage.removeItem( PHYSICS_KEY );
+			} catch ( error ) {
+				console.warn( '[Roulette] the kept physics settings cannot be forgotten:', error );
+			}
+			kept = null;
+			sync();
+		} );
+		group.append( copy, reset );
+		redraw(); // as the kept settings have it
+		this.#savedPhysics( ( saved ) => {
+			defaults = saved;
+			Object.assign( PHYSICS, saved );
+			restorePhysics( kept );
+			sync();
+		} );
+		return group;
+	}
+
+	/**
+	 * The physics settings the roulette's admin saved (/games/roulette/admin/): the game's defaults, each clamped to
+	 * its range (restorePhysics). use(defaults) is called once they are read; nothing saved: never.
+	 */
+	#savedPhysics( use ) {
+		fetch( '/api/roulette/physics', { credentials: 'same-origin', headers: { Accept: 'application/json' } } )
+			.then( ( response ) => ( response.ok ? response.json() : Promise.reject( new Error( `HTTP ${ response.status }` ) ) ) )
+			.then( ( { settings } ) => {
+				if ( ! settings ) {
+					return;
+				}
+				const own = { ...PHYSICS };
+				Object.assign( PHYSICS, PHYSICS_DEFAULTS );
+				restorePhysics( JSON.stringify( settings ) );
+				const saved = { ...PHYSICS };
+				Object.assign( PHYSICS, own );
+				use( saved );
+			} )
+			.catch( ( error ) => console.warn( '[Roulette] the saved physics settings cannot be read:', error ) );
+	}
+
+	/**
+	 * How the ball leaves its pocket, kept in this browser: through the hinged trapdoor, or under the inner ring,
+	 * which is lifted (roulette-2.js, exitMode). It holds from the next spin.
+	 */
+	#exitChoice() {
+		const key = 'roulette-exit';
+		const ways = [ [ 'doors', 'Trapdoor (hinged doors)' ], [ 'ring', 'Lifting inner ring' ] ];
+		try {
+			const kept = window.localStorage.getItem( key );
+			this.exitMode = ways.some( ( [ value ] ) => value === kept ) ? kept : 'doors';
+		} catch ( error ) {
+			console.warn( '[Roulette] the kept way out cannot be read:', error );
+			this.exitMode = 'doors';
+		}
+		const select = document.createElement( 'select' );
+		select.append( ...ways.map( ( [ value, text ] ) => Object.assign( document.createElement( 'option' ), { value, textContent: text, selected: value === this.exitMode } ) ) );
+		select.addEventListener( 'change', () => {
+			this.exitMode = select.value;
+			if ( this.wide?.matches && ! this.spinDraws ) {
+				this.renderCanvasWheel(); // with or without the doors; a spin draws every frame itself
+			}
+			try {
+				window.localStorage.setItem( key, select.value );
+			} catch ( error ) {
+				console.warn( '[Roulette] the way out cannot be kept:', error );
+			}
+		} );
+		const wrapper = Object.assign( document.createElement( 'label' ), { textContent: 'Ball exit' } );
+		wrapper.append( select );
+		return wrapper;
+	}
+
+	/** On the 3D table the game's messages are shown in the bar above it, not as toasts. */
+	showToast( message, options ) {
+		if ( ! this.wide?.matches || ! this.hud ) {
+			return super.showToast( message, options );
+		}
+		this.hud.say( String( message ) );
+		return { dismiss() {}, remove() {}, dataset: {} };
 	}
 
 	#overTable( element, hit, event ) {
@@ -406,9 +971,7 @@ class MiniRouletteTable extends MiniRoulette3D {
 			this.handleRouletteMouseLeave();
 		}
 		this.overTable = over ? element : null;
-		if ( element === this.wheelElement ) {
-			element.style.cursor = over ? 'pointer' : '';
-		}
+		element.style.cursor = over ? 'pointer' : '';
 	}
 }
 

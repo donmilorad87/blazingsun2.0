@@ -38,33 +38,11 @@
 		}
 	}
 
-	&__lead {
-		max-width: 620px;
-		color: var(--lead);
-		font-size: 1.18rem;
-	}
-
 	&__actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
 		margin-top: 32px;
-	}
-
-	&__available {
-		margin-top: 26px;
-		color: var(--muted);
-		font-size: 0.9rem;
-
-		i {
-			display: inline-block;
-			width: 9px;
-			height: 9px;
-			margin-right: 8px;
-			border-radius: 50%;
-			background: #aaff58;
-			box-shadow: 0 0 16px #aaff58;
-		}
 	}
 
 	// The spot the fixed sun/moon is centred on (ThemeOrb.js): exactly the size of its disc, so the orb's glow

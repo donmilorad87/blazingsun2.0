@@ -20,6 +20,8 @@ final class NativeSession implements Session
         private readonly bool $secure,
         private readonly string $cookie = self::COOKIE,
         private readonly string $path = '/api/admin',
+        /** An older path this cookie had: expired on login and logout, so the browser never sends two of them. */
+        private readonly ?string $retiredPath = null,
     ) {
     }
 
@@ -42,6 +44,7 @@ final class NativeSession implements Session
         if (!session_regenerate_id(true)) {
             throw new RuntimeException('Could not regenerate the session id');
         }
+        $this->expireRetiredCookie();
     }
 
     public function destroy(): void
@@ -51,6 +54,14 @@ final class NativeSession implements Session
         setcookie($this->cookie, '', ['expires' => 1, 'path' => $this->path, 'secure' => $this->secure, 'httponly' => true, 'samesite' => 'Strict']);
         session_destroy();
         $this->started = false;
+        $this->expireRetiredCookie();
+    }
+
+    private function expireRetiredCookie(): void
+    {
+        if ($this->retiredPath !== null) {
+            setcookie($this->cookie, '', ['expires' => 1, 'path' => $this->retiredPath, 'secure' => $this->secure, 'httponly' => true, 'samesite' => 'Strict']);
+        }
     }
 
     private function start(): void

@@ -164,7 +164,7 @@ test( 'the quote uses the normal (non-italic) sans font', async ( { page } ) => 
 
 test( 'there is generous space below the hero heading', async ( { page } ) => {
 	await page.goto( '/' );
-	const gap = await page.evaluate( () => document.querySelector( '.hero__lead' ).getBoundingClientRect().top - document.querySelector( '.hero h1' ).getBoundingClientRect().bottom );
+	const gap = await page.evaluate( () => document.querySelector( '.hero__actions' ).getBoundingClientRect().top - document.querySelector( '.hero h1' ).getBoundingClientRect().bottom );
 	expect( gap ).toBeGreaterThanOrEqual( 40 );
 } );
 

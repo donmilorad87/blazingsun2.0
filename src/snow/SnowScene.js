@@ -2481,8 +2481,9 @@ export function startSnow( canvas, bottomInset = 0 ) {
 				this.snowflakes[i].update(this.globalWind + breeze);
 				if (!this.snowflakes[i].front) this.snowflakes[i].draw();
 			}
-			const middle = this.gl && this.middleLayer ? this.middleLayer() : null;
-			if (middle) this.gl.drawOverlay(middle.source, middle.x, middle.y, middle.width, middle.height);
+			const middle = this.middleLayer ? this.middleLayer() : null;
+			if (middle && this.gl) this.gl.drawOverlay(middle.source, middle.x, middle.y, middle.width, middle.height);
+			else if (middle) this.ctx.drawImage(middle.source, middle.x, middle.y, middle.width, middle.height); // without WebGL
 			for (let i = 0; i < this.snowflakes.length; i++) {
 				if (this.snowflakes[i].front) this.snowflakes[i].draw();
 			}

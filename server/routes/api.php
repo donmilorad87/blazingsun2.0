@@ -23,6 +23,7 @@ use BlazingSun\Api\Controllers\DominoesController;
 use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
 use BlazingSun\Api\Controllers\RouletteController;
+use BlazingSun\Api\Controllers\RoulettePhysicsController;
 use BlazingSun\Api\Controllers\SpaceController;
 use BlazingSun\Api\Controllers\SpacePageController;
 use BlazingSun\Api\Controllers\VisitController;
@@ -48,6 +49,7 @@ use BlazingSun\Api\Models\SpaceStore;
 use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
 use BlazingSun\Api\Space\RouletteGame;
+use BlazingSun\Api\Space\RoulettePhysics;
 use BlazingSun\Api\Space\Stripe;
 use BlazingSun\Api\Space\Wallet;
 
@@ -103,6 +105,24 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('POST', '/admin/languages/main', $admin([$editor, 'setMainLanguage']));
     $router->add('POST', '/admin/media', $admin([$media, 'upload']));
 
+    // The roulette's admin (/games/roulette/admin): a login of its own (config roulette_admin, off when empty, its
+    // own session), where the physics settings are saved; every game reads them (they are its defaults).
+    $rouletteAuth = new AdminAuth(
+        new NativeSession($secure, 'blazing_roulette_admin', '/api/roulette-admin'),
+        new LoginFailures($connection),
+        $config->rouletteAdmin()['username'],
+        $config->rouletteAdmin()['password_hash'],
+        static fn (): int => time(),
+    );
+    $rouletteAdmin = static fn (callable $handler): Closure => static fn (Request $request): JsonResponse => $rouletteAuth->guard($request) ?? $handler($request);
+    $rouletteSession = new AuthController($rouletteAuth);
+    $physics = new RoulettePhysicsController(new RoulettePhysics($config->path('roulette', $root . '/storage/roulette') . '/physics.json'));
+    $router->add('GET', '/roulette/physics', [$physics, 'show']);
+    $router->add('POST', '/roulette-admin/login', [$rouletteSession, 'login']);
+    $router->add('GET', '/roulette-admin/session', [$rouletteSession, 'show']);
+    $router->add('POST', '/roulette-admin/logout', $rouletteAdmin([$rouletteSession, 'logout']));
+    $router->add('POST', '/roulette-admin/physics', $rouletteAdmin([$physics, 'save']));
+
     // Chat and video chat signaling (WebRTC): room files on disk, this browser's rooms in its own session. The
     // SameSite=Strict session cookie is the CSRF protection: other sites cannot make the browser send it.
     $chat = new ChatController(
@@ -130,7 +150,8 @@ return static function (Router $router, Config $config, string $root): void {
     $templates = new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig');
     $accounts = new Accounts(
         $users,
-        new NativeSession($secure, 'blazing_account', '/api'),
+        // Path /: the public pages read it too, to render the logged-in account's name (public/page.php).
+        new NativeSession($secure, 'blazing_account', '/', '/api'),
         new LoginFailures($connection),
         new AccountMails($mailer, $templates, $config->siteUrl()),
         static fn (): int => time(),
@@ -185,8 +206,9 @@ return static function (Router $router, Config $config, string $root): void {
         $router->add('GET', "/space/page/$page", [$spacePages, 'show']);
     }
     foreach (array_keys(RouletteGame::TABLES) as $table) {
-        $router->add('GET', "/space/page/roulette-4/$table", [$spacePages, 'show']);
+        $router->add('GET', "/space/page/roulette/$table", [$spacePages, 'show']);
     }
+    $router->add('GET', '/space/page/roulette/admin', [$spacePages, 'rouletteAdmin']);
     $router->add('POST', '/space/games/slot-machine', [$space, 'game']);
     $router->add('GET', '/space/games/slot-machine/history', [$space, 'spins']);
     // The roulette (/games/roulette/): its page posts every action as form fields to this one address.

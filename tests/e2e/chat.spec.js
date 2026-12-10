@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 // Chromium's built-in fake camera and microphone, granted without a prompt (video chat test).
-test.use( { launchOptions: { args: [ '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream' ] } } );
+test.use( { launchOptions: { args: [ '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-accept-this-tab-capture', '--auto-select-desktop-capture-source=Entire screen' ] } } );
 
 /** A separate browser profile (own cookies, own IndexedDB) on a chat page, unlocked with a personal password. */
 async function openUser( browser, path, personalPassword ) {
@@ -174,6 +174,18 @@ test( 'two people see each other in a video room', async ( { browser }, testInfo
 	await expect( bob.getByLabel( 'Camera' ).locator( 'option' ) ).not.toHaveCount( 0 );
 	await expect.poll( () => ana.locator( '.chat__tile:not([data-tile="self"]) video' ).evaluate( ( video ) => video.srcObject.getAudioTracks()[ 0 ].readyState ) ).toBe( 'live' );
 	await expect( bob.getByRole( 'status' ) ).toHaveText( '' );
+
+	// Bob shares his screen instead of his camera, then goes back to the camera.
+	const bobOnAna = () => ana.locator( '.chat__tile:not([data-tile="self"]) video' ).evaluate( ( video ) => video.videoWidth );
+	const cameraWidth = await bobOnAna();
+	const share = bob.getByRole( 'button', { name: 'Share screen' } );
+	await share.click();
+	await expect( share ).toHaveAttribute( 'aria-pressed', 'true' );
+	await expect.poll( () => bob.locator( '[data-tile="self"] video' ).evaluate( ( video ) => video.srcObject.getVideoTracks()[ 0 ].label ) ).not.toBe( '' );
+	await expect.poll( bobOnAna, { timeout: 15_000 } ).not.toBe( cameraWidth );
+	await share.click();
+	await expect( share ).toHaveAttribute( 'aria-pressed', 'false' );
+	await expect.poll( bobOnAna, { timeout: 15_000 } ).toBe( cameraWidth );
 
 	await say( bob, 'Text works here too' );
 	await expect( ana.getByRole( 'log' ) ).toContainText( 'Text works here too' );

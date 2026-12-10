@@ -33,8 +33,6 @@ final class Definitions
         return [
             'hero' => self::section('Home banner', '', false, [
                 self::field('title', 'Title', 'rich', true),
-                self::field('description', 'Description', 'text', true),
-                self::field('info', 'Small info (below the buttons)', 'text'),
             ], [
                 'items' => self::group('Buttons', [
                     self::field('label', 'Label', 'text', true),

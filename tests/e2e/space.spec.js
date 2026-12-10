@@ -53,25 +53,26 @@ test( '/space/ is open to visitors: the crawl and the product\'s page, without a
 
 test( 'the roulette is played in a frame of the site with the credits of the account', async ( { page }, testInfo ) => {
 	test.setTimeout( 120_000 );
+	// The flat table: this is about the account, not the 3D scene (slow to draw without a graphics card).
+	await page.addInitScript( () => window.localStorage.setItem( 'roulette-view', '2d' ) );
 	const errors = [];
 	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 	// A visitor sees the game with what a new account starts with; its first action leads to the login page.
-	await page.goto( '/games/roulette/' );
-	const visitor = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette' );
+	await page.goto( '/games/roulette/american/' );
+	const visitor = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
 	await expect( visitor ).toHaveAttribute( 'data-credits', String( GIFT ) );
-	await visitor.locator( '#addCreditsBtn' ).click();
-	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette\/$/ );
+	await visitor.evaluate( ( element ) => element.handleAddCredits() );
+	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette\/american\/$/ );
 	// The game's page posts form fields, as it did to WordPress.
 	const play = async ( form ) => ( await page.request.post( '/api/space/games/roulette', { form } ) ).json();
 	expect( await play( { action: 'bonusfinder_mini_games_spin' } ) ).toEqual( { success: false, data: { message: 'Please log in' } } );
 
 	await logIn( page, `roulette_${ testInfo.project.name }_${ Date.now() % 100000 }` );
-	await page.goto( '/games/roulette/' );
-	await expect( page.locator( '.site-header .brand' ) ).toBeVisible();
-	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette' );
+	await page.goto( '/games/roulette/american/' );
+	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
 	await expect( game ).toHaveAttribute( 'data-credits', String( GIFT ) );
 	// The game drew itself (its own markup is in its shadow root) and its texture comes from this site.
-	await expect( game.locator( '#addCreditsBtn' ) ).toBeVisible();
+	await expect( game.locator( '#roulette' ) ).toBeAttached();
 	expect( ( await page.request.get( '/roulette/wood.jpg' ) ).headers()[ 'content-type' ] ).toBe( 'image/jpeg' );
 	// Opened on its own, the game's document goes back into the site.
 	await page.goto( '/api/space/page/roulette' );
@@ -99,7 +100,7 @@ test( 'the roulette is played in a frame of the site with the credits of the acc
 	expect( history.data ).toMatchObject( { total: 2, page: 1, total_pages: 1, rows: [ { event_type: 'credit', payout: 1000 }, { event_type: 'game', result_number: spin.data.number, total_stake: 50, payout: spin.data.winnings } ] } );
 	expect( ( await ( await page.request.get( '/api/account/session' ) ).json() ).user.credits ).toBe( added.data.credits );
 
-	// Roulette 4's French table: no 00, and Voisins du zéro is the casino's bet of 9 chips.
+	// The French table: no 00, and Voisins du zéro is the casino's bet of 9 chips.
 	const european = { action: 'bonusfinder_mini_games_spin', wheel: 'french', bets: JSON.stringify( [ { type: 'sector', value: 'voisins', key: 'sector-voisins', tokens: 1, multiplier: 10, targets: [ '0' ] } ] ) };
 	const euroSpin = await play( european );
 	expect( euroSpin.data.credits ).toBe( added.data.credits - 90 + euroSpin.data.winnings );
@@ -112,17 +113,51 @@ test( 'the roulette is played in a frame of the site with the credits of the acc
 	expect( errors ).toEqual( [] );
 } );
 
+test( 'the flat roulette has the same bars, and its Options bring the 3D table back with the chips on it', async ( { page }, testInfo ) => {
+	test.skip( testInfo.project.name !== 'desktop', 'once is enough: the bars are the same on every screen' );
+	test.setTimeout( 360_000 ); // the 3D table it goes back to is drawn in software here
+	await page.setViewportSize( { width: 1440, height: 900 } );
+	await page.addInitScript( () => {
+		if ( ! window.sessionStorage.getItem( 'flat-once' ) ) {
+			window.sessionStorage.setItem( 'flat-once', '1' );
+			window.localStorage.setItem( 'roulette-view', '2d' );
+		}
+	} );
+	await page.goto( '/games/roulette/french/' );
+	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
+	const bar = game.getByRole( 'toolbar', { name: 'Chips and bets' } );
+	await expect( bar ).toBeVisible();
+	await expect( game.locator( '.hud-win-number' ) ).toBeVisible();
+	// Flat: the game draws its wheel itself, and its betting table is cut to the table alone.
+	expect( await game.locator( '#wheelCanvas' ).evaluate( ( canvas ) => canvas.getContext( '2d' ) !== null ) ).toBe( true );
+	await bar.getByRole( 'button', { name: 'Chip of 20', exact: true } ).click();
+	expect( await game.evaluate( ( element ) => element.currentChipValue ) ).toBe( 20 );
+	// Chips on the table: Voisins du zéro, nine chips of 20.
+	const bets = () => game.evaluate( ( element ) => JSON.stringify( element.state.placements.map( ( bet ) => [ bet.key, bet.multiplier ] ) ) );
+	await game.evaluate( ( element ) => element.placeRouletteBet( 'voisins' ) );
+	const placed = await bets();
+	expect( JSON.parse( placed ).length ).toBeGreaterThan( 0 );
+	// Options: the 3D table again (the page is drawn anew), with the same chips on the same table.
+	await game.locator( '.hud-options summary' ).click();
+	await game.getByRole( 'button', { name: '3D table' } ).click();
+	await expect.poll( () => page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table #wheelCanvas' ).evaluate( ( canvas ) => canvas.getContext( '2d' ) === null ), { timeout: 240_000 } ).toBe( true );
+	expect( await page.evaluate( () => window.localStorage.getItem( 'roulette-view' ) ) ).toBe( '3d' );
+	await expect.poll( bets, { timeout: 60_000 } ).toBe( placed );
+	expect( await game.evaluate( ( element ) => element.currentChipValue ) ).toBe( 20 );
+} );
+
 // The three 3D wheels are drawn in software here: side by side they starve each other past their timeouts, so they
 // run one after another (in one worker; a failure does not skip the others).
 test.describe( 'roulette in 3D', () => {
 	test.describe.configure( { mode: 'default' } );
 
-	test( 'Roulette 2 is the roulette with its wheel in 3D: the same game, account and API', async ( { page } ) => {
+	test( 'on a narrow screen the table is its wheel in 3D over the game\'s own board: the same game, account and API', async ( { page } ) => {
 		test.setTimeout( 240_000 ); // the whole spin is drawn in software here, beside other tests
 		const errors = [];
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
-		await page.goto( '/games/roulette-2/' );
-		const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-3d' );
+		await page.setViewportSize( { width: 900, height: 900 } );
+		await page.goto( '/games/roulette/american/' );
+		const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
 		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
 		const wheel = game.locator( '#wheelCanvas' );
 		await expect( wheel ).toBeVisible();
@@ -143,31 +178,32 @@ test.describe( 'roulette in 3D', () => {
 			const pocket = Math.floor( ( ( element.ballAngleOffset + Math.PI / 2 ) / slice % 38 + 38 ) % 38 );
 			return [ element.ballLanded, element.wheelOrder[ pocket ] ];
 		} ) ).toEqual( [ true, '17' ] ); // (it may have dropped through the trapdoor by now: frames are slow here)
-		// The info panel is cut off the table's canvas and shown under it, as wide as the game.
-		const panel = game.locator( 'canvas.info-panel' );
-		await expect( panel ).toBeVisible();
-		expect( await panel.evaluate( ( canvas ) => canvas.getBoundingClientRect().top >= canvas.getRootNode().querySelector( '#rouletteBoard' ).getBoundingClientRect().bottom - 1 ) ).toBe( true );
-		// Playing needs the account, as in the roulette.
-		await game.locator( '#addCreditsBtn' ).click();
-		await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette-2\/$/ );
+		// The same bars as on a wide screen: the info bar over the wheel, the controls held at the bottom; the game's
+		// own info panel gives way to them.
+		await expect( game.locator( '.hud-info' ) ).toBeVisible();
+		await expect( game.getByRole( 'toolbar', { name: 'Chips and bets' } ) ).toBeInViewport();
+		await expect( game.locator( 'canvas.info-panel' ) ).toBeHidden();
+		// Playing needs the account.
+		await game.evaluate( ( element ) => element.handleAddCredits() );
+		await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette\/american\/$/ );
 		expect( errors ).toEqual( [] );
 	} );
 
 
-	test( 'Roulette 3 is one table: the wheel and the betting table on the same felt, bet on where it is clicked', async ( { page }, testInfo ) => {
+	test( 'the table is one 3D scene: the wheel and the betting table on the same felt, bet on where it is clicked', async ( { page }, testInfo ) => {
 		test.skip( testInfo.project.name !== 'desktop', 'one table on wide screens only; narrow ones have the page of Roulette 2' );
-		test.setTimeout( 240_000 ); // the scene is drawn in software here, beside other tests
+		test.setTimeout( 360_000 ); // the scene is drawn in software here (the felt and the table are shaded per pixel), beside other tests
 		const errors = [];
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
-		await page.setViewportSize( { width: 1440, height: 900 } );
-		await page.goto( '/games/roulette-3/' );
+		await page.setViewportSize( { width: 1100, height: 700 } ); // wide enough for one table, and fewer pixels to draw in software
+		await page.goto( '/games/roulette/american/' );
 		const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
 		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
 		const scene = game.locator( '#wheelCanvas' );
 		await expect( scene ).toBeVisible();
 		// The game's own table is not shown; the scene is as wide as the window.
 		await expect( game.locator( '#rouletteBoard' ) ).toBeHidden();
-		expect( await scene.evaluate( ( canvas ) => canvas.clientWidth ) ).toBe( 1440 );
+		expect( await scene.evaluate( ( canvas ) => canvas.clientWidth ) ).toBe( 1100 );
 		// A click on the scene where number 17 lies on the felt is a bet on 17. The place is looked for on the right
 		// half of the scene, where the betting table lies, with the game's own geometry.
 		const placed = await game.evaluate( ( element ) => {
@@ -190,17 +226,21 @@ test.describe( 'roulette in 3D', () => {
 		} );
 		// The chip stands on the 3D table.
 		expect( placed ).toEqual( [ 1, [ '17' ], true, [ 1 ] ] );
-		// The chips to choose from and the buttons are under the table, flat: a click on the fifth chip chooses 20.
-		const controls = game.locator( 'canvas.controls-panel' );
-		await expect( controls ).toBeVisible();
-		const chosen = await controls.evaluate( ( canvas, element ) => {
-			const box = canvas.getBoundingClientRect();
-			// The game spreads its ten chips from 120 to 1880 of 2000, on the row 1445 of the strip that starts at 1380.
-			const [ x, y ] = [ ( 120 + 4 * 1760 / 9 ) / 2000 * box.width, ( 1445 - 1380 ) / 260 * box.height ];
-			canvas.dispatchEvent( new MouseEvent( 'click', { clientX: box.left + x, clientY: box.top + y, bubbles: true } ) );
-			return element.getClickedChip( 120 + 4 * 1760 / 9, 1445 );
-		}, await game.elementHandle() );
-		expect( chosen ).toBe( 20 );
+		// Above the table: the bet on it, and no winning number yet, in a tile as tall as the bar.
+		await expect( game.locator( '.hud-stat-value' ).nth( 1 ) ).toHaveText( '1' );
+		await expect( game.locator( '.hud-win-number' ) ).toHaveText( '–' );
+		expect( await game.locator( '.hud-win-number' ).evaluate( ( tile ) => tile.offsetHeight === tile.closest( '.hud-info' ).clientHeight ) ).toBe( true );
+		// Under the table, the chips and the game's buttons are real buttons: the chip of 20 is chosen; with a chip on
+		// the table Spin can be pressed.
+		const bar = game.getByRole( 'toolbar', { name: 'Chips and bets' } );
+		const chip = bar.getByRole( 'button', { name: 'Chip of 20', exact: true } );
+		await chip.click();
+		await expect( chip ).toHaveAttribute( 'aria-pressed', 'true' );
+		expect( await game.evaluate( ( element ) => element.currentChipValue ) ).toBe( 20 );
+		await expect( bar.getByRole( 'button', { name: 'Spin' } ) ).toBeEnabled();
+		await bar.getByRole( 'button', { name: 'x3' } ).click();
+		await expect( bar.getByRole( 'button', { name: 'x3' } ) ).toHaveAttribute( 'aria-pressed', 'true' );
+		await bar.getByRole( 'button', { name: 'x1' } ).click();
 		// A second chip on 17, of the value chosen now, makes the stack two chips high: a 1 under a 20.
 		const stack = await game.evaluate( ( element ) => {
 			const cell = element.tableChips[ 0 ];
@@ -235,9 +275,10 @@ test.describe( 'roulette in 3D', () => {
 		// The lamp is moved round the table and up with the light panel.
 		const lamp = () => game.evaluate( ( element ) => element.scene.lamp.map( ( value ) => Math.round( value ) ) );
 		const lit = await lamp();
-		await game.locator( '.light-panel summary' ).click();
-		await game.locator( '.light-panel input' ).first().fill( '90' );
-		await game.locator( '.light-panel input' ).nth( 1 ).fill( '4' );
+		// Options, at the right end of the controls, hold the light, the first view, the history and the logs.
+		await game.locator( '.hud-options summary' ).click();
+		await game.getByLabel( 'Light direction' ).fill( '90' );
+		await game.getByLabel( 'Light height' ).fill( '4' );
 		expect( await lamp() ).toEqual( [ 2, 4, 6 ] );
 		expect( lit ).toEqual( [ 7, 9, -4 ] );
 		// Reset view: the camera and the lamp where they started.
@@ -247,20 +288,20 @@ test.describe( 'roulette in 3D', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
-	test( 'Roulette 4 starts with a menu of tables: French, triple zero and mini have their own wheel, board and racetrack', async ( { page }, testInfo ) => {
+	test( 'the roulette starts with a menu of tables: French, triple zero and mini have their own wheel, board and racetrack', async ( { page }, testInfo ) => {
 		test.skip( testInfo.project.name !== 'desktop', 'the table of Roulette 3, on wide screens' );
-		test.setTimeout( 240_000 ); // the scene is drawn in software here, beside other tests
+		test.setTimeout( 360_000 ); // the scene is drawn in software here (the felt and the table are shaded per pixel), beside other tests
 		const errors = [];
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 		await page.setViewportSize( { width: 1440, height: 900 } );
-		await page.goto( '/games/roulette-4/' );
+		await page.goto( '/games/roulette/' );
 		const frame = page.frameLocator( 'iframe.space__frame' );
 		await expect( frame.locator( '.roulette-menu__choice' ) ).toHaveCount( 4 );
 		// The loading screen goes once the menu, then the table's first picture, is there.
 		const loading = frame.locator( '.roulette-loading:not(.roulette-loading--done)' );
 		await expect( loading ).toHaveCount( 0 );
 		await frame.getByRole( 'link', { name: /French roulette/ } ).click();
-		await expect( page ).toHaveURL( /\/games\/roulette-4\/french\/$/ );
+		await expect( page ).toHaveURL( /\/games\/roulette\/french\/$/ );
 		const game = frame.locator( 'mini-roulette-table' );
 		await expect( game.locator( '#wheelCanvas' ) ).toBeVisible();
 		await expect( loading ).toHaveCount( 0 );
@@ -279,21 +320,31 @@ test.describe( 'roulette in 3D', () => {
 			await element.animateWheel( '26' );
 			const slice = Math.PI * 2 / 37;
 			const pocket = Math.floor( ( ( element.ballAngleOffset + Math.PI / 2 ) / slice % 37 + 37 ) % 37 );
-			return [ element.ballLanded, element.wheelOrder[ pocket ] ];
-		} ) ).toEqual( [ true, '26' ] );
-		// The way back to the menu; the American table is Roulette 3's.
-		await frame.getByRole( 'link', { name: /Tables/ } ).click();
+			// The number is the winner once the wheel stands still, the ball still in its pocket, the trapdoor shut.
+			// Spin stays locked until the ball has gone into the wheel.
+			return [ element.ballLanded, element.wheelOrder[ pocket ], element.spin.turning, element.ballVisible, element.gate, element.wheelAnimating ];
+		} ) ).toEqual( [ true, '26', 0, true, null, true ] );
+		// Only then the pocket's doors open and the ball drops through them.
+		await expect.poll( () => game.evaluate( ( element ) => element.ballVisible ), { timeout: 60_000 } ).toBe( false );
+		expect( await game.evaluate( ( element ) => element.wheelAnimating ) ).toBe( false );
+		// Once it is gone into the wheel, the doors are shut again.
+		await expect.poll( () => game.evaluate( ( element ) => element.gate ), { timeout: 60_000 } ).toBeNull();
+		// The way back to the menu, and the American table.
+		await game.locator( '.hud-options summary' ).click(); // the way back to the tables is in Options
+		await game.getByRole( 'link', { name: /Tables/ } ).click();
 		await frame.getByRole( 'link', { name: /American roulette/ } ).click();
 		expect( await game.evaluate( ( element ) => [ element.wheelOrder.length, element.getRouletteZone( 200, 380 ) ] ) ).toEqual( [ 38, 'doubleZero' ] );
 		// Triple zero: three zero cells, the trio below them, the American zones around its zeros.
-		await frame.getByRole( 'link', { name: /Tables/ } ).click();
+		await game.locator( '.hud-options summary' ).click(); // the way back to the tables is in Options
+		await game.getByRole( 'link', { name: /Tables/ } ).click();
 		await frame.getByRole( 'link', { name: /Triple zero roulette/ } ).click();
 		expect( await game.evaluate( ( element ) => {
 			const trio = element.zeroSpots().find( ( spot ) => spot.key === 'street-0-00-000' );
 			return [ element.wheelOrder.length, element.zeroCells().map( ( cell ) => element.getBoardCell( cell.x + cell.w / 2, cell.y + cell.h / 2 ).key ), element.getBoardCell( trio.x, trio.y ).key, element.getRouletteZone( 1850, 380 ), element.wheel3d.slots ];
 		} ) ).toEqual( [ 39, [ 'straight-000', 'straight-00', 'straight-0' ], 'street-0-00-000', 'tripleZero', 39 ] );
 		// Mini: a board of four columns, no dozens, a short racetrack with its own zones.
-		await frame.getByRole( 'link', { name: /Tables/ } ).click();
+		await game.locator( '.hud-options summary' ).click(); // the way back to the tables is in Options
+		await game.getByRole( 'link', { name: /Tables/ } ).click();
 		await frame.getByRole( 'link', { name: /Mini roulette/ } ).click();
 		expect( await game.evaluate( ( element ) => {
 			element.placeRouletteBet( 'sun' );
@@ -328,7 +379,7 @@ test( 'the product keeps its own pages inside the site: home, games, slot machin
 	// Logged in, the header has the Games menu (the same control as Products) in place of the sections' links.
 	await expect( page.locator( '.site-nav__links' ) ).toBeHidden();
 	await page.getByRole( 'button', { name: 'Games' } ).click();
-	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette 3D', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
+	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
 	await expect( page.locator( '#games-menu a' ).nth( 1 ) ).toHaveAttribute( 'href', '/games/slot/' );
 	await page.keyboard.press( 'Escape' );
 	// The slot machine is a game of the site (/games/slot/); /space/ is this one page.

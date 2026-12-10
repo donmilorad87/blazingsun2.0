@@ -36,7 +36,7 @@ final class ContentTest extends DatabaseTestCase
 
         self::assertSame(['sr', 'en', 'fr'], array_column($content->languages, 'iso2'));
         self::assertSame('en', $content->mainLanguage());
-        self::assertSame('Gradimo <em>digitalne</em> sisteme', $content->text('section:hero', 'title', 'sr'));
+        self::assertSame('Napravljeno <em>ručno</em>.', $content->text('section:hero', 'title', 'sr'));
         self::assertCount(6, $content->itemIds('stack', 'items'));
         self::assertCount(4, $content->itemIds('contact', 'items'));
         self::assertFalse($content->nav['cv']);
@@ -72,9 +72,7 @@ final class ContentTest extends DatabaseTestCase
 
         $this->editor()->saveSection('hero', [
             'values' => [
-                'title' => ['en' => 'New <em>title</em>', 'sr' => 'Novi naslov'],
-                'description' => ['en' => 'Lead'],
-                'info' => ['en' => ''],
+                'title' => ['en' => 'New <em>title</em>', 'sr' => ''],
             ],
             'groups' => ['items' => [
                 ['values' => ['label' => ['en' => 'Brand new'], 'href' => 'https://example.com', 'style' => 'ghost']],
@@ -88,8 +86,8 @@ final class ContentTest extends DatabaseTestCase
         self::assertSame($second, $ids[1]);
         self::assertNotContains($first, $ids);
         self::assertSame('Brand new', $after->text(Content::itemScope($ids[0]), 'label', 'fr'), 'falls back to English');
-        self::assertSame('Novi naslov', $after->text('section:hero', 'title', 'sr'));
-        self::assertSame('', $after->text('section:hero', 'info', 'sr'), 'emptied value is deleted everywhere it was empty');
+        self::assertSame('New <em>title</em>', $after->text('section:hero', 'title', 'en'));
+        self::assertFalse($after->isTranslated('section:hero', 'title', 'sr'), 'an emptied translation is deleted');
         self::assertSame(1, $this->changes);
     }
 

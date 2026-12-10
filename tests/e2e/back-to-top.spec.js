@@ -43,7 +43,7 @@ test( 'same glass as the other elements, round, bottom-right, never over the foo
 	expect( look ).toEqual( { sameBackground: true, sameBlur: true, round: true, rightSide: true, aboveFooter: true } );
 } );
 
-test( 'the progress ring fills as you scroll', async ( { page } ) => {
+test( 'the sun crosses the sky as you scroll', async ( { page } ) => {
 	const progress = () => page.locator( '.back-to-top' ).evaluate( ( el ) => Number( el.style.getPropertyValue( '--progress' ) ) );
 	await scrollTo( page, 1500 );
 	await expect.poll( progress ).toBeGreaterThan( 0 );

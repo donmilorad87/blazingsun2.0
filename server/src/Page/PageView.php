@@ -29,6 +29,8 @@ final readonly class PageView
         public int $year,
         /** null: the home page; "chat", "video-chat", "bingo", "terms" or "privacy": that page (same header and footer). */
         public ?string $product = null,
+        /** The logged-in account's username (rendered into the header), or null for the cached page every visitor gets. */
+        public ?string $account = null,
     ) {
         assert($content->language($lang) !== null, "unknown language $lang");
         assert($siteUrl !== '' && !str_ends_with($siteUrl, '/'), 'site URL without trailing slash');
@@ -89,12 +91,24 @@ final readonly class PageView
         return array_map(Content::itemScope(...), $this->content->itemIds($section, $group));
     }
 
-    /** "01 / Profile": the number is the section's position (the home banner doesn't count). */
+    /**
+     * A tiny sun on its arc, then "Profile": down the page the sun rises at the first section and sets at the last
+     * (the home banner doesn't count), so the sections read as one day instead of 01, 02, 03.
+     */
     public function beforeTitle(string $slug): Markup
     {
-        $number = array_search($slug, array_keys(Definitions::sections()), true);
+        $slugs = array_keys(Definitions::sections());
+        $position = array_search($slug, $slugs, true);
+        assert(is_int($position) && $position > 0, "unknown section $slug");
+        assert(count($slugs) > 2, 'the sun needs at least two sections to travel');
+        $angle = M_PI * (0.95 - 0.9 * ($position - 1) / (count($slugs) - 2));
+        $sun = sprintf(
+            '<svg class="eyebrow__sun" viewBox="0 0 40 18" aria-hidden="true" focusable="false"><path d="M2 17a18 16 0 0 1 36 0"/><line x1="0" y1="17" x2="40" y2="17"/><circle cx="%.1f" cy="%.1f" r="3"/></svg>',
+            20 + 18 * cos($angle),
+            17 - 16 * sin($angle),
+        );
 
-        return self::markup(sprintf('%02d / %s', (int) $number, $this->text(Content::sectionScope($slug), 'before_title')));
+        return self::markup($sun . $this->text(Content::sectionScope($slug), 'before_title'));
     }
 
     /** @return array<string, Markup> anchor => menu label, for the sections shown in the main menu */

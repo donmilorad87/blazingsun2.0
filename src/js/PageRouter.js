@@ -68,11 +68,18 @@ export class PageRouter {
 			return;
 		}
 		if ( url.pathname + url.search === this.shown ) {
-			// The open page: a #section link is the browser's job; a plain link scrolls up instead of reloading.
-			if ( ! url.hash ) {
-				event.preventDefault();
+			// The open page: a #section link glides there (the browser's own jump would fire popstate, which
+			// #onPopState answers instantly); a plain link scrolls up instead of reloading.
+			event.preventDefault();
+			const target = url.hash.length > 1 ? this.doc.getElementById( decodeURIComponent( url.hash.slice( 1 ) ) ) : null;
+			if ( ! target ) {
 				this.win.scrollTo( { top: 0, behavior: 'instant' } );
+				return;
 			}
+			if ( url.hash !== this.win.location.hash ) {
+				this.win.history.pushState( {}, '', url.hash );
+			}
+			target.scrollIntoView( { behavior: this.win.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ? 'instant' : 'smooth' } );
 			return;
 		}
 		event.preventDefault();

@@ -2,6 +2,7 @@
 // the top on its chain; once it hangs it turns and throws rays of light for as long as the music plays, and when the
 // music stops it goes back up. It leans a little with the wind that moves the snow.
 import { snowParam, snowParamBool, snowParamColour } from './params.js';
+import { drawFlatBall, hexColour } from './DiscoBallFlat.js';
 
 // The ball's colours: the shader's uniform, the panel's setting, and the colour when nothing is set (as in SnowScene.js).
 const COLOURS = [
@@ -319,20 +320,29 @@ function buildProgram( gl ) {
  *         `stop` removes it
  */
 export function startDiscoBall() {
-	const canvas = document.createElement( 'canvas' );
-	canvas.width = WIDTH;
-	canvas.height = HEIGHT;
+	const newCanvas = () => Object.assign( document.createElement( 'canvas' ), { width: WIDTH, height: HEIGHT } );
+	let canvas = newCanvas();
 	// The picture is kept after it is drawn: the snow scene copies it later in the frame.
 	const gl = canvas.getContext( 'webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true } );
 	const program = gl === null ? null : buildProgram( gl );
 	const engine = window.snowEngine;
-	if ( program === null || engine === undefined ) {
-		if ( gl === null || engine === undefined ) {
-			console.warn( 'The snow page has no disco ball: no WebGL, or no snow scene.' );
-		}
+	if ( engine === undefined ) {
+		console.warn( 'The snow page has no disco ball: no snow scene.' );
 		return { setPlaying() {}, stop() {} };
 	}
-	const uniforms = { rows: gl.getUniformLocation( program, 'u_rows' ), segment: gl.getUniformLocation( program, 'u_segment' ), light: gl.getUniformLocation( program, 'u_light' ), look: gl.getUniformLocation( program, 'u_look' ), turn: gl.getUniformLocation( program, 'u_turn' ), chain: gl.getUniformLocation( program, 'u_chain' ), chainY: gl.getUniformLocation( program, 'u_chainY' ), tilt: gl.getUniformLocation( program, 'u_tilt' ), shine: gl.getUniformLocation( program, 'u_shine' ) };
+	// Without WebGL (or its shader) the ball is drawn with the 2D canvas (DiscoBallFlat.js), on a canvas of its own:
+	// one that has a WebGL context cannot also have a 2D one.
+	let flat = null;
+	if ( program === null ) {
+		canvas = gl === null ? canvas : newCanvas();
+		flat = canvas.getContext( '2d' );
+		if ( flat === null ) {
+			console.warn( 'The snow page has no disco ball: neither WebGL nor a 2D canvas.' );
+			return { setPlaying() {}, stop() {} };
+		}
+		console.warn( '[DiscoBall] WebGL is not available: drawing with the 2D canvas' );
+	}
+	const uniforms = program === null ? {} : { rows: gl.getUniformLocation( program, 'u_rows' ), segment: gl.getUniformLocation( program, 'u_segment' ), light: gl.getUniformLocation( program, 'u_light' ), look: gl.getUniformLocation( program, 'u_look' ), turn: gl.getUniformLocation( program, 'u_turn' ), chain: gl.getUniformLocation( program, 'u_chain' ), chainY: gl.getUniformLocation( program, 'u_chainY' ), tilt: gl.getUniformLocation( program, 'u_tilt' ), shine: gl.getUniformLocation( program, 'u_shine' ) };
 	const still = window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
 	const state = { turn: 0, shine: 0, playing: false, down: 0, frame: 0, last: 0, breeze: 0, lean: 0, leanSpeed: 0, belly: 0, bellySpeed: 0, unit: 1 }; // down: 0 (up, out of sight) to 1; lean: px
 	const layer = { source: canvas, x: 0, y: 0, width: 0, height: 0 };
@@ -355,14 +365,25 @@ export function startDiscoBall() {
 	for ( let i = 0; i <= SEGMENTS; i++ ) {
 		chain.y[ i ] = i * SEGMENT;
 	}
-	const colourUniforms = COLOURS.map( ( [ uniform ] ) => gl.getUniformLocation( program, uniform ) );
+	const colourUniforms = program === null ? [] : COLOURS.map( ( [ uniform ] ) => gl.getUniformLocation( program, uniform ) );
 	const leanChain = () => {
 		for ( let i = 1; i <= SEGMENTS; i++ ) {
 			chain.x[ i ] = ( state.lean * ( i / SEGMENTS ) ** CHAIN_CURVE + state.belly * Math.sin( Math.PI * i / SEGMENTS ) ) / state.unit;
 			chain.y[ i ] = i * SEGMENT * set.chain;
 		}
 	};
+	const colour = ( index ) => hexColour( snowParamColour( COLOURS[ index ][ 1 ], COLOURS[ index ][ 2 ] ) );
+	const drawFlat = () => drawFlatBall( flat, {
+		width: WIDTH, height: HEIGHT, zoom: ZOOM, chainX: chain.x, chainY: chain.y, turn: state.turn, shine: state.shine,
+		tilt: Math.atan( ( CHAIN_CURVE * state.lean - Math.PI * state.belly ) / ( SEGMENTS * SEGMENT * set.chain * state.unit ) ),
+		rows: set.rows, party: set.party, light: { glow: set.glow, beams: set.beams, spots: set.spots },
+		colours: { lamps: [ 0, 1, 2 ].map( colour ), mirror: colour( 3 ), gap: colour( 4 ), glow: colour( 5 ), chain: colour( 6 ), anchor: colour( 7 ) },
+	} );
 	const draw = () => {
+		if ( flat !== null ) {
+			drawFlat();
+			return;
+		}
 		gl.uniform1f( uniforms.rows, Math.max( 4, Math.round( set.rows ) ) );
 		gl.uniform1f( uniforms.segment, SEGMENT * set.chain );
 		gl.uniform3f( uniforms.light, set.glow, set.beams, set.spots );
@@ -436,7 +457,7 @@ export function startDiscoBall() {
 		stop() {
 			cancelAnimationFrame( state.frame );
 			engine.middleLayer = null;
-			gl.getExtension( 'WEBGL_lose_context' )?.loseContext();
+			gl?.getExtension( 'WEBGL_lose_context' )?.loseContext();
 		},
 	};
 }

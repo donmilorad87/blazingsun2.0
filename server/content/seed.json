@@ -138,19 +138,9 @@
 	"values": {
 		"section:hero": {
 			"title": {
-				"en": "Building <em>digital</em> systems",
-				"sr": "Gradimo <em>digitalne</em> sisteme",
-				"fr": "Construire des systèmes <em>numériques</em>"
-			},
-			"description": {
-				"en": "Milorad Đuković is a senior full-stack engineer building high-performance web applications, APIs, products and creative technology.",
-				"sr": "Milorad Đuković je senior full-stack inženjer koji razvija brze web aplikacije, API-je, digitalne proizvode i kreativna tehnološka rešenja.",
-				"fr": "Milorad Đuković est un ingénieur full-stack senior qui conçoit des applications web performantes, des API, des produits numériques et des technologies créatives."
-			},
-			"info": {
-				"en": "Based in Gornji Milanovac, Serbia · Available for ambitious builds",
-				"sr": "Iz Gornjeg Milanovca, Srbija · Otvoren za ambiciozne projekte",
-				"fr": "Basé à Gornji Milanovac, Serbie · Disponible pour des projets ambitieux"
+				"en": "Made by <em>hand</em>.",
+				"sr": "Napravljeno <em>ručno</em>.",
+				"fr": "Fait <em>main</em>."
 			}
 		},
 		"section:about": {

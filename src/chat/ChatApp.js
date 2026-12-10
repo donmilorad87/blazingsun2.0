@@ -57,6 +57,7 @@ const TEMPLATE = `
 			<div class="chat__actions">
 				<button class="chat__button" type="button" aria-pressed="false" data-mute="audio">Mute microphone</button>
 				<button class="chat__button" type="button" aria-pressed="false" data-mute="video">Turn camera off</button>
+				<button class="chat__button" type="button" aria-pressed="false" data-share hidden>Share screen</button>
 			</div>
 		</div>
 		<ol class="chat__messages" role="log" aria-label="Messages" tabindex="0" data-messages></ol>
@@ -88,6 +89,7 @@ export class ChatApp {
 		this.#find( 'leave' ).addEventListener( 'click', () => this.#leave() );
 		this.#find( 'erase' ).addEventListener( 'click', () => this.#guard( () => this.#erase() ) );
 		this.root.querySelectorAll( '[data-mute]' ).forEach( ( button ) => button.addEventListener( 'click', () => this.#toggleTrack( button ) ) );
+		this.#find( 'share' ).addEventListener( 'click', () => this.#guard( () => this.#toggleShare() ) );
 		this.root.querySelectorAll( '[data-device]' ).forEach( ( select ) => select.addEventListener( 'change', () => this.#guard( () => this.#switchDevice( select ) ) ) );
 		// A camera or headset was plugged in or removed.
 		navigator.mediaDevices?.addEventListener( 'devicechange', () => this.#guard( () => this.#listDevices() ) );
@@ -185,6 +187,9 @@ export class ChatApp {
 		this.#find( 'videos' ).replaceChildren();
 		this.#find( 'media' ).hidden = ! media;
 		this.root.querySelectorAll( '[data-mute]' ).forEach( ( button ) => button.setAttribute( 'aria-pressed', 'false' ) );
+		// Sharing swaps the camera's track, so it needs a camera track to swap (and a desktop browser).
+		this.#find( 'share' ).hidden = ! ( stream?.getVideoTracks().length && navigator.mediaDevices.getDisplayMedia );
+		this.#find( 'share' ).setAttribute( 'aria-pressed', 'false' );
 		this.#find( 'messages' ).replaceChildren();
 		const history = this.vault ? ( await this.vault.all() ).filter( ( message ) => message.kind === this.kind && message.room === room ) : [];
 		history.forEach( ( message ) => this.#render( message ) );
@@ -264,10 +269,11 @@ export class ChatApp {
 		if ( ! this.session ) {
 			return;
 		}
-		const { room, mesh, stream } = this.session;
+		const { room, mesh, stream, screen } = this.session;
 		this.session = null;
 		mesh.stop();
 		stream?.getTracks().forEach( ( track ) => track.stop() );
+		screen?.stop();
 		this.#find( 'videos' ).replaceChildren();
 		if ( tellServer ) {
 			await this.signaling.leave( room ).catch( ( error ) => console.warn( '[ChatApp] leave failed', error ) );
@@ -381,6 +387,42 @@ export class ChatApp {
 		if ( video.srcObject !== stream ) {
 			video.srcObject = stream;
 		}
+	}
+
+	/** Sends the screen instead of the camera, or the camera again; the others keep the same connection. */
+	async #toggleShare() {
+		const session = this.session;
+		if ( session?.screen ) {
+			await this.#stopShare();
+			return;
+		}
+		const screen = ( await navigator.mediaDevices.getDisplayMedia( { video: true } ) ).getVideoTracks()[ 0 ];
+		if ( this.session !== session ) {
+			screen.stop(); // left the room while the browser's picker was open
+			return;
+		}
+		session.screen = screen;
+		session.mesh.screen = screen; // for people who join while sharing
+		// The browser's own "Stop sharing" bar ends the track.
+		screen.addEventListener( 'ended', () => this.#guard( () => this.#stopShare() ) );
+		await session.mesh.replaceTrack( session.stream.getVideoTracks()[ 0 ], screen );
+		this.#video( 'self', `${ session.nick } (you)`, new MediaStream( [ screen ] ) );
+		this.#find( 'share' ).setAttribute( 'aria-pressed', 'true' );
+	}
+
+	async #stopShare() {
+		const session = this.session;
+		const screen = session?.screen;
+		if ( ! screen ) {
+			return;
+		}
+		session.screen = null;
+		session.mesh.screen = null;
+		// The current camera track: it may have been switched to another camera while sharing.
+		await session.mesh.replaceTrack( screen, session.stream.getVideoTracks()[ 0 ] );
+		screen.stop();
+		this.#video( 'self', `${ session.nick } (you)`, session.stream );
+		this.#find( 'share' ).setAttribute( 'aria-pressed', 'false' );
 	}
 
 	#toggleTrack( button ) {

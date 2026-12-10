@@ -407,6 +407,9 @@ jobs:
           MIGRATION_TOKEN: ${{ secrets.MIGRATION_TOKEN }}
           ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          # The roulette's admin (/games/roulette/admin): off unless both are set (the password at least 12 characters).
+          ROULETTE_ADMIN_USERNAME: ${{ secrets.ROULETTE_ADMIN_USERNAME }}
+          ROULETTE_ADMIN_PASSWORD: ${{ secrets.ROULETTE_ADMIN_PASSWORD }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}

@@ -3,20 +3,21 @@ import { Page } from '../js/Page.js';
 
 // Blazing Sun in Space keeps the design of the project it came from: its pages are whole documents of their own
 // (server/templates/space), shown in a frame that fills the window, behind this site's header and footer.
-const PAGES = { '/space/': 'home', '/games/slot/': 'slot-machine', '/games/roulette/': 'roulette', '/games/roulette-2/': 'roulette-2', '/games/roulette-3/': 'roulette-3', '/games/roulette-4/': 'roulette-4' };
-// Roulette 4's tables have addresses of their own: /games/roulette-4/mini/ shows /api/space/page/roulette-4/mini.
-const TABLE = /^\/games\/roulette-4\/(american|french|triple-zero|mini)\/$/;
-// A page shown in the frame: [page, Roulette 4's table or undefined].
+const PAGES = { '/space/': 'home', '/games/slot/': 'slot-machine', '/games/roulette/': 'roulette' };
+// The roulette's tables have addresses of their own: /games/roulette/mini/ shows /api/space/page/roulette/mini; its
+// admin page (/games/roulette/admin/) is shown the same way.
+const TABLE = /^\/games\/roulette\/(american|french|triple-zero|mini|admin)\/$/;
+// A page shown in the frame: [page, the roulette's table or undefined].
 const SHOWN = /^\/api\/space\/page\/([a-z0-9-]+)(?:\/([a-z-]+))?$/;
-// Roulette 3 and 4 are a table that takes the whole window: the site's header and footer step aside, as for a full screen.
-const BARE = [ 'roulette-3', 'roulette-4' ];
+// The roulette is a table that takes the whole window: the site's header and footer step aside, as for a full screen.
+const BARE = [ 'roulette' ];
 // The slot machine is laid out for a 1024px window (its page sets that viewport): on a narrower one it is its own page.
 const SLOT_MIN_WIDTH = 980; // the same test as in frame.js
 
 Page.mount( '[data-space]', ( root ) => {
 	const path = window.location.pathname.replace( /^\/[a-z]{2}(?=\/(space|games)\/)/, '' );
 	const table = path.match( TABLE )?.[ 1 ];
-	const page = table ? 'roulette-4' : PAGES[ path ] ?? 'home';
+	const page = table ? 'roulette' : PAGES[ path ] ?? 'home';
 	const source = `/api/space/page/${ page }${ table ? `/${ table }` : '' }${ window.location.search }`;
 	if ( page === 'slot-machine' && Math.min( window.screen.width, window.innerWidth ) < SLOT_MIN_WIDTH ) {
 		window.location.replace( source );

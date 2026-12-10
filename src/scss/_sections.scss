@@ -37,7 +37,6 @@ section {
 .grid {
 	display: grid;
 	gap: 16px;
-	counter-reset: card;
 
 	&--2 {
 		grid-template-columns: repeat(2, 1fr);
@@ -157,7 +156,7 @@ section {
 	}
 }
 
-// ---------------------------------------------------------------- Stack + CV (auto-numbered 01, 02, …)
+// ---------------------------------------------------------------- Stack + CV (a small sun above each title)
 .card,
 .cv-card {
 	padding: 26px 26px 28px;
@@ -168,14 +167,16 @@ section {
 		letter-spacing: -0.01em;
 
 		&::before {
-			@include readout(0.68rem);
-
-			content: counter(card, decimal-leading-zero) " ⁄";
-			counter-increment: card;
+			content: "";
 			display: block;
+			width: 8px;
+			height: 8px;
 			margin-bottom: 18px;
-			color: var(--muted);
-			transition: color 0.4s ease;
+			border-radius: 50%;
+			background: var(--muted);
+			transition:
+				background-color 0.4s ease,
+				box-shadow 0.4s ease;
 		}
 	}
 
@@ -187,7 +188,8 @@ section {
 	}
 
 	&:hover h3::before {
-		color: var(--gold);
+		background: var(--gold);
+		box-shadow: 0 0 12px var(--gold);
 	}
 }
 
@@ -330,8 +332,8 @@ $panel-border: 1px; // .panel border (glass mixin); the date sits inside it
 	padding-bottom: 95px;
 
 	&__box {
-		// Concentric orbit rings in the top-right corner, under the corner ticks.
-		@include corner-ticks($extra: radial-gradient(
+		// Concentric orbit rings in the top-right corner, under the hover sunrise.
+		@include sunrise($extra: radial-gradient(
 			circle at 100% 0%,
 			transparent 0 89px, var(--orbit) 90px, transparent 91px 159px,
 			var(--glass-border) 160px, transparent 161px 239px,
