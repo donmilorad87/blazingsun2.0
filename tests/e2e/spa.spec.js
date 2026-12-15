@@ -50,16 +50,11 @@ test( 'pages change without a reload, with the address, title, header and histor
 	// Bingo is a game: its link is in the Games menu.
 	await page.getByRole( 'button', { name: 'Games' } ).click();
 	await page.locator( '#games-menu' ).getByRole( 'link', { name: 'Bingo', exact: true } ).click();
-	await expect( heading ).toHaveText( 'Blazing Sun Bingo' );
-	await page.locator( 'main' ).getByRole( 'link', { name: 'Log in', exact: true } ).click();
+	// A game needs the account: a visitor lands on the login page, which leads back to the game afterwards.
 	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/bingo\/$/ );
 	await expect( page.getByRole( 'button', { name: 'Log in' } ) ).toHaveCount( 1 );
 
 	// Back and Forward walk the same pages.
-	await page.goBack();
-	await expect( page ).toHaveURL( /\/games\/bingo\/$/ );
-	await expect( heading ).toHaveText( 'Blazing Sun Bingo' );
-	await expect( page.locator( 'main' ).getByRole( 'link', { name: 'Log in', exact: true } ) ).toHaveCount( 1 );
 	await page.goBack();
 	await expect( heading ).toHaveText( 'Private video rooms' );
 	await page.goBack();

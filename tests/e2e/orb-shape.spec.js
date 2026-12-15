@@ -25,7 +25,8 @@ test( 'the moon disc has the same diameter as the sun body (not its flares)', as
 } );
 
 test( 'the glow comes from behind the disc: a disc-sized circle behind the image, nothing on the image itself', async ( { page } ) => {
-	for ( const [ theme, colour ] of [ [ 'dark', 'rgb(255, 255, 255)' ], [ 'light', 'rgb(255, 254, 240)' ] ] ) {
+	// Moonlight is a thin, half-transparent white halo; the sun's is solid at its core.
+	for ( const [ theme, colour ] of [ [ 'dark', 'rgba(255, 255, 255, 0.55)' ], [ 'light', 'rgb(255, 254, 240)' ] ] ) {
 		if ( theme === 'light' ) {
 			await toggleTheme( page );
 		}
@@ -52,8 +53,10 @@ test( 'desktop: the hero glow spot is the size of the disc, smaller than the ima
 	expect( Math.abs( spot.width - ( orb.width * SUN_DISC ) ) ).toBeLessThanOrEqual( 2 );
 } );
 
-test( 'the glow is clearly visible: the ring just outside the disc is much brighter than the sky further out', async ( { page, isMobile } ) => {
+test( 'the glow of a full moon is visible: the ring just outside the disc is brighter than the sky further out', async ( { page, isMobile } ) => {
 	test.skip( isMobile, 'measured on the desktop-size orb' );
+	// Only a full moon glows (--moon-glow follows tonight's phase, App.js): measure a full one, on any date.
+	await page.evaluate( () => document.documentElement.style.setProperty( '--moon-glow', '1' ) );
 	const sharp = ( await import( 'sharp' ) ).default;
 	const orb = page.locator( '.theme-orb[data-theme-only="dark"]' );
 	const box = await orb.boundingBox();
@@ -80,6 +83,7 @@ test( 'the glow is clearly visible: the ring just outside the disc is much brigh
 	};
 	const glowRing = meanLuminance( discRadius + 6, discRadius + 30 );
 	const farSky = meanLuminance( ( box.width / 2 ) - 12, ( box.width / 2 ) - 2 );
-	expect( glowRing - farSky, `glow ring ${ glowRing.toFixed( 0 ) } vs sky ${ farSky.toFixed( 0 ) }` ).toBeGreaterThanOrEqual( 45 );
+	// Moonlight is a thin halo (--orb-glow, _tokens.scss): about 10 steps brighter than the night around it.
+	expect( glowRing - farSky, `glow ring ${ glowRing.toFixed( 0 ) } vs sky ${ farSky.toFixed( 0 ) }` ).toBeGreaterThanOrEqual( 6 );
 	expect( glowRing, 'glow must not blow out to solid white' ).toBeLessThan( 235 );
 } );

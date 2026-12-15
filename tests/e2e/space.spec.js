@@ -49,29 +49,28 @@ test( 'visitors see the slot machine; playing sends them to the login page, whic
 	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/slot\/$/ );
 } );
 
-test( '/space/ follows the theme: its own stars in the dark, the site\'s clouds in the light; its sun stays', async ( { page } ) => {
+test( '/space/ is always dark: its own stars under the site\'s clouds, no theme switch, and the saved theme is back on the next page', async ( { page } ) => {
 	await page.route( '**/api/visits', ( route ) => route.fulfill( { json: { total: 1 } } ) );
+	// A visitor who chose the light theme.
+	await page.addInitScript( () => localStorage.setItem( 'blazing-theme', 'light' ) );
 	await page.goto( '/space/' );
 	const frame = page.frameLocator( 'iframe.space__frame' );
 	await frame.locator( '#swSkip' ).click();
-	// Dark: the frame's own stars with the site's clouds over them; the sun above the heading is the product's, in both themes.
+	// The frame's own stars with the site's clouds over them; the sun above the heading is the product's.
+	await expect( page.locator( 'html' ) ).not.toHaveClass( /\blight\b/ );
+	await expect( frame.locator( 'html' ) ).not.toHaveClass( /\blight\b/ );
 	await expect( frame.locator( '#space' ) ).toBeVisible();
 	await expect( page.locator( '.sky--stars' ) ).toBeHidden();
 	await expect( page.locator( '.sky--clouds' ) ).toBeVisible();
 	await expect( frame.locator( '.org-header__logo' ) ).toHaveAttribute( 'alt', 'Blazing Sun logo' );
-
-	// Light: the frame is clear over the site's clouds and its stars are off.
-	await page.getByRole( 'button', { name: 'Toggle between Blazing Sun and White Moon' } ).click();
-	await expect( frame.locator( 'html' ) ).toHaveClass( /\blight\b/ );
-	await expect( page.locator( '.sky--clouds' ) ).toBeVisible();
-	await expect( frame.locator( '#space' ) ).toBeHidden();
-	await expect( frame.locator( '.org-header__logo' ) ).toHaveAttribute( 'alt', 'Blazing Sun logo' );
-	expect( await frame.locator( 'body' ).evaluate( ( body ) => window.getComputedStyle( body ).backgroundColor ) ).toBe( 'rgba(0, 0, 0, 0)' );
 	await expect( page.locator( '.theme-orb' ).filter( { visible: true } ) ).toHaveCount( 0 );
+	// The page has no light design: no switch to it.
+	await expect( page.getByRole( 'button', { name: 'Toggle between Blazing Sun and White Moon' } ) ).toBeHidden();
 
-	// A reload in the light theme starts clear (frame.js reads the site's theme).
-	await page.reload();
-	await expect( frame.locator( 'html' ) ).toHaveClass( /\blight\b/ );
+	// The theme the visitor chose is kept, and is back on another page.
+	await page.goto( '/products/' );
+	await expect( page.locator( 'html' ) ).toHaveClass( /\blight\b/ );
+	await expect( page.getByRole( 'button', { name: 'Toggle between Blazing Sun and White Moon' } ) ).toBeVisible();
 } );
 
 test( '/space/ is open to visitors: the crawl and the product\'s page, without an account', async ( { page } ) => {

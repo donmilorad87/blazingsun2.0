@@ -8,7 +8,8 @@ $startTime = $mTime[1] + $mTime[0];
 // project's address and its e-mails come from there too. The names the 2019 code uses are unchanged.
 ini_set('display_errors', '0'); // 2019 code on today's PHP: notices must not end up in the JSON answers
 
-$blazingSunApi = dirname(__DIR__, 3) . '/api';
+// The site's API, beside the folder of the old projects: dist/api next to dist/legacy/blazing-sun/core/config.
+$blazingSunApi = dirname(__DIR__, 4) . '/api';
 $blazingSunSite = require (getenv('BLAZINGSUN_API_CONFIG') ?: $blazingSunApi . '/config/config.php');
 
 define('DBHost', $blazingSunSite['db']['host']);

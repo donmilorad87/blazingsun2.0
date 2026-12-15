@@ -93,7 +93,7 @@ test( 'the orb drops in from the top with an animation, then rests at its normal
 	expect( opacity ).toBeLessThan( 0.8 );
 } );
 
-test( 'switching theme: the moon rises out, THEN the theme changes, THEN the sun drops in (and back)', async ( { page } ) => {
+test( 'switching theme: the theme changes at once, the moon rises out under the new sky, THEN the sun drops in (and back)', async ( { page } ) => {
 	await watch( page );
 	await page.goto( '/' );
 	await settled( page );
@@ -119,9 +119,10 @@ test( 'switching theme: the moon rises out, THEN the theme changes, THEN the sun
 
 		const steps = await page.evaluate( () => window.__steps.filter( ( step ) => ! step.includes( 'undefined' ) ) );
 		expect( steps ).toEqual( [
+			// The sky and the colours turn from the click on, while the old sun or moon is still setting (ThemeSwitcher).
+			`theme:${ arriving }`,
 			`start:orb-leave:${ leaving }`,
 			`end:orb-leave:${ leaving }`,
-			`theme:${ arriving }`,
 			`start:orb-arrive:${ arriving }`,
 			`end:orb-arrive:${ arriving }`,
 		] );
