@@ -31,7 +31,6 @@ test( 'pages change without a reload, with the address, title, header and histor
 	await expect( page.locator( '#products-menu' ) ).toBeHidden();
 	await expect( page.getByRole( 'button', { name: 'Products' } ) ).toHaveAttribute( 'aria-expanded', 'false' );
 	await expect( page.locator( '#products-menu [aria-current="page"]' ) ).toHaveText( 'All products' );
-	await expect( page.locator( '.site-nav__links' ) ).toHaveCount( 0 ); // the sections' links are on the home page only
 	await expect( page.locator( '#lang-menu a[hreflang="sr"]' ) ).toHaveAttribute( 'href', '/sr/products/' );
 	// Products on their own address are ordinary links that open a new tab.
 	await expect( page.locator( 'main' ).getByRole( 'link', { name: 'Talkila' } ) ).toHaveAttribute( 'target', '_blank' );
@@ -48,7 +47,9 @@ test( 'pages change without a reload, with the address, title, header and histor
 	await openProducts( page, 'Video chat' );
 	await expect( heading ).toHaveText( 'Private video rooms' );
 	await expect( page.getByRole( 'button', { name: 'Continue' } ) ).toHaveCount( 1 );
-	await openProducts( page, 'Bingo' );
+	// Bingo is a game: its link is in the Games menu.
+	await page.getByRole( 'button', { name: 'Games' } ).click();
+	await page.locator( '#games-menu' ).getByRole( 'link', { name: 'Bingo', exact: true } ).click();
 	await expect( heading ).toHaveText( 'Blazing Sun Bingo' );
 	await page.locator( 'main' ).getByRole( 'link', { name: 'Log in', exact: true } ).click();
 	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/bingo\/$/ );
@@ -74,12 +75,12 @@ test( 'pages change without a reload, with the address, title, header and histor
 	await expect( page ).toHaveURL( /\/$/ );
 	await expect( page ).toHaveTitle( homeTitle );
 	await expect( page.locator( '.hero h1' ) ).toBeVisible();
-	await expect( page.locator( '.site-nav__links a' ).first() ).toHaveAttribute( 'href', '#about' );
+	await expect( page.locator( '#games .products__card' ) ).toHaveCount( 12 );
 
 	// A menu link from another page opens the home page at that section.
 	await page.goForward();
 	await expect( heading ).toHaveText( 'Products' );
-	await page.locator( '.site-footer' ).getByRole( 'link' ).first().click();
+	await page.locator( '.site-footer a[href$="/terms/"]' ).click();
 	await expect( page ).toHaveURL( /\/terms\/$/ );
 	await page.locator( '.site-header .brand' ).click();
 	await expect( page ).toHaveURL( /^[^#]+\d\/#top$/ );
@@ -91,21 +92,27 @@ test( 'pages change without a reload, with the address, title, header and histor
 	expect( errors ).toEqual( [] );
 } );
 
-test( 'Back restores the scroll position and a section link lands on its section', async ( { page, isMobile } ) => {
-	test.skip( isMobile, 'the section links are in the desktop header' );
+test( 'Back restores the scroll position and a section link lands on its section', async ( { page } ) => {
 	await page.goto( '/' );
 	await mark( page );
-	await page.locator( '.site-nav__links a[href="#projects"]' ).click();
-	await expect( page ).toHaveURL( /^[^#]+\d\/#projects$/ );
-	await expect( page.locator( '#projects' ) ).toBeInViewport();
+	await page.locator( '.hero a[href="#games"]' ).click();
+	await expect( page ).toHaveURL( /^[^#]+\d\/#games$/ );
+	await expect( page.locator( '#games' ) ).toBeInViewport();
+	// The link glides to its section: read the position once the glide has ended (two looks, the same place).
+	const settled = async () => {
+		const first = await page.evaluate( () => window.scrollY );
+		await page.waitForTimeout( 150 );
+		return first > 300 && first === await page.evaluate( () => window.scrollY );
+	};
+	await expect.poll( settled ).toBe( true );
 	const scrolled = await page.evaluate( () => window.scrollY );
 	expect( scrolled ).toBeGreaterThan( 300 );
 
-	await page.locator( '.site-footer' ).getByRole( 'link' ).first().click();
+	await page.locator( '.site-footer a[href$="/terms/"]' ).click();
 	await expect( page ).toHaveURL( /\/terms\/$/ );
 	await expect.poll( () => page.evaluate( () => window.scrollY ) ).toBe( 0 );
 	await page.goBack();
-	await expect( page.locator( '#projects' ) ).toBeInViewport();
+	await expect( page.locator( '#games' ) ).toBeInViewport();
 	// Within the 20px by which a not yet revealed block (shifted down) lengthens the page.
 	await expect.poll( () => page.evaluate( () => window.scrollY ).then( ( y ) => Math.abs( y - scrolled ) <= 20 ) ).toBe( true );
 	expect( await isSameDocument( page ) ).toBe( true );
@@ -126,9 +133,9 @@ test( 'another language, a new tab and pages outside the app load normally', asy
 	await mark( page );
 	const [ tab ] = await Promise.all( [
 		context.waitForEvent( 'page' ),
-		page.locator( 'main' ).getByRole( 'link', { name: 'Bingo' } ).click( { modifiers: [ 'ControlOrMeta' ] } ),
+		page.locator( 'main' ).getByRole( 'link', { name: 'Snow', exact: true } ).click( { modifiers: [ 'ControlOrMeta' ] } ),
 	] );
-	await expect( tab ).toHaveURL( /\/sr\/games\/bingo\/$/ );
+	await expect( tab ).toHaveURL( /\/sr\/snow\/$/ );
 	await expect( page ).toHaveURL( /\/sr\/products\/$/ );
 	expect( await isSameDocument( page ) ).toBe( true );
 } );

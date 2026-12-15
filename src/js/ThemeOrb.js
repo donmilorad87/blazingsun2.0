@@ -9,7 +9,8 @@ const wait = ( ms ) => new Promise( ( resolve ) => window.setTimeout( resolve, m
 /**
  * The fixed sun/moon (.theme-orb wrapper with its image and glow, one per theme; CSS shows the current theme's).
  * - Placement: on desktop it is centred on the hero's glow spot (.hero__glow), via --orb-x/--orb-y on <html>.
- * - Entrance: hidden (html.orb-pending, set in <head>) until placed and loaded, then rises from the east (left).
+ * - Entrance: hidden (html.orb-pending, set in <head>) until placed and loaded, then rises from the east (left);
+ *   on a later page of the same visit it is simply there, where it was (init( false )).
  * - Preload: after the entrance the other theme's image is fetched too, ready for the first switch.
  * - Theme switch: leave() sets the current orb in the west (right); after the switch arrive() rises the new one from the east.
  * State for CSS/tests: <html data-orb="arriving|idle|leaving">. Both methods resolve when their animation has finished.
@@ -20,7 +21,8 @@ export class ThemeOrb {
 		this.spot = spot;
 	}
 
-	init() {
+	/** `rises`: false when the sky was already up on an earlier page of this visit. */
+	init( rises = true ) {
 		const place = () => this.place();
 		// Pages without a hero (chat, video chat) have no spot: the orb keeps its default place from the CSS.
 		this.observer = new ResizeObserver( place );
@@ -30,7 +32,7 @@ export class ThemeOrb {
 		window.addEventListener( 'resize', place, { passive: true } );
 		DESKTOP.addEventListener( 'change', place );
 		place();
-		return this.arrive().then( () => this.preloadOtherTheme() );
+		return this.arrive( rises ).then( () => this.preloadOtherTheme() );
 	}
 
 	/**
@@ -69,7 +71,7 @@ export class ThemeOrb {
 	 * Fonts change the hero's height (and so the spot), so the spot is measured only after they load:
 	 * the orb flies straight to its final place instead of landing and then being corrected.
 	 */
-	async arrive() {
+	async arrive( rises = true ) {
 		const orb = this.visibleOrb();
 		await Promise.race( [
 			Promise.all( [
@@ -82,7 +84,11 @@ export class ThemeOrb {
 		this.root.dataset.orb = 'arriving';
 		this.root.classList.remove( 'orb-pending', 'orb-arrived', 'orb-leaving' );
 		void this.root.offsetWidth; // restart the CSS animation when the class is re-added
-		await this.animate( orb, 'orb-arrived', ARRIVE_TIMEOUT_MS );
+		if ( rises ) {
+			await this.animate( orb, 'orb-arrived', ARRIVE_TIMEOUT_MS );
+			// It has risen: without the class it does not rise again when a page that hides it (Snow) is left.
+			this.root.classList.remove( 'orb-arrived' );
+		}
 		this.root.dataset.orb = 'idle';
 	}
 

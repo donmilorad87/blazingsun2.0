@@ -1,0 +1,377 @@
+// The CV page of the settings (/settings/cv/). Its forms are the admin portal's (src/admin/ContentForm.js), dressed
+// here in the site's glass; panels and buttons come from chat.scss (through account.scss), loaded with it.
+@use "tokens" as *;
+
+.cv-editor {
+	display: grid;
+	gap: 18px;
+
+	&__copy {
+		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+		align-items: end;
+	}
+
+	.form,
+	.form__fields,
+	.field,
+	.field__lang,
+	.group {
+		display: grid;
+		gap: 12px;
+		min-width: 0;
+	}
+
+	.form__title {
+		margin: 0;
+	}
+
+	.form__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: center;
+	}
+
+	.form__status {
+		margin: 0;
+		color: var(--gold);
+		font-weight: 600;
+
+		&.is-error {
+			color: var(--account-error);
+		}
+	}
+
+	// Language tabs: the texts of one language at a time.
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+
+		&__badge {
+			margin-left: 6px;
+			color: var(--gold);
+			font-size: 0.8rem;
+		}
+	}
+
+	.field__label,
+	.group__title {
+		color: var(--muted);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.field__required {
+		color: var(--gold);
+	}
+
+	.field__input {
+		width: 100%;
+		min-height: 44px;
+		padding: 10px 14px;
+		border: 1px solid var(--glass-border);
+		border-radius: 12px;
+		background: var(--control-bg);
+		color: var(--text);
+		font: inherit;
+		font-size: 1rem; // 16px: iOS does not zoom the page on focus
+
+		&[aria-invalid] {
+			border-color: var(--account-error);
+		}
+	}
+
+	// A text field grows with what is written in it (bullet points, descriptions).
+	textarea.field__input {
+		min-height: 5.5em;
+		field-sizing: content;
+		resize: vertical;
+	}
+
+	.field__error {
+		margin: 0;
+		color: var(--account-error);
+		font-size: 0.9rem;
+		font-weight: 650;
+	}
+
+	.field__toolbar {
+		display: flex;
+		gap: 6px;
+	}
+
+	.group {
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.items {
+		display: grid;
+		gap: 14px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.item {
+		display: grid;
+		gap: 12px;
+		padding: 14px;
+		border: 1px solid var(--glass-border);
+		border-radius: 14px;
+
+		&__head {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px;
+			align-items: center;
+			justify-content: space-between;
+		}
+
+		&__title {
+			margin: 0;
+			font-size: 1rem;
+		}
+
+		&__actions {
+			display: flex;
+			gap: 6px;
+		}
+	}
+
+	// The form's own buttons (.btn of the admin portal), as the site's glass buttons.
+	.btn,
+	.tabs__tab {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		padding: 0 18px;
+		border: 1px solid var(--glass-border);
+		border-radius: 999px;
+		background: var(--control-bg);
+		color: var(--text);
+		font: inherit;
+		font-weight: 750;
+		cursor: pointer;
+
+		&:hover {
+			border-color: var(--btn-hover-border);
+		}
+
+		&:disabled {
+			cursor: not-allowed;
+			opacity: 0.6;
+		}
+	}
+
+	.btn--small {
+		min-width: 44px;
+		padding: 0 12px;
+	}
+
+	.btn--primary,
+	.tabs__tab.is-active {
+		border-color: var(--gold);
+		color: var(--gold);
+	}
+
+	.btn--danger {
+		color: var(--account-error);
+	}
+}
+
+// A template picker (PDF, cover letter, page layout): a card per template with a drawing of its page.
+.cv-template {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	legend {
+		margin-bottom: 8px;
+		padding: 0;
+		color: var(--muted);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.chat__form &__card {
+		position: relative;
+		display: grid;
+		gap: 8px;
+		justify-items: center;
+		padding: 12px;
+		border: 1px solid var(--glass-border);
+		border-radius: 14px;
+		color: var(--text);
+		font-size: 0.9rem;
+		text-align: center;
+		cursor: pointer;
+
+		&:has(input:checked) {
+			border-color: var(--gold);
+			box-shadow: 0 0 0 1px var(--gold);
+		}
+
+		&:has(input:focus-visible) {
+			outline: 2px solid var(--gold);
+			outline-offset: 3px;
+		}
+
+		// The radio button itself is hidden; the card shows which one is chosen. It stays focusable.
+		input {
+			position: absolute;
+			width: 1px;
+			min-height: 0;
+			height: 1px;
+			padding: 0;
+			opacity: 0;
+		}
+	}
+
+	// A sheet of paper in both themes: the PDF is always dark on white.
+	&__thumb {
+		width: 100%;
+		max-width: 110px;
+		fill: #9aa0aa;
+	}
+
+	&__paper {
+		fill: #fff;
+	}
+
+	&__photo {
+		fill: #c9ced6;
+	}
+
+	&__accent {
+		fill: #1f4e8c;
+	}
+
+	&__strip {
+		fill: #1b2a44;
+	}
+
+	&__on-strip {
+		fill: #8fa3c4;
+	}
+
+	&__pale {
+		fill: #e6e9ef;
+	}
+
+	&__serif {
+		fill: #1b1b22;
+		font-family: Georgia, "Times New Roman", serif;
+		font-size: 9px;
+		font-weight: 700;
+	}
+
+	// The site's own layout: glass panels on the night sky, the sun in a corner.
+	&__sky {
+		fill: #12141d;
+	}
+
+	&__thumb--site &__accent {
+		fill: #ffe263;
+	}
+
+	&__glass {
+		fill: rgb(255 255 255 / 14%);
+		stroke: rgb(255 255 255 / 30%);
+		stroke-width: 0.4;
+	}
+}
+
+// "Page design": the fields of a choice (own header, own footer, own background), set in under it.
+.cv-editor__own {
+	display: grid;
+	gap: 14px;
+	padding-left: 14px;
+	border-left: 2px solid var(--glass-border);
+
+	p {
+		margin: 0;
+		color: var(--copy);
+		font-size: 0.9rem;
+	}
+
+	a {
+		color: var(--gold);
+		text-decoration: underline;
+	}
+}
+
+.cv-editor__picture {
+	align-items: center;
+}
+
+.cv-editor__preview {
+	width: 72px;
+	height: 72px;
+	border: 1px solid var(--glass-border);
+	border-radius: 10px;
+	background: #fff;
+	object-fit: contain;
+}
+
+// An image field of the form (a portfolio item's image): its preview, the upload button and the images already there.
+.cv-editor {
+	.field__image {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: center;
+	}
+
+	.field__preview {
+		max-width: 160px;
+		max-height: 110px;
+		border: 1px solid var(--glass-border);
+		border-radius: 10px;
+	}
+
+	.field__file {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		opacity: 0;
+	}
+
+	.field__choose {
+		margin-top: 8px;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+
+	.field__library {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 8px;
+	}
+
+	.field__thumb {
+		padding: 2px;
+		border: 1px solid var(--glass-border);
+		border-radius: 8px;
+		background: none;
+		cursor: pointer;
+
+		&.is-active {
+			border-color: var(--gold);
+		}
+
+		img {
+			display: block;
+			width: 56px;
+			height: 56px;
+			object-fit: contain;
+		}
+	}
+}

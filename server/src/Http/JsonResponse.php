@@ -30,6 +30,14 @@ final readonly class JsonResponse
         return new self($status, [], ['Content-Type' => 'text/html; charset=utf-8', 'X-Frame-Options' => 'SAMEORIGIN', 'Referrer-Policy' => 'strict-origin-when-cross-origin'], $html);
     }
 
+    /** A file to show or save (a CV as PDF) instead of JSON. $name is the file's name, made of safe characters. */
+    public static function file(string $body, string $contentType, string $name): self
+    {
+        assert(preg_match('/^[A-Za-z0-9._-]+$/', $name) === 1, 'a file name without quotes, slashes or spaces');
+
+        return new self(200, [], ['Content-Type' => $contentType, 'Content-Disposition' => "inline; filename=\"$name\"", 'Cache-Control' => 'private, no-store'], $body);
+    }
+
     public static function error(int $status, string $message): self
     {
         return new self($status, ['error' => $message]);

@@ -1,0 +1,345 @@
+// Vremenska prognoza (/weather/). Panels, forms and buttons come from chat.scss, loaded with it.
+@use "tokens" as *;
+
+.weather {
+	&__forecast {
+		display: grid;
+		gap: 18px;
+	}
+
+	// The temperature chart: an SVG that scales with its panel.
+	&__chart {
+		display: block;
+		width: 100%;
+		height: auto;
+		touch-action: pan-y; // a finger reads the hours sideways and still scrolls the page
+	}
+
+	&__grid {
+		stroke: var(--glass-border);
+		stroke-width: 1;
+	}
+
+	&__axis {
+		fill: var(--muted);
+		font: 600 13px var(--font-sans);
+	}
+
+	&__area {
+		fill: var(--gold);
+		opacity: 0.14;
+	}
+
+	&__line {
+		fill: none;
+		stroke: var(--gold);
+		stroke-width: 3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	&__dot {
+		fill: var(--gold);
+		stroke: var(--text);
+		stroke-width: 2;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	// One line, with its room kept: the hour under the pointer never moves the page.
+	&__readout {
+		min-height: 3.1em;
+
+		@media (max-width: $breakpoint-phone) {
+			min-height: 7.6em; // the same line takes more rows on a phone
+		}
+
+		margin: 10px 0 0;
+		color: var(--copy);
+		font-size: 0.92rem;
+	}
+
+	&__days {
+		display: grid;
+
+		// One row, whatever the number of days (five or six); on a narrow screen the row scrolls inside its panel.
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(104px, 1fr);
+		overflow-x: auto;
+		gap: 14px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	&__day {
+		display: grid;
+		gap: 4px;
+		justify-items: center;
+		padding: 14px 10px;
+		border: 1px solid var(--glass-border);
+		border-radius: 14px;
+		text-align: center;
+
+		p {
+			margin: 0;
+		}
+	}
+
+	&__day-name {
+		margin: 0;
+		color: var(--muted);
+		font: 600 0.82rem var(--font-sans);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+
+	&__icon {
+		width: 44px;
+		height: 44px;
+		fill: none;
+		stroke: var(--gold);
+		stroke-width: 2.2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	&__temps {
+		color: var(--muted);
+
+		strong {
+			color: var(--text);
+			font: 400 1.9rem var(--font-serif);
+		}
+	}
+
+	&__sky {
+		color: var(--copy);
+		font-size: 0.9rem;
+	}
+
+	&__rain {
+		color: var(--muted);
+		font-size: 0.82rem;
+	}
+
+	// Right now: the sky, the temperature in the display font, and the rest as a list of facts.
+	&__now {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 14px;
+		align-items: center;
+
+		p {
+			margin: 0;
+		}
+	}
+
+	&__now-temp,
+	&__air-level {
+		margin: 0;
+		color: var(--text);
+		font: 400 clamp(1.9rem, 6vw, 2.6rem) var(--font-serif);
+	}
+
+	&__air-level::first-letter {
+		text-transform: uppercase;
+	}
+
+	&__facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+		gap: 12px 14px;
+		margin: 0;
+
+		dt {
+			color: var(--muted);
+			font-size: 0.82rem;
+		}
+
+		dd {
+			margin: 0;
+			color: var(--text);
+			font-weight: 600;
+		}
+	}
+
+	// Each fact in a frame of its own, as the days are (what is in the air).
+	&__facts--cards > div {
+		display: grid;
+		gap: 4px;
+		justify-items: center;
+		padding: 14px 10px;
+		border: 1px solid var(--glass-border);
+		border-radius: 14px;
+		text-align: center;
+	}
+
+	// The control of the site's own clouds: the slider takes the room between its name and its value.
+	&__sky-control {
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		color: var(--text);
+		font-weight: 600;
+
+		input {
+			flex: 1;
+			min-width: 0;
+			accent-color: var(--gold);
+		}
+
+		output {
+			min-width: 3.2em;
+			text-align: right;
+		}
+	}
+
+	&__sky-bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		align-items: center;
+
+		.weather__sky-control {
+			flex: 1 1 220px;
+		}
+	}
+
+	// Gold, not the pink of a switched-off microphone (chat.scss): a choice, not a warning.
+	&__layers .chat__button[aria-pressed="true"],
+	&__watch .chat__button[aria-pressed="true"] {
+		border-color: var(--gold);
+		color: var(--gold);
+	}
+
+	// The map: a window on a world of tiles that TileMap.js moves under it (dragged, or with the arrow keys).
+	&__map {
+		position: relative;
+		height: clamp(220px, 46vw, 340px);
+		overflow: hidden;
+		border: 1px solid var(--glass-border);
+		border-radius: 14px;
+		background: #0b0d14;
+		cursor: grab;
+		touch-action: none; // a finger moves the map, not the page
+		user-select: none;
+
+		&:active {
+			cursor: grabbing;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--gold);
+			outline-offset: 2px;
+		}
+
+		&:fullscreen {
+			height: 100%;
+			border: 0;
+			border-radius: 0;
+		}
+	}
+
+	&__world,
+	&__tiles {
+		position: absolute;
+		top: 0;
+		left: 0;
+	}
+
+	&__tiles img {
+		position: absolute;
+		top: 0;
+		left: 0;
+		display: block;
+		width: 256px;
+		max-width: none;
+		height: 256px;
+
+		// The map itself is dimmed and greyed, and the weather over it made solid (#weather-boost, WeatherApp.js)
+		// and strong in colour: white clouds on a pale map could not be seen. Per tile: the boxes around them are empty.
+		filter: grayscale(0.7) brightness(0.5);
+	}
+
+	&__tiles--weather img {
+		filter: url("#weather-boost") saturate(1.5);
+	}
+
+	&__boost {
+		position: absolute;
+	}
+
+	&__pin {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 14px;
+		height: 14px;
+		border: 2px solid var(--text);
+		border-radius: 999px;
+		background: var(--gold);
+	}
+
+	&__map-controls {
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		display: grid;
+		gap: 6px;
+
+		.chat__button {
+			min-width: 40px;
+			padding: 6px 10px;
+			background: var(--panel); // solid, in the theme's colour: glass over a map cannot be read
+			font-size: 1.1rem;
+			line-height: 1.2;
+		}
+	}
+
+	&__credit {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.82rem;
+
+		a {
+			color: var(--gold);
+		}
+	}
+}
+
+// "Watch the sky" (WeatherApp.js): only the sky, and the clouds' control at the foot of the window.
+:root.sky-watch {
+	overflow: hidden;
+
+	.site-header,
+	.site-footer,
+	.back-to-top,
+	main {
+		visibility: hidden;
+	}
+
+	.weather__watch {
+		position: fixed;
+		right: 16px;
+		bottom: 16px;
+		left: 16px;
+		z-index: 5;
+		max-width: 560px;
+		margin: 0 auto;
+		padding: 10px 14px;
+		visibility: visible;
+
+		h2,
+		.weather__readout {
+			display: none;
+		}
+	}
+}
+
+// The header's own switch of the theme stays, alone, where it is: day or night for the sky that is watched.
+:root.sky-watch .theme-toggle {
+	visibility: visible;
+}

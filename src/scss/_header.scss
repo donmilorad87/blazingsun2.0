@@ -6,6 +6,10 @@
 	top: 0;
 	z-index: 100;
 
+	// Over the room body keeps for a scrollbar (_base.scss), with its content where it would be beside one.
+	margin-right: calc(-1 * var(--gutter, 0px));
+	padding-right: var(--gutter, 0);
+
 	// The glass lives on a pseudo-element: an element with backdrop-filter becomes a "backdrop root",
 	// and the language menu inside it could then only blur the header itself, not the page behind it.
 	&::before {
@@ -27,17 +31,15 @@
 	justify-content: space-between;
 	height: var(--header-h);
 
+	// In the row between the brand and the controls (not centred over them: with "Log in", Games and Products the
+	// controls reach past the middle of the header).
 	&__links {
-		position: absolute;
-		top: 50%;
-		left: 50%;
 		display: flex;
 		gap: 4px;
 		color: var(--nav-link);
 		font-size: 0.9rem;
 		font-weight: 750;
 		white-space: nowrap;
-		transform: translate(-50%, -50%);
 
 		// Hover adds only the glass background and border; the text colour stays the same.
 		a {
@@ -47,8 +49,25 @@
 			border-radius: 999px;
 		}
 
-		@media (max-width: $breakpoint-tablet) {
+		// The link of the section that is on screen (SectionSpy.js): lit like a hovered one.
+		a[aria-current] {
+			@include glass-hover-state;
+
+			color: var(--text);
+		}
+
+		// Narrower, the brand, six links and the controls do not fit in one row.
+		@media (width <= 1150px) {
 			display: none;
+		}
+
+		// Wide screens: a column floating at the left edge, in the room beside the page (--max plus this column).
+		@media (width >= 1480px) {
+			position: fixed;
+			top: 50%;
+			left: 16px;
+			flex-direction: column;
+			transform: translateY(-50%);
 		}
 	}
 
@@ -78,6 +97,11 @@
 		filter: var(--logo-filter);
 		mix-blend-mode: var(--logo-blend);
 		transform: scale(var(--logo-scale));
+	}
+
+	// The moon's dark part (_sky.scss) is scaled with the logo it lies on.
+	.moon__phase {
+		scale: var(--logo-scale);
 	}
 }
 
@@ -123,13 +147,15 @@
 	line-height: 32px;
 }
 
-// The glass dropdown under a header button (language picker, Products menu).
+// The glass dropdown under a header button (language picker, Products menu). It starts at its button's left edge;
+// one that would pass the right end of the header's controls is moved back to end there (--menu-left, a negative
+// offset on the dropdown, measured by alignDropdown in LanguagePicker.js when it opens).
 @mixin dropdown-menu {
 	@include glass;
 
 	position: absolute;
 	top: 42px; // the button's 34px and the same 8px that separates the header's controls
-	right: 0;
+	left: var(--menu-left, 0);
 	display: grid;
 	gap: 3px;
 	min-width: 132px;
@@ -145,14 +171,17 @@
 		display: none;
 	}
 
-	a {
+	a,
+	button {
 		@include glass-hover;
 
 		display: flex;
 		align-items: center;
 		gap: 8px;
+		width: 100%;
 		height: 32px;
 		padding: 0 12px 0 9px;
+		cursor: pointer;
 		border-radius: 5px; // concentric with the menu: 9px - 4px padding
 		background-color: transparent;
 		color: var(--text);
@@ -179,12 +208,46 @@
 	}
 }
 
-// The mouse crosses the gap between a button and its menu without leaving the dropdown.
-.lang-picker::after,
-.products-menu::after {
+// The theme switch: where a mouse can hover, its menu shows the theme a click changes to (pure CSS; a tap or the
+// keyboard uses the button itself, as before).
+.theme-menu {
+	position: relative;
+	z-index: 30;
+
+	&__list {
+		@include dropdown-menu;
+
+		display: none;
+
+		img {
+			width: 22px;
+			height: 22px;
+			object-fit: contain;
+		}
+	}
+
+	@media (hover: hover) {
+		&:hover &__list {
+			display: grid;
+		}
+	}
+}
+
+// The open dropdown is over the other ones: on the way down to its menu the mouse cannot touch a neighbour.
+.lang-picker:has([aria-expanded="true"]),
+.products-menu:has([aria-expanded="true"]),
+.theme-menu:hover {
+	z-index: 40;
+}
+
+// The mouse crosses the gap between a button and its menu without leaving the dropdown. Only the open one has this
+// bridge: a closed dropdown takes the mouse on its button alone.
+.lang-picker:has([aria-expanded="true"])::after,
+.products-menu:has([aria-expanded="true"])::after,
+.theme-menu:hover::after {
 	position: absolute;
 	top: 100%;
-	right: 0;
+	left: var(--menu-left, 0);
 	width: 132px;
 	height: 8px;
 	content: "";
@@ -203,18 +266,128 @@
 
 	&__list {
 		@include dropdown-menu;
+
+		overflow: visible; // a group's links open beside the menu
+		isolation: isolate;
+
+		// The menu's frosted glass is on a layer under its links, not on the menu itself: a group's menu beside it
+		// (&__sub) is its child, and inside an element that has a backdrop blur a second one cannot blur the page.
+		background-color: transparent;
+		backdrop-filter: none;
+
+		&::before {
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background-color: var(--control-bg);
+			backdrop-filter: blur(18px) saturate(140%);
+			content: "";
+		}
+	}
+
+	// A group inside the menu (Legacy projects): its links are a menu of their own beside this one, level with the
+	// group's label: on the right, or on the left when they would pass the right end of the header's controls (the
+	// right edge of "Log in"; LanguagePicker.js decides when the menu opens).
+	&__group {
+		position: relative;
+
+		> button::after {
+			margin-left: auto;
+			content: "▸";
+		}
+
+		// The arrow is at the end of the label the links open on, and points there: on the left it comes first.
+		&:has(.products-menu__sub--left) > button {
+			&::before {
+				content: "◂";
+			}
+
+			&::after {
+				content: none;
+			}
+		}
+	}
+
+	&__sub {
+		@include glass;
+
+		position: absolute;
+		top: -5px; // the first link level with the label: this menu's padding and border
+		left: calc(100% + 13px); // past the open menu's padding and border, then the 8px between the header's controls
+		display: grid;
+		gap: 3px;
+		min-width: 132px;
+		padding: 4px;
+		border-radius: 9px;
+
+		// The same frosted glass as the menu it opens beside.
+		background-color: var(--control-bg);
+		backdrop-filter: blur(18px) saturate(140%);
+		visibility: hidden; // not display: none, so its width can be measured before it shows
+
+		// The mouse crosses from the label to the links without leaving the group.
+		&::before {
+			position: absolute;
+			top: 0;
+			right: 100%;
+			bottom: 0;
+			width: 14px;
+			content: "";
+		}
+
+		&--left {
+			right: calc(100% + 13px);
+			left: auto;
+
+			&::before {
+				right: auto;
+				left: 100%;
+			}
+		}
+	}
+
+	&__group:hover &__sub,
+	&__group:focus-within &__sub {
+		visibility: visible;
+	}
+
+	// No room on either side (a phone): the links open under the label, in the menu itself, as a plain indented list.
+	&__sub--under {
+		position: static;
+		display: none;
+		min-width: 0;
+		padding: 3px 0 0 10px;
+		border: 0;
+		background-color: transparent;
+		box-shadow: none;
+		backdrop-filter: none;
+
+		&::before {
+			content: none;
+		}
+	}
+
+	&__group:hover &__sub--under,
+	&__group:focus-within &__sub--under {
+		display: grid;
+	}
+
+	// The arrow of a group that opens under its label points down, at the end of the label.
+	&__group:has(&__sub--under) > button::after {
+		content: "▾";
 	}
 }
 
-// Logged in: the Games menu replaces the links to the page's sections, and the profile's menu (the username, at the
-// far right) replaces "Log in".
+// The Games menu is everybody's (a game that needs the account sends a visitor to the login page). Logged in, it
+// replaces the links to the page's sections, and the profile's menu (the username, at the far right) replaces "Log in".
 .games-menu,
 .account-menu {
 	z-index: 33;
+}
 
-	:root:not(.logged) & {
-		display: none;
-	}
+:root:not(.logged) .account-menu {
+	display: none;
 }
 
 .account-menu__toggle {
@@ -230,9 +403,21 @@
 	display: none;
 }
 
-// On a phone the header has no room for both the brand's name and the menus of a logged-in user.
+// Floating beside the page, the sections' links take no room from the Games menu: logged in, they stay.
+@media (width >= 1480px) {
+	:root.logged .site-nav__links {
+		display: flex;
+	}
+}
+
+// A CV's own header has no Games or Products menu for its links to crowd: logged in, they stay.
+:root.logged .site-nav__links--own {
+	display: flex;
+}
+
+// On a phone the header has no room for both the brand's name and the menus.
 @media (max-width: $breakpoint-phone) {
-	:root.logged {
+	:root {
 		.brand__name {
 			display: none;
 		}

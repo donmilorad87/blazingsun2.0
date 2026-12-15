@@ -1,10 +1,7 @@
-// 2026: the project now lives under /old/ on blazingsun.space instead of at the root of the domain. These two values
+// 2026: the project now lives under /legacy/blazing-sun/ on blazingsun.space instead of at the root of the domain. These two values
 // replace the hard-coded 'https://blazingsun.space/' addresses and the leading '/' of the path. Nothing else is changed.
-var blazingSunOldPath = '/old/';
+var blazingSunOldPath = '/legacy/blazing-sun/';
 var blazingSunOld = window.location.origin + blazingSunOldPath;
-// 2026: shown inside the new site (in its frame), the pages of this project do not add steps to the browser's history,
-// so Back there leaves the old project in one step. Opened directly, the history works as in 2019.
-if (window.parent !== window) { window.history.pushState = window.history.replaceState; }
 'use strict';
 	
 class BingoTiketSistem {
@@ -3119,6 +3116,7 @@ svemir.instance = new Svemir(160,1,150);
     document.getElementsByTagName('head')[0].appendChild(link);
 })();
 // 2026: the way back to the new Blazing Sun. The logo opens its home page, and so does a new button in the menu.
+// This project is the whole page (no frame): both are a normal page load.
 (function() {
 	var noviSajt = window.location.origin + '/';
 	var dugme = document.createElement('div');
@@ -3126,16 +3124,11 @@ svemir.instance = new Svemir(160,1,150);
 	var naslov = document.createElement('h1');
 		naslov.setAttribute('class','logoh1');
 		naslov.setAttribute('id','noviBlazingSun');
-		naslov.innerHTML='Novi Blazing Sun';
+		naslov.innerHTML='Return to Blazing Sun';
 	dugme.appendChild(naslov);
 	document.getElementById('header').appendChild(dugme);
-	// Opened inside the new site (in its frame), the new site is told to show its home page; no page load is needed.
 	function naNoviSajt() {
-		if (window.parent !== window) {
-			window.parent.postMessage('blazing:home', window.location.origin);
-		} else {
-			window.location.href = noviSajt;
-		}
+		window.location.href = noviSajt;
 	}
 	dugme.onclick = naNoviSajt;
 	// Before the 2019 click handlers (which the script adds and removes as pages change).

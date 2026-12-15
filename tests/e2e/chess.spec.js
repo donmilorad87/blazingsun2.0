@@ -40,10 +40,10 @@ test( 'chess: two accounts play in a room with a password, the game waits for a 
 	const [ ana, bob ] = await Promise.all( [ 'ana', 'bob' ].map( ( name ) => player( browser, `${ name }_${ stamp }` ) ) );
 	const turn = ( page ) => page.locator( '[data-turn]' );
 
-	// Visitors are asked to log in.
+	// Visitors are sent to the login page, which leads back to the game.
 	const visitor = await ( await browser.newContext() ).newPage();
 	await visitor.goto( '/games/chess/' );
-	await expect( visitor.getByRole( 'heading', { name: 'Log in to play' } ) ).toBeVisible();
+	await expect( visitor ).toHaveURL( /\/login\/\?next=\/games\/chess\/$/ );
 
 	const create = ana.getByRole( 'region', { name: 'New game' } );
 	await expect( ana.getByRole( 'link', { name: '← All games' } ) ).toHaveAttribute( 'href', '/games/' );

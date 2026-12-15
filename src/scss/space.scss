@@ -1,5 +1,5 @@
 // Blazing Sun in Space (/space/): the product's own pages in a frame that fills the window; the site's glass header
-// and footer lie over its sky.
+// and footer lie over its sky. Dark theme: the frame's own stars. Light theme: the frame is clear, over the site's sky.
 .space {
 	min-height: calc(100dvh - var(--header-h) - var(--footer-h)); // keeps the footer at the bottom of the window
 
@@ -10,16 +10,8 @@
 		width: 100%;
 		height: 100%;
 		border: 0;
-		background: #141718;
-	}
-}
-
-// The slot machine's full-screen mode (shell.js).
-.space-fullscreen {
-	.site-header,
-	.site-footer,
-	.back-to-top {
-		display: none;
+		background: var(--space-frame-bg);
+		transition: background-color 1.4s ease-in-out; // with the sky behind it, when the theme changes (_base.scss)
 	}
 }
 

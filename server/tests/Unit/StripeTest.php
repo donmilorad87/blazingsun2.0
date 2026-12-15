@@ -42,6 +42,7 @@ final class StripeTest extends TestCase
         });
 
         self::assertTrue($stripe->isConfigured());
+        self::assertTrue($stripe->isSandbox(), 'a test key');
         self::assertSame('https://checkout.stripe.com/c/pay/cs_1', $stripe->topupSession('cus_1', 7, 500, 'https://site.test/ok', 'https://site.test/no')['url']);
         [$method, $url, $headers, $body] = $sent[0];
         self::assertSame(['POST', 'https://api.stripe.com/v1/checkout/sessions'], [$method, $url]);
@@ -68,6 +69,7 @@ final class StripeTest extends TestCase
         $stripe = new Stripe('', static fn (): array => self::fail('must not be called'));
 
         self::assertFalse($stripe->isConfigured());
+        self::assertFalse($stripe->isSandbox());
         $this->expectException(HttpException::class);
         $stripe->customer('a@example.test');
     }

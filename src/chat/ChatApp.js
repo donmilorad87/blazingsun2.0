@@ -2,20 +2,32 @@ import { Page } from '../js/Page.js';
 import { ChatCrypto } from './ChatCrypto.js';
 import { MessageVault } from './MessageVault.js';
 import { PeerMesh } from './PeerMesh.js';
+import { RoomFeed } from './RoomFeed.js';
 import { Signaling } from './Signaling.js';
 
 const MAX_TEXT_LEN = 2000;
 // Small video: in a mesh everyone uploads their picture once per other person.
 const VIDEO_QUALITY = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } };
 
+// What each kind of room does with the messages. The chat goes through the PHP server (asked once a second), the
+// video chat directly from browser to browser (WebRTC).
+const ABOUT = {
+	chat: {
+		saved: 'Messages are not stored in a database. While a room is open, its latest messages wait on the server for the people in it, and they are gone when the room closes. In this browser they are saved encrypted with your personal password. The first password you enter becomes your password. It cannot be recovered: if you forget it, erase all messages and start again.',
+		room: 'Share the room name (and the room password, if you set one) with the people you want to talk to. Messages go through the server of this site; with a room password they are encrypted in your browser first, so the server cannot read them.',
+	},
+	video: {
+		saved: 'Messages are never stored in a database or on any server. They are saved only in this browser, encrypted with your personal password. The first password you enter becomes your password. It cannot be recovered: if you forget it, erase all messages and start again.',
+		room: 'Share the room name (and the room password, if you set one) with the people you want to talk to. You connect directly to each other; messages never pass through this site.',
+	},
+};
+
 // Static markup only: every user-supplied value is added later with textContent.
 const TEMPLATE = `
 	<p class="chat__status" role="status" aria-live="polite" data-status></p>
 	<section class="chat__panel" data-view="unlock" aria-labelledby="chat-unlock-title">
 		<h2 id="chat-unlock-title">Your messages</h2>
-		<p>Messages are never stored in a database or on any server. They are saved only in this browser, encrypted
-		with your personal password. The first password you enter becomes your password. It cannot be recovered:
-		if you forget it, erase all messages and start again.</p>
+		<p data-about="saved"></p>
 		<p>If you want nothing saved at all, not even in this browser, tick the box below. Then you need no personal
 		password, and messages disappear when you leave the room.</p>
 		<form class="chat__form" data-form="unlock">
@@ -26,8 +38,7 @@ const TEMPLATE = `
 	</section>
 	<section class="chat__panel" data-view="lobby" aria-labelledby="chat-lobby-title" hidden>
 		<h2 id="chat-lobby-title">Create or join a room</h2>
-		<p>Share the room name (and the room password, if you set one) with the people you want to talk to.
-		You connect directly to each other; messages never pass through this site.</p>
+		<p data-about="room"></p>
 		<form class="chat__form" data-form="enter">
 			<label>Your name <input name="nick" required maxlength="24" autocomplete="nickname"></label>
 			<label>Room name <input name="room" required maxlength="40" list="chat-room-names" autocomplete="off"></label>
@@ -82,6 +93,7 @@ export class ChatApp {
 	start() {
 		// After the page's own title and intro.
 		this.root.insertAdjacentHTML( 'beforeend', TEMPLATE );
+		this.root.querySelectorAll( '[data-about]' ).forEach( ( text ) => ( text.textContent = ABOUT[ this.kind ][ text.dataset.about ] ) );
 		this.#form( 'unlock', ( form ) => this.#unlock( form ) );
 		this.root.querySelector( '[name="nosave"]' ).addEventListener( 'change', () => this.#syncUnlockForm() );
 		this.#form( 'enter', ( form, submitter ) => this.#enter( form.room.value.trim(), form.nick.value.trim(), form.password.value, submitter?.value === '1' ) );
@@ -171,7 +183,8 @@ export class ChatApp {
 			stream?.getTracks().forEach( ( track ) => track.stop() );
 			throw error;
 		}
-		const mesh = new PeerMesh( { signaling: this.signaling, room, selfId, key, media, stream } );
+		// The room's connection: `mesh` for both kinds (the same events and methods).
+		const mesh = media ? new PeerMesh( { signaling: this.signaling, room, selfId, key, media, stream } ) : new RoomFeed( { signaling: this.signaling, room, key } );
 		this.session = { room, nick, mesh, stream };
 		mesh.addEventListener( 'peer', ( event ) => this.#onPeer( event.detail ) );
 		mesh.addEventListener( 'message', ( event ) => this.#onMessage( event.detail ) );
@@ -297,7 +310,7 @@ export class ChatApp {
 		if ( text === '' || ! this.session ) {
 			return;
 		}
-		this.session.mesh.send( text );
+		await this.session.mesh.send( text ); // the chat: refused by the server, the text stays in the field
 		form.reset();
 		form.text.focus();
 		await this.#keep( { nick: this.session.nick, text, mine: true } );

@@ -16,7 +16,7 @@ define('DBPort', $blazingSunSite['db']['port']);
 define('DBName', $blazingSunSite['db']['name']);
 define('DBUser', $blazingSunSite['db']['user']);
 define('DBPassword', $blazingSunSite['db']['password']);
-define('OldSiteUrl', rtrim($blazingSunSite['site_url'], '/') . '/old');
+define('OldSiteUrl', rtrim($blazingSunSite['site_url'], '/') . '/legacy/blazing-sun');
 
 /** Sends one HTML e-mail through the site's mail account; false when it could not be sent (the cause is logged). */
 function oldBlazingSunMail($to, $subject, $html)

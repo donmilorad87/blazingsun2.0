@@ -81,15 +81,10 @@ final readonly class ContentController
         return $this->show($request);
     }
 
-    /**
-     * Everything the portal shows. Translated values are {iso2: text} (only languages that have their own value),
-     * the others a plain string.
-     *
-     * @return array<string, mixed>
-     */
-    public static function dump(Content $content): array
+    /** @return \Closure(string, list<array<string, mixed>>): array<string, mixed> the stored values of a scope's fields */
+    private static function values(Content $content): \Closure
     {
-        $values = static function (string $scope, array $fields) use ($content): array {
+        return static function (string $scope, array $fields) use ($content): array {
             $out = [];
             foreach ($fields as $field) {
                 $stored = $content->values[$scope][$field['name']] ?? [];
@@ -98,9 +93,19 @@ final readonly class ContentController
 
             return $out;
         };
+    }
 
+    /**
+     * The sections' values and items, for the given definitions (the home page's, or a CV's).
+     *
+     * @param array<string, array<string, mixed>> $definitions
+     * @return array<string, array<string, mixed>>
+     */
+    public static function sections(Content $content, array $definitions): array
+    {
+        $values = self::values($content);
         $sections = [];
-        foreach (Definitions::sections() as $slug => $section) {
+        foreach ($definitions as $slug => $section) {
             $groups = [];
             foreach ($section['groups'] as $name => $group) {
                 $groups[$name] = array_map(
@@ -110,6 +115,20 @@ final readonly class ContentController
             }
             $sections[$slug] = ['in_nav' => $content->nav[$slug] ?? false, 'values' => $values(Content::sectionScope($slug), $section['fields']), 'groups' => $groups];
         }
+
+        return $sections;
+    }
+
+    /**
+     * Everything the portal shows. Translated values are {iso2: text} (only languages that have their own value),
+     * the others a plain string.
+     *
+     * @return array<string, mixed>
+     */
+    public static function dump(Content $content): array
+    {
+        $values = self::values($content);
+        $sections = self::sections($content, Definitions::sections());
 
         $settings = [];
         foreach (Definitions::settings() as $scope => $fields) {

@@ -18,9 +18,10 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 
 	// Bingo needs the site's account: visitors are sent to the login page and come back afterwards.
-	await page.goto( '/games/bingo/' );
-	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Blazing Sun Bingo' );
-	await page.locator( 'main' ).getByRole( 'link', { name: 'Log in', exact: true } ).click();
+	// The Games menu is in the header of a visitor too.
+	await page.goto( '/' );
+	await page.getByRole( 'button', { name: 'Games' } ).click();
+	await page.locator( '#games-menu' ).getByRole( 'link', { name: 'Bingo' } ).click();
 	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/bingo\/$/ );
 	// Logging in, registering and a forgotten password are three pages, without a heading above the form.
 	await expect( page.getByRole( 'region' ) ).toHaveCount( 1 );
@@ -92,7 +93,7 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	await logIn( username, PASSWORD );
 
 	// Logged in: the profile, with the welcome credits in the wallet and the placeholder picture.
-	await expect( page ).toHaveURL( /\/profile\/$/ );
+	await expect( page ).toHaveURL( /\/settings\/$/ );
 	await expect( page.getByRole( 'heading', { name: username } ) ).toBeVisible();
 	await expect( page.locator( '[data-email]' ) ).toHaveText( email );
 	// The header of a logged-in user: Games instead of the sections' links, the profile's menu at the far right.
@@ -106,14 +107,19 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	await expect( page.locator( '#games-menu' ) ).toBeHidden(); // a chosen item closes its menu
 	await expect( page.locator( '.products__card a' ) ).toHaveText( [ 'Slot Machine', 'Roulette', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
 	await page.locator( '[data-account-name]' ).click();
-	await expect( page.locator( '#account-menu a' ) ).toHaveText( [ 'Settings', 'Wallet', 'Log out' ] );
+	await expect( page.locator( '#account-menu a' ) ).toHaveText( [ 'Settings', 'Log out' ] );
 	await page.locator( '#account-menu a' ).first().click();
-	await expect( page ).toHaveURL( /\/profile\/#settings$/ );
-	const wallet = page.frameLocator( 'iframe.account__wallet' );
-	await page.getByRole( 'tab', { name: 'Wallet' } ).click();
-	await expect( wallet.locator( '#walletBalance' ) ).toHaveText( '100000' );
-	await expect( wallet.locator( '#walletTransactionsBody tr' ) ).toContainText( [ 'Welcome credits' ] );
-	await page.getByRole( 'tab', { name: 'Settings' } ).click();
+	await expect( page ).toHaveURL( /\/settings\/$/ );
+	// The wallet is a tab of the settings: a page of its own, in the site's design, no frame.
+	const tabs = page.getByRole( 'navigation', { name: 'Settings' } );
+	await tabs.getByRole( 'link', { name: 'Wallet' } ).click();
+	await expect( page ).toHaveURL( /\/settings\/wallet\/$/ );
+	await expect( tabs.getByRole( 'link', { name: 'Wallet' } ) ).toHaveAttribute( 'aria-current', 'page' );
+	await expect( page.locator( 'iframe' ) ).toHaveCount( 0 );
+	await expect( page.locator( '[data-balance]' ) ).toHaveText( '100,000' );
+	await expect( page.locator( '[data-transactions] tr' ) ).toContainText( [ 'Welcome credits' ] );
+	await tabs.getByRole( 'link', { name: 'Settings' } ).click();
+	await expect( page ).toHaveURL( /\/settings\/$/ );
 
 	// A new picture replaces the placeholder and can be removed again.
 	const avatar = page.locator( '[data-avatar]' );
@@ -148,8 +154,8 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	await expect( status ).toHaveText( 'Your new password is saved.' );
 
 	// Bingo plays with the same account and credits.
-	await page.getByRole( 'tab', { name: 'Wallet' } ).click();
-	await wallet.getByRole( 'link', { name: 'Play Bingo' } ).click();
+	await page.goto( '/settings/wallet/' );
+	await page.getByRole( 'link', { name: 'Play Bingo' } ).click();
 	await expect( page.getByRole( 'heading', { name: `Hello, ${ renamed }` } ) ).toBeVisible();
 	await expect( page.locator( '[data-credits]' ) ).toHaveText( '100,000' );
 	await expect( page.locator( '[data-odds] tr' ) ).toHaveText( [ '12.07', '25.58', '315.94', '448.83', '5161.94' ] );
@@ -189,18 +195,22 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 
 	// The draw is in the wallet's history; the balance is the server's.
 	await page.getByRole( 'link', { name: 'Add credits' } ).click();
-	await expect( page ).toHaveURL( /\/profile\/#wallet$/ );
-	await expect( wallet.locator( '#walletBalance' ) ).toHaveText( String( balance ) );
-	await expect( wallet.locator( '#walletTransactionsBody tr' ) ).toHaveCount( 2 );
-	await expect( wallet.locator( '#walletTransactionsBody tr' ).first() ).toContainText( `Bingo: staked 1,500, won ${ expectedWin.toLocaleString( 'en-US' ) }` );
-	await page.getByRole( 'tab', { name: 'Settings' } ).click();
+	await expect( page ).toHaveURL( /\/settings\/wallet\/$/ );
+	await expect( page.locator( '[data-balance]' ) ).toHaveText( balance.toLocaleString( 'en-US' ) );
+	await expect( page.locator( '[data-transactions] tr' ) ).toHaveCount( 2 );
+	await expect( page.locator( '[data-transactions] tr' ).first() ).toContainText( `Bingo: staked 1,500, won ${ expectedWin.toLocaleString( 'en-US' ) }` );
+	await page.goto( '/settings/' );
 
 	// Logged out, the profile and the game ask for the login again.
 	await page.getByRole( 'button', { name: 'Log out' } ).click();
 	await expect( page ).toHaveURL( /\/login\/$/ );
 	await expect( page.locator( '[data-account-link]' ) ).toHaveText( 'Log in' );
-	await page.goto( '/profile/' );
-	await expect( page ).toHaveURL( /\/login\/\?next=\/profile\/$/ );
+	await page.goto( '/settings/' );
+	await expect( page ).toHaveURL( /\/login\/\?next=\/settings\/$/ );
+	await page.goto( '/settings/wallet/' );
+	await expect( page ).toHaveURL( /\/login\/\?next=\/settings\/wallet\/$/ );
+	// The settings' old address leads to the new one.
+	expect( ( await page.request.get( '/sr/profile/', { maxRedirects: 0 } ) ).headers().location ).toBe( '/sr/settings/' );
 
 	// Forgotten password: the mailed link sets a new one; the old ones stop working.
 	await page.getByRole( 'link', { name: 'Forgot your password?' } ).click();

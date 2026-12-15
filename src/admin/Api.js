@@ -56,6 +56,11 @@ export class Api {
 		return this.request( 'GET', '/content' );
 	}
 
+	/** { users: [ { id, username, email, active, credits, registered, cv_published } ] }, newest first */
+	users() {
+		return this.request( 'GET', '/users' );
+	}
+
 	saveSection( payload ) {
 		return this.request( 'POST', '/section', payload );
 	}

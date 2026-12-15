@@ -1,6 +1,6 @@
 import { h, uid } from './dom.js';
 import { Api, ApiError } from './Api.js';
-import { languagesScreen, menuScreen, schemaScreen, sectionScreen, settingsScreen } from './screens.js';
+import { languagesScreen, menuScreen, schemaScreen, sectionScreen, settingsScreen, usersScreen } from './screens.js';
 
 /** Sidebar entries, in page order. The id is also the URL hash (#experience), so a reload keeps the screen. */
 const SCREENS = [
@@ -16,6 +16,7 @@ const SCREENS = [
 	{ id: 'legal', label: 'Terms & privacy' },
 	{ id: 'languages', label: 'Languages & labels' },
 	{ id: 'schema', label: 'Schema graph' },
+	{ id: 'users', label: 'Users' },
 ];
 
 /** The admin portal: login, then a sidebar of screens. Every save returns the full content, and the screen re-renders from it. */
@@ -127,6 +128,8 @@ export class AdminApp {
 				return settingsScreen( this, 'legal', 'Terms & privacy', 'The pages /terms/ and /privacy/, linked from the footer. Leave an empty line between blocks. A block starting with “## ” is a heading, lines starting with “- ” make a list, **text** is bold.' );
 			case 'languages':
 				return languagesScreen( this );
+			case 'users':
+				return usersScreen( this );
 			default:
 				return schemaScreen( this );
 		}

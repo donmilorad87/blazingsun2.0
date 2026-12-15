@@ -51,7 +51,7 @@ test( 'the Products menu on the main page links to the chat pages', async ( { pa
 	await toggle.click();
 
 	await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
-	await expect( page.locator( '#products-menu a' ) ).toHaveText( [ 'All products', 'Chat', 'Video chat', 'Bingo', 'Blazing Sun in Space', 'Snow', 'Blazing Sun Old', 'Slot Machine Old', 'Talkila', 'Takovoberry', 'Fotobook' ] );
+	await expect( page.locator( '#products-menu a' ) ).toHaveText( [ 'All products', 'Chat', 'Video chat', 'Blazing Sun in Space', 'Snow', 'Vremenska prognoza', 'Blazing Sun', 'Slot', 'Talkila', 'Takovoberry', 'Fotobook' ] );
 	await expect( page.getByRole( 'link', { name: 'Fotobook' } ) ).toHaveAttribute( 'href', 'https://fotobook.blazingsun.space/' );
 	await page.getByRole( 'link', { name: 'Chat', exact: true } ).click();
 	await expect( page ).toHaveURL( /\/chat\/$/ );
@@ -93,8 +93,13 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 		expect( people.x ).toBeGreaterThanOrEqual( log.x + log.width );
 	}
 
+	// The chat goes through the PHP server (no direct connection between the browsers): a message is posted to it,
+	// encrypted with the room password, and the others get it the next time they ask (once a second).
+	const posted = ana.waitForRequest( ( request ) => request.url().endsWith( '/api/chat/send' ) );
 	await say( ana, 'Hello Bob <b>not bold</b>' );
+	expect( ( await posted ).postData() ).not.toContain( 'Hello Bob' );
 	await expect( bob.getByRole( 'log' ) ).toContainText( 'Hello Bob <b>not bold</b>' );
+	await expect( bob.locator( '.chat__message' ) ).toHaveCount( 1 ); // once, however often Bob asks
 	await say( bob, 'Hi Ana' );
 	await expect( ana.getByRole( 'log' ) ).toContainText( 'Hi Ana' );
 
@@ -130,7 +135,7 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 test( 'with "Do not save any messages" no personal password is needed and nothing is written to the browser', async ( { page }, testInfo ) => {
 	const room = `Unsaved ${ testInfo.project.name } ${ Date.now() }`;
 	await page.goto( '/chat/' );
-	await expect( page.getByText( 'never stored in a database' ) ).toBeVisible();
+	await expect( page.getByText( 'not stored in a database' ) ).toBeVisible();
 
 	await page.getByLabel( 'Do not save any messages' ).check();
 	await expect( page.getByLabel( 'Personal password' ) ).toBeHidden();

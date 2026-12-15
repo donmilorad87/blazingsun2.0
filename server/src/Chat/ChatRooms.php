@@ -8,20 +8,28 @@ use Closure;
 use RuntimeException;
 
 /**
- * Signaling for the WebRTC chat rooms: who is in a room, and the connection offers/answers waiting for each peer.
- * Chat messages and video never pass through here. One small JSON file per room (no database), changed under an
- * exclusive lock; a room is gone once its last peer left or stopped polling.
+ * The chat rooms: who is in a room, the room's latest messages (the text chat: every browser asks for the new ones
+ * once a second) and, for the video rooms, the WebRTC connection offers/answers waiting for each peer (video itself
+ * never passes through here). One JSON file per room (no database), changed under an exclusive lock; a room and its
+ * messages are gone once its last peer left or stopped polling.
  *
- * @phpstan-type Room array{verifier: string, peers: array<string, array{nick: string, seen: int}>, signals: list<array{to: string, from: string, data: string}>}
+ * @phpstan-type Message array{id: int, from: string, nick: string, text: string, at: int}
+ * @phpstan-type Room array{verifier: string, peers: array<string, array{nick: string, seen: int, since?: int}>, signals: list<array{to: string, from: string, data: string}>, messages: list<Message>, next: int}
  */
 final readonly class ChatRooms
 {
-    /** Every peer connects to every other one (mesh), so rooms stay small; video costs far more per peer. */
-    public const array MAX_PEERS = ['chat' => 6, 'video' => 4];
+    /** In a video room every peer connects to every other one (mesh), so those stay small. */
+    public const array MAX_PEERS = ['chat' => 20, 'video' => 4];
 
     private const int PEER_TIMEOUT_SEC = 30;
 
     private const int MAX_SIGNALS = 100;
+
+    /**
+     * The messages a room keeps for the browsers that have not asked yet; older ones fall off.
+     * shortcut: the whole file is rewritten on every poll (the heartbeat), fine for small rooms of short texts; give the messages their own append-only file if rooms grow.
+     */
+    public const int MAX_MESSAGES = 100;
 
     // shortcut: a global cap instead of per-IP rate limiting, so a flood of creates blocks new rooms for a while; add a limiter if abused.
     private const int MAX_ROOMS = 200;
@@ -29,7 +37,7 @@ final readonly class ChatRooms
     /** A live room's file is rewritten on every poll, so an older file belongs to a dead room. */
     private const int DEAD_FILE_AGE_SEC = 120;
 
-    private const array EMPTY_ROOM = ['verifier' => '', 'peers' => [], 'signals' => []];
+    private const array EMPTY_ROOM = ['verifier' => '', 'peers' => [], 'signals' => [], 'messages' => [], 'next' => 1];
 
     /** @param Closure(): int $now */
     public function __construct(private string $dir, private Closure $now)
@@ -66,22 +74,31 @@ final readonly class ChatRooms
                 throw new ChatException(409, 'The room is full');
             }
             $peer = bin2hex(random_bytes(8));
-            $room['peers'][$peer] = ['nick' => $nick, 'seen' => ($this->now)()];
+            // since: a newcomer gets the messages written from now on.
+            $room['peers'][$peer] = ['nick' => $nick, 'seen' => ($this->now)(), 'since' => $room['next']];
 
             return [$room, $peer];
         });
     }
 
     /**
-     * Heartbeat: returns the other peers and takes the signals waiting for $peer.
+     * Heartbeat: returns the other peers, takes the signals waiting for $peer and returns the others' messages
+     * newer than $after (the highest message id this browser has).
      *
-     * @return array{peers: list<array{id: string, nick: string}>, signals: list<array{from: string, data: string}>}
+     * @return array{peers: list<array{id: string, nick: string}>, signals: list<array{from: string, data: string}>, messages: list<array{id: int, nick: string, text: string, at: int}>}
      */
-    public function poll(string $kind, string $name, string $peer): array
+    public function poll(string $kind, string $name, string $peer, int $after = 0): array
     {
-        return $this->change($kind, $name, false, function (array $room) use ($peer): array {
+        return $this->change($kind, $name, false, function (array $room) use ($peer, $after): array {
             self::requirePeer($room, $peer);
-            $room['peers'][$peer] = ['nick' => $room['peers'][$peer]['nick'], 'seen' => ($this->now)()];
+            $room['peers'][$peer] = [...$room['peers'][$peer], 'seen' => ($this->now)()];
+            $from = max($after + 1, $room['peers'][$peer]['since'] ?? 1);
+            $messages = [];
+            foreach ($room['messages'] as $message) {
+                if ($message['id'] >= $from && $message['from'] !== $peer) {
+                    $messages[] = ['id' => $message['id'], 'nick' => $message['nick'], 'text' => $message['text'], 'at' => $message['at']];
+                }
+            }
 
             $peers = $signals = $waiting = [];
             foreach ($room['peers'] as $id => $other) {
@@ -99,7 +116,7 @@ final readonly class ChatRooms
             }
             $room['signals'] = $waiting;
 
-            return [$room, ['peers' => $peers, 'signals' => $signals]];
+            return [$room, ['peers' => $peers, 'signals' => $signals, 'messages' => $messages]];
         });
     }
 
@@ -117,6 +134,19 @@ final readonly class ChatRooms
             $room['signals'][] = ['to' => $to, 'from' => $from, 'data' => $data];
 
             return [$room, null];
+        });
+    }
+
+    /** Adds a message of $from for the others in the room; returns its id. */
+    public function send(string $kind, string $name, string $from, string $text): int
+    {
+        return $this->change($kind, $name, false, function (array $room) use ($from, $text): array {
+            self::requirePeer($room, $from);
+            $id = $room['next']++;
+            $room['messages'][] = ['id' => $id, 'from' => $from, 'nick' => $room['peers'][$from]['nick'], 'text' => $text, 'at' => ($this->now)()];
+            $room['messages'] = array_slice($room['messages'], -self::MAX_MESSAGES);
+
+            return [$room, $id];
         });
     }
 
@@ -174,7 +204,7 @@ final readonly class ChatRooms
     private static function decode(string $json): array
     {
         $room = $json === '' ? null : json_decode($json, true);
-        if (!is_array($room) || !is_string($room['verifier'] ?? null) || !is_array($room['peers'] ?? null) || !is_array($room['signals'] ?? null)) {
+        if (!is_array($room) || !is_string($room['verifier'] ?? null) || !is_array($room['peers'] ?? null) || !is_array($room['signals'] ?? null) || !is_array($room['messages'] ?? null) || !is_int($room['next'] ?? null)) {
             return self::EMPTY_ROOM;
         }
 

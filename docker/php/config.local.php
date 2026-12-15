@@ -33,6 +33,10 @@ return [
         'secret' => getenv('STRIPE_SECRET') ?: '',
         'webhook_secret' => getenv('STRIPE_WEBHOOK_SECRET') ?: '',
     ],
+    // The OpenWeatherMap API key of /weather/, from .env OPENWEATHER_KEY (empty: the page says the forecast is not set up).
+    'weather' => [
+        'key' => getenv('OPENWEATHER_KEY') ?: '',
+    ],
     // Local admin login from .env ADMIN_USERNAME / ADMIN_PASSWORD (docker-compose.yml passes them; default blazingsun / blazingsun).
     'admin' => [
         'username' => getenv('ADMIN_USERNAME') ?: 'blazingsun',

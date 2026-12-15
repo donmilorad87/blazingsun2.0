@@ -102,6 +102,11 @@
 	// the link's layer is as large as the card, and lies over the icon and the text.
 	&__card h3 {
 		position: static;
+
+		// No small sun above the name (_sections.scss, .card): a product or a game has its name, or its icon, only.
+		&::before {
+			content: none;
+		}
 	}
 
 	&__card a {

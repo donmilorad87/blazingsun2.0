@@ -658,3 +658,26 @@ body.admin {
 		transition: none;
 	}
 }
+
+// The Users screen: a table that scrolls sideways on a narrow screen instead of widening the page.
+.users {
+	overflow-x: auto;
+
+	&__table {
+		width: 100%;
+		min-width: 640px;
+		border-collapse: collapse;
+
+		th,
+		td {
+			padding: 10px 12px;
+			border-bottom: 1px solid var(--a-line);
+			text-align: left;
+		}
+
+		thead th {
+			color: var(--a-muted);
+			font-size: 0.85rem;
+		}
+	}
+}

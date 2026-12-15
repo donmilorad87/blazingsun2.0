@@ -1,16 +1,9 @@
 import { AccountApi } from '../account/AccountApi.js';
+import { Page } from '../js/Page.js';
 
 // Static markup only: every value from the user or the server is added later with textContent.
 const TEMPLATE = `
 	<p class="chat__status" role="status" aria-live="polite" data-status></p>
-	<section class="chat__panel" aria-labelledby="bingo-login-title" data-view="auth" hidden>
-		<h2 id="bingo-login-title">Log in to play</h2>
-		<p>Bingo is played with the play credits of your Blazing Sun account. New accounts get credits to start with.</p>
-		<div class="chat__actions">
-			<a class="chat__button chat__button--primary" href="/login/?next=/games/bingo/">Log in</a>
-				<a class="chat__button" href="/register/?next=/games/bingo/">Register</a>
-		</div>
-	</section>
 	<div class="bingo__game" data-view="game" hidden>
 		<section class="chat__panel" aria-labelledby="bingo-player-title">
 			<header class="chat__room-header">
@@ -18,7 +11,7 @@ const TEMPLATE = `
 				<p class="bingo__credits">Credits: <strong data-credits></strong></p>
 			</header>
 			<div class="chat__actions">
-				<a class="chat__button" href="/profile/#wallet">Add credits</a>
+				<a class="chat__button" href="/settings/wallet/">Add credits</a>
 			</div>
 		</section>
 		<section class="chat__panel" aria-labelledby="bingo-ticket-title">
@@ -95,7 +88,7 @@ export class BingoApp {
 			console.warn( '[BingoApp]', error );
 			this.#status( error.message || 'Something went wrong' );
 			if ( error.status === 401 && this.rules ) {
-				this.#show( 'auth' ); // the session expired
+				Page.toLogin(); // the session expired
 			}
 		} finally {
 			buttons.forEach( ( button ) => ( button.disabled = false ) );
@@ -117,7 +110,7 @@ export class BingoApp {
 		if ( user ) {
 			this.#showGame( user );
 		} else {
-			this.#show( 'auth' );
+			Page.toLogin(); // playing needs the account
 		}
 	}
 

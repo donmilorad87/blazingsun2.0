@@ -1,5 +1,6 @@
-// Blazing Sun in Space: /space/ (the crawl and the sky, for fun) and the slot machine (/games/slot/), the product's
-// own pages in a frame behind the site's header and footer, played with the site's account and its credits.
+// Blazing Sun in Space: /space/ (the crawl and the sky, for fun), the product's own page in a frame behind the site's
+// header and footer, and its games (/games/slot/, /games/roulette/): whole pages without the site around them, with
+// only the game's own stylesheet and script, played with the site's account and its credits.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test, expect as baseExpect } from '@playwright/test';
@@ -24,22 +25,53 @@ async function logIn( page, username ) {
 	await post( 'login', { username, password: PASSWORD } );
 }
 
-test( 'visitors see the slot machine; playing sends them to the login page, which leads back', async ( { page, isMobile } ) => {
+test( 'visitors see the slot machine; playing sends them to the login page, which leads back', async ( { page } ) => {
 	test.setTimeout( 120_000 );
 	await page.goto( '/games/slot/' );
-	// On a phone the machine is its own page (see below); either way it shows what a new account starts with.
-	const machine = isMobile ? page.locator( '#slotMachineRoot' ) : page.frameLocator( 'iframe.space__frame' ).locator( '#slotMachineRoot' );
-	await expect( machine.locator( '#credits' ) ).toHaveText( String( GIFT ) );
-	await expect( page ).toHaveURL( isMobile ? /\/api\/space\/page\/slot-machine$/ : /\/games\/slot\/$/ );
+	// It shows what a new account starts with.
+	await expect( page.locator( '#slotMachineRoot #credits' ) ).toHaveText( String( GIFT ) );
+	await expect( page ).toHaveURL( /\/games\/slot\/$/ );
+	// The game is the whole page: nothing of the site around it, and only the game's own stylesheet and script.
+	await expect( page.locator( '.site-header, .site-footer, .sky, .theme-orb, .back-to-top, iframe' ) ).toHaveCount( 0 );
+	expect( await page.evaluate( () => [ ...document.querySelectorAll( 'script[src]' ) ].map( ( script ) => script.src.match( /assets\/(.+)-[\w-]{8}\.js$/ )?.[ 1 ] ) ), 'the game\'s script and no other (not the site\'s bundle)' ).toEqual( [ 'space-slot-machine' ] );
+	// The way back to the list of games; the address without the closing slash leads to the one with it.
+	await expect( page.getByRole( 'link', { name: '← All games' } ) ).toHaveAttribute( 'href', '../' );
+	expect( ( await page.request.get( '/sr/games/slot', { maxRedirects: 0 } ) ).headers().location ).toBe( '/sr/games/slot/' );
 	const play = async ( action ) => page.request.post( '/api/space/games/slot-machine', { data: { action } } );
 	expect( ( await play( 'slot_spin' ) ).status() ).toBe( 401 );
 	expect( ( await play( 'slot_minigame' ) ).status() ).toBe( 401 );
 	expect( ( await ( await play( 'slot_stats' ) ).json() ).data.total_spins ).toBe( 0 );
 	expect( ( await page.request.get( '/api/space/wallet/balance' ) ).status() ).toBe( 401 );
-	expect( ( await page.request.get( '/api/space/page/wallet' ) ).status() ).toBe( 401 );
+	expect( ( await page.request.get( '/api/space/wallet' ) ).status() ).toBe( 401 );
+	expect( ( await page.request.get( '/api/space/page/wallet' ) ).status(), 'the wallet is no document of the product any more' ).toBe( 404 );
 	// A refused action of the game (here: asked for by the page itself) takes the whole window to the login page.
-	await ( isMobile ? page : page.frame( { url: /\/api\/space\/page\/slot-machine/ } ) ).evaluate( () => fetch( '/api/space/games/slot-machine', { method: 'POST', body: '{"action":"slot_spin"}' } ) );
+	await page.evaluate( () => fetch( '/api/space/games/slot-machine', { method: 'POST', body: '{"action":"slot_spin"}' } ) );
 	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/slot\/$/ );
+} );
+
+test( '/space/ follows the theme: its own stars in the dark, the site\'s clouds in the light; its sun stays', async ( { page } ) => {
+	await page.route( '**/api/visits', ( route ) => route.fulfill( { json: { total: 1 } } ) );
+	await page.goto( '/space/' );
+	const frame = page.frameLocator( 'iframe.space__frame' );
+	await frame.locator( '#swSkip' ).click();
+	// Dark: the frame's own stars with the site's clouds over them; the sun above the heading is the product's, in both themes.
+	await expect( frame.locator( '#space' ) ).toBeVisible();
+	await expect( page.locator( '.sky--stars' ) ).toBeHidden();
+	await expect( page.locator( '.sky--clouds' ) ).toBeVisible();
+	await expect( frame.locator( '.org-header__logo' ) ).toHaveAttribute( 'alt', 'Blazing Sun logo' );
+
+	// Light: the frame is clear over the site's clouds and its stars are off.
+	await page.getByRole( 'button', { name: 'Toggle between Blazing Sun and White Moon' } ).click();
+	await expect( frame.locator( 'html' ) ).toHaveClass( /\blight\b/ );
+	await expect( page.locator( '.sky--clouds' ) ).toBeVisible();
+	await expect( frame.locator( '#space' ) ).toBeHidden();
+	await expect( frame.locator( '.org-header__logo' ) ).toHaveAttribute( 'alt', 'Blazing Sun logo' );
+	expect( await frame.locator( 'body' ).evaluate( ( body ) => window.getComputedStyle( body ).backgroundColor ) ).toBe( 'rgba(0, 0, 0, 0)' );
+	await expect( page.locator( '.theme-orb' ).filter( { visible: true } ) ).toHaveCount( 0 );
+
+	// A reload in the light theme starts clear (frame.js reads the site's theme).
+	await page.reload();
+	await expect( frame.locator( 'html' ) ).toHaveClass( /\blight\b/ );
 } );
 
 test( '/space/ is open to visitors: the crawl and the product\'s page, without an account', async ( { page } ) => {
@@ -51,7 +83,7 @@ test( '/space/ is open to visitors: the crawl and the product\'s page, without a
 	await expect( frame.locator( '.org-header__title' ) ).toHaveText( 'BLAZING SUN' );
 } );
 
-test( 'the roulette is played in a frame of the site with the credits of the account', async ( { page }, testInfo ) => {
+test( 'the roulette is played as its own page with the credits of the account', async ( { page }, testInfo ) => {
 	test.setTimeout( 120_000 );
 	// The flat table: this is about the account, not the 3D scene (slow to draw without a graphics card).
 	await page.addInitScript( () => window.localStorage.setItem( 'roulette-view', '2d' ) );
@@ -59,7 +91,7 @@ test( 'the roulette is played in a frame of the site with the credits of the acc
 	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 	// A visitor sees the game with what a new account starts with; its first action leads to the login page.
 	await page.goto( '/games/roulette/american/' );
-	const visitor = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
+	const visitor = page.locator( 'mini-roulette-table' );
 	await expect( visitor ).toHaveAttribute( 'data-credits', String( GIFT ) );
 	await visitor.evaluate( ( element ) => element.handleAddCredits() );
 	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/roulette\/american\/$/ );
@@ -69,12 +101,12 @@ test( 'the roulette is played in a frame of the site with the credits of the acc
 
 	await logIn( page, `roulette_${ testInfo.project.name }_${ Date.now() % 100000 }` );
 	await page.goto( '/games/roulette/american/' );
-	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
+	const game = page.locator( 'mini-roulette-table' );
 	await expect( game ).toHaveAttribute( 'data-credits', String( GIFT ) );
 	// The game drew itself (its own markup is in its shadow root) and its texture comes from this site.
 	await expect( game.locator( '#roulette' ) ).toBeAttached();
 	expect( ( await page.request.get( '/roulette/wood.jpg' ) ).headers()[ 'content-type' ] ).toBe( 'image/jpeg' );
-	// Opened on its own, the game's document goes back into the site.
+	// Opened under its API address, the game's document goes to its own.
 	await page.goto( '/api/space/page/roulette' );
 	await expect( page ).toHaveURL( /\/games\/roulette\/$/ );
 
@@ -124,7 +156,7 @@ test( 'the flat roulette has the same bars, and its Options bring the 3D table b
 		}
 	} );
 	await page.goto( '/games/roulette/french/' );
-	const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
+	const game = page.locator( 'mini-roulette-table' );
 	const bar = game.getByRole( 'toolbar', { name: 'Chips and bets' } );
 	await expect( bar ).toBeVisible();
 	await expect( game.locator( '.hud-win-number' ) ).toBeVisible();
@@ -140,7 +172,7 @@ test( 'the flat roulette has the same bars, and its Options bring the 3D table b
 	// Options: the 3D table again (the page is drawn anew), with the same chips on the same table.
 	await game.locator( '.hud-options summary' ).click();
 	await game.getByRole( 'button', { name: '3D table' } ).click();
-	await expect.poll( () => page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table #wheelCanvas' ).evaluate( ( canvas ) => canvas.getContext( '2d' ) === null ), { timeout: 240_000 } ).toBe( true );
+	await expect.poll( () => page.locator( 'mini-roulette-table #wheelCanvas' ).evaluate( ( canvas ) => canvas.getContext( '2d' ) === null ), { timeout: 240_000 } ).toBe( true );
 	expect( await page.evaluate( () => window.localStorage.getItem( 'roulette-view' ) ) ).toBe( '3d' );
 	await expect.poll( bets, { timeout: 60_000 } ).toBe( placed );
 	expect( await game.evaluate( ( element ) => element.currentChipValue ) ).toBe( 20 );
@@ -157,7 +189,7 @@ test.describe( 'roulette in 3D', () => {
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 		await page.setViewportSize( { width: 900, height: 900 } );
 		await page.goto( '/games/roulette/american/' );
-		const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
+		const game = page.locator( 'mini-roulette-table' );
 		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
 		const wheel = game.locator( '#wheelCanvas' );
 		await expect( wheel ).toBeVisible();
@@ -197,7 +229,7 @@ test.describe( 'roulette in 3D', () => {
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 		await page.setViewportSize( { width: 1100, height: 700 } ); // wide enough for one table, and fewer pixels to draw in software
 		await page.goto( '/games/roulette/american/' );
-		const game = page.frameLocator( 'iframe.space__frame' ).locator( 'mini-roulette-table' );
+		const game = page.locator( 'mini-roulette-table' );
 		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
 		const scene = game.locator( '#wheelCanvas' );
 		await expect( scene ).toBeVisible();
@@ -295,7 +327,9 @@ test.describe( 'roulette in 3D', () => {
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 		await page.setViewportSize( { width: 1440, height: 900 } );
 		await page.goto( '/games/roulette/' );
-		const frame = page.frameLocator( 'iframe.space__frame' );
+		const frame = page; // the roulette is the whole page
+		await expect( frame.locator( '.site-header, .site-footer, .sky, iframe' ) ).toHaveCount( 0 );
+		await expect( frame.getByRole( 'link', { name: '← All games' } ) ).toHaveAttribute( 'href', '../' );
 		await expect( frame.locator( '.roulette-menu__choice' ) ).toHaveCount( 4 );
 		// The loading screen goes once the menu, then the table's first picture, is there.
 		const loading = frame.locator( '.roulette-loading:not(.roulette-loading--done)' );
@@ -354,7 +388,7 @@ test.describe( 'roulette in 3D', () => {
 	} );
 } );
 
-test( 'the product keeps its own pages inside the site: home, games, slot machine with its mini game, and the wallet', async ( { page, isMobile }, testInfo ) => {
+test( 'the product keeps its own pages inside the site: home, games, slot machine with its mini game, and the wallet', async ( { page }, testInfo ) => {
 	test.setTimeout( 240_000 );
 	const errors = [];
 	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
@@ -384,15 +418,11 @@ test( 'the product keeps its own pages inside the site: home, games, slot machin
 	await page.keyboard.press( 'Escape' );
 	// The slot machine is a game of the site (/games/slot/); /space/ is this one page.
 	await page.locator( '#games-menu a' ).nth( 1 ).evaluate( ( link ) => link.click() );
-	if ( isMobile ) {
-		// The machine is laid out for a 1024px window: on a phone it is its own page.
-		await expect( page ).toHaveURL( /\/api\/space\/page\/slot-machine$/ );
-		await expect( page.locator( '#slotMachineRoot #credits' ) ).toHaveText( String( GIFT ) );
-	} else {
-		await expect( page ).toHaveURL( /\/games\/slot\/$/ );
-		await expect( frame.locator( '#slotMachineRoot #credits' ) ).toHaveText( String( GIFT ) );
-		await expect( frame.locator( '.space-side > button' ) ).toHaveText( [ 'Space Controlls', 'Win Animation' ] );
-	}
+	// The machine is its own page, without the site around it.
+	await expect( page ).toHaveURL( /\/games\/slot\/$/ );
+	await expect( page.locator( '.site-header' ) ).toHaveCount( 0 );
+	await expect( page.locator( '#slotMachineRoot #credits' ) ).toHaveText( String( GIFT ) );
+	await expect( page.locator( '.space-side > button' ) ).toHaveText( [ 'Space Controlls', 'Win Animation' ] );
 
 	// A spin on the middle row: the answer is the game's own eleven values, the stake is taken, a win is paid.
 	const play = async ( data ) => ( await page.request.post( '/api/space/games/slot-machine', { data } ) ).json();
@@ -413,25 +443,31 @@ test( 'the product keeps its own pages inside the site: home, games, slot machin
 	expect( mini.data ).toMatchObject( { total_bet: 40, new_balance: balance - 40 + mini.data.total_payout } );
 	expect( ( await play( { action: 'slot_minigame', tickets: [ [ 1 ], [ 1 ] ], coin_value: 10 } ) ).message ).toContain( 'used multiple times' );
 
-	// The wallet is a tab of the site's profile: the shared balance, the history of the credits, and no payments
-	// without Stripe keys.
-	await page.goto( '/profile/' );
-	await page.getByRole( 'tab', { name: 'Wallet' } ).click();
-	const wallet = page.frameLocator( 'iframe.account__wallet' );
-	await expect( wallet.locator( '.space-side, #space' ) ).toHaveCount( 0 );
-	await expect( wallet.locator( '#walletBalance' ) ).toHaveText( String( mini.data.new_balance ) );
-	await expect( wallet.locator( '.wallet-muted' ) ).toHaveText( 'Stripe configured: no' );
-	await expect( wallet.locator( '#walletHistoryStatus' ) ).toHaveText( 'Showing 1-3 of 3 transactions' );
-	await expect( wallet.locator( '#walletTransactionsBody tr' ).first() ).toContainText( 'Mini game: staked 40' );
-	await expect( wallet.locator( '#walletTransactionsBody tr' ).last() ).toContainText( 'Welcome credits' );
-	await wallet.locator( '.wallet-topup-btn' ).first().click();
-	await expect( wallet.locator( '#walletFlash' ) ).toHaveText( 'Stripe is not configured. Check STRIPE_SECRET.' );
+	// The wallet is a page of the site (its header and footer, no frame): the shared balance, the history of the
+	// credits, and no payments without Stripe keys.
+	await page.goto( '/settings/wallet/' );
+	await expect( page.locator( '.site-header, .site-footer' ) ).toHaveCount( 2 );
+	await expect( page.locator( 'iframe' ) ).toHaveCount( 0 );
+	await expect( page.locator( '[data-balance]' ) ).toHaveText( mini.data.new_balance.toLocaleString( 'en-US' ) );
+	await expect( page.locator( '[data-no-stripe]' ) ).toHaveText( 'Payments are not set up on this server.' );
+	await expect( page.locator( '[data-sandbox]' ) ).toBeHidden(); // the note about Stripe's test cards is for a test key
+	await expect( page.locator( '[data-cards] tr' ) ).toHaveText( [ 'No saved cards yet.' ] );
+	await expect( page.locator( '[data-history-status]' ) ).toHaveText( 'Showing 1-3 of 3 transactions' );
+	await expect( page.locator( '[data-transactions] tr' ).first() ).toContainText( 'Mini game: staked 40' );
+	await expect( page.locator( '[data-transactions] tr' ).last() ).toContainText( 'Welcome credits' );
+	await expect( page.getByRole( 'button', { name: 'Newer' } ) ).toBeDisabled();
+	await expect( page.getByRole( 'button', { name: 'Older' } ) ).toBeDisabled();
+	await page.getByRole( 'button', { name: '+500', exact: true } ).click();
+	await expect( page.locator( '[data-status]' ) ).toHaveText( 'Stripe is not configured. Check STRIPE_SECRET.' );
+	// Back from a cancelled Checkout the address is the page's own again.
+	await page.goto( '/settings/wallet/?topup=cancel' );
+	await expect( page ).toHaveURL( /\/settings\/wallet\/$/ );
 	const hook = await page.request.post( '/api/space/wallet/stripe/webhook', { data: { type: 'checkout.session.completed' } } );
 	expect( hook.status() ).toBe( 503 );
 
-	// The same credits everywhere on the site; the wallet's links leave the frame.
+	// The same credits everywhere on the site.
 	expect( ( await ( await page.request.get( '/api/account/session' ) ).json() ).user.credits ).toBe( mini.data.new_balance );
-	await wallet.getByRole( 'link', { name: 'Play Bingo' } ).click();
+	await page.locator( '[data-view]' ).getByRole( 'link', { name: 'Play Bingo' } ).click();
 	await expect( page ).toHaveURL( /\/games\/bingo\/$/ );
 	// The profile's menu in the header logs the account out.
 	await page.locator( '[data-account-name]' ).click();

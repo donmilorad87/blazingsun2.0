@@ -24,7 +24,7 @@ final readonly class Wallet
     public const int MAX_TOPUP = 100_000;
 
     /** Where Stripe sends the player back to. */
-    private const string PAGE = '/profile/'; // its Wallet tab opens for these addresses (ProfileApp)
+    private const string PAGE = '/settings/wallet/';
 
     /** @param Closure(string): void $log */
     public function __construct(
@@ -39,6 +39,11 @@ final readonly class Wallet
     public function isConfigured(): bool
     {
         return $this->stripe->isConfigured();
+    }
+
+    public function isSandbox(): bool
+    {
+        return $this->stripe->isSandbox();
     }
 
     /**

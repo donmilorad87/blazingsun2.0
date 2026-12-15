@@ -1,4 +1,4 @@
-/** Calls the PHP signaling API (/api/chat) for one kind of room ("chat" or "video"). */
+/** Calls the PHP chat API (/api/chat) for one kind of room ("chat" or "video"): the rooms, the text messages and the video rooms' signaling. */
 export class Signaling {
 	constructor( kind, base = '/api/chat' ) {
 		this.kind = kind;
@@ -31,8 +31,14 @@ export class Signaling {
 		return ( await this.#call( 'POST', '/enter', { room, nick, verifier, create } ) ).peer;
 	}
 
-	poll( room ) {
-		return this.#call( 'GET', `/poll?kind=${ this.kind }&room=${ encodeURIComponent( room ) }` );
+	/** Who is in the room, the signals waiting for this browser and the others' messages after the message id `after`. */
+	poll( room, after = 0 ) {
+		return this.#call( 'GET', `/poll?kind=${ this.kind }&room=${ encodeURIComponent( room ) }&after=${ after }` );
+	}
+
+	/** A text message for the others in the room. */
+	send( room, text ) {
+		return this.#call( 'POST', '/send', { room, text } );
 	}
 
 	signal( room, to, data ) {

@@ -1,22 +1,19 @@
 import { AccountApi } from './AccountApi.js';
 import { ValidatedForm } from './ValidatedForm.js';
 import { Page } from '../js/Page.js';
+import { settingsTabs } from './settingsTabs.js';
+import { DetailsForm } from './DetailsForm.js';
+import { CameraDialog } from './CameraDialog.js';
+import { Api } from '../admin/Api.js';
 
 /** Shown until the account has its own picture. */
 const PLACEHOLDER = '/avatar.svg';
 
-/** The wallet of Blazing Sun in Space (Stripe top-ups, cards, history): one wallet for every game of the site. */
-const WALLET = '/api/space/page/wallet';
-
 // Static markup only: every value from the user or the server is added later with textContent.
 const TEMPLATE = `
 	<p class="chat__status" role="status" aria-live="polite" data-status></p>
-	<div data-view="profile" hidden>
-	<div class="chat__actions account__tabs" role="tablist" aria-label="Profile">
-		<button class="chat__button" type="button" role="tab" id="tab-profile" aria-controls="settings" data-tab="profile">Settings</button>
-		<button class="chat__button" type="button" role="tab" id="tab-wallet" aria-controls="wallet" data-tab="wallet">Wallet</button>
-	</div>
-	<div class="account__profile" role="tabpanel" id="settings" aria-labelledby="tab-profile" data-panel="profile">
+	${ settingsTabs( 'profile' ) }
+	<div class="account__profile" data-view hidden>
 		<section class="chat__panel account__card" aria-labelledby="profile-title">
 			<img class="account__avatar" src="${ PLACEHOLDER }" alt="Your profile picture" width="128" height="128" data-avatar>
 			<div>
@@ -25,6 +22,7 @@ const TEMPLATE = `
 				<div class="chat__actions">
 					<input class="account__file" type="file" id="profile-picture" accept="image/png,image/jpeg,image/webp,image/gif" data-picture>
 					<label class="chat__button" for="profile-picture">Change picture</label>
+					<button class="chat__button" type="button" data-camera hidden>Take a picture</button>
 					<button class="chat__button" type="button" data-remove-picture hidden>Remove picture</button>
 					<button class="chat__button" type="button" data-logout>Log out</button>
 				</div>
@@ -51,17 +49,15 @@ const TEMPLATE = `
 			</form>
 		</section>
 	</div>
-	<div role="tabpanel" id="wallet" aria-labelledby="tab-wallet" data-panel="wallet" hidden></div>
-	</div>
 `;
 
 /**
- * The profile page (/profile/), in two tabs: the account's picture, username and password, and the wallet (credits
- * bought through Stripe, the saved cards and the history of every change). Visitors who are not logged in go to /login/.
+ * The profile page (/settings/): the account's picture, username and password (the credits are on /settings/wallet/,
+ * WalletApp.js). Visitors who are not logged in go to /login/.
  */
 export class ProfileApp {
-	constructor( root, api = new AccountApi(), location = window.location ) {
-		Object.assign( this, { root, api, location } );
+	constructor( root, api = new AccountApi() ) {
+		Object.assign( this, { root, api } );
 		this.forms = {};
 	}
 
@@ -71,9 +67,11 @@ export class ProfileApp {
 		this.forms.username = new ValidatedForm( this.root.querySelector( '[data-form="username"]' ), ( form ) => this.#rename( form ), status );
 		this.forms.password = new ValidatedForm( this.root.querySelector( '[data-form="password"]' ), ( form ) => this.#changePassword( form ), status );
 		this.#find( 'picture' ).addEventListener( 'change', ( event ) => this.#guard( () => this.#upload( event.target ) ) );
+		this.#setUpCamera();
 		this.#find( 'remove-picture' ).addEventListener( 'click', () => this.#guard( async () => this.#showUser( await this.api.removeAvatar() ) ) );
-		this.root.querySelectorAll( '[data-tab]' ).forEach( ( tab ) => tab.addEventListener( 'click', () => this.#show( tab.dataset.tab ) ) );
 		this.#find( 'logout' ).addEventListener( 'click', () => this.#guard( () => this.#logout() ) );
+		this.details = new DetailsForm( new Api( '/api/account' ), status );
+		this.#find( 'view' ).append( this.details.element );
 		await this.#guard( () => this.#load() );
 	}
 
@@ -101,7 +99,7 @@ export class ProfileApp {
 	}
 
 	#toLogin() {
-		Page.visit( '/login/?next=/profile/', true );
+		Page.visit( '/login/?next=/settings/', true );
 	}
 
 	async #load() {
@@ -111,39 +109,8 @@ export class ProfileApp {
 			return;
 		}
 		this.#showUser( user );
+		await this.details.load();
 		this.#find( 'view' ).hidden = false;
-		// /profile/#wallet, and the way back from Stripe Checkout (?topup=… or ?setup=…), open the wallet.
-		this.#show( this.location.hash === '#wallet' || /[?&](topup|setup)=/.test( this.location.search ) ? 'wallet' : 'profile' );
-		// The header's Settings and Wallet links, used on this page, change only the address.
-		const follow = () => this.#show( this.location.hash === '#wallet' ? 'wallet' : 'profile' );
-		window.addEventListener( 'hashchange', follow );
-		document.addEventListener( Page.LEAVING, () => window.removeEventListener( 'hashchange', follow ), { once: true } );
-	}
-
-	#show( name ) {
-		this.root.querySelectorAll( '[data-tab]' ).forEach( ( tab ) => {
-			tab.setAttribute( 'aria-selected', String( tab.dataset.tab === name ) );
-			tab.classList.toggle( 'chat__button--primary', tab.dataset.tab === name );
-		} );
-		this.root.querySelectorAll( '[data-panel]' ).forEach( ( panel ) => {
-			panel.hidden = panel.dataset.panel !== name;
-		} );
-		const wallet = this.root.querySelector( '[data-panel="wallet"]' );
-		if ( name === 'wallet' && ! wallet.firstChild ) {
-			wallet.append( this.#walletFrame() );
-		}
-	}
-
-	/** The wallet's own page in a frame as tall as its content. */
-	#walletFrame() {
-		const frame = Object.assign( document.createElement( 'iframe' ), { className: 'account__wallet', src: WALLET + this.location.search, title: 'Wallet' } );
-		frame.addEventListener( 'load', () => {
-			const page = frame.contentDocument;
-			new ResizeObserver( () => {
-				frame.style.height = `${ page.body.scrollHeight }px`;
-			} ).observe( page.body );
-		} );
-		return frame;
 	}
 
 	#showUser( { username, email, avatar } ) {
@@ -153,14 +120,38 @@ export class ProfileApp {
 		this.#find( 'remove-picture' ).hidden = ! avatar;
 	}
 
+	/** "Take a picture": the device's camera, where the browser has one to offer. */
+	#setUpCamera() {
+		if ( ! CameraDialog.supported() ) {
+			return;
+		}
+		const camera = new CameraDialog( ( file ) => this.#guard( () => this.#savePicture( file ) ) );
+		this.root.append( camera.element );
+		const button = this.#find( 'camera' );
+		button.hidden = false;
+		button.addEventListener( 'click', async () => {
+			this.#status( '' );
+			try {
+				await camera.open();
+			} catch ( error ) {
+				console.warn( '[ProfileApp] no camera', error );
+				this.#status( error.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for this site in your browser, then try again.' : 'No camera was found on this device.' );
+			}
+		} );
+	}
+
+	async #savePicture( file ) {
+		this.#showUser( await this.api.uploadAvatar( file ) );
+		this.#status( 'Your new picture is saved.' );
+	}
+
 	async #upload( input ) {
 		const [ file ] = input.files;
 		input.value = ''; // the same file can be chosen again
 		if ( ! file ) {
 			return;
 		}
-		this.#showUser( await this.api.uploadAvatar( file ) );
-		this.#status( 'Your new picture is saved.' );
+		await this.#savePicture( file );
 	}
 
 	async #rename( form ) {

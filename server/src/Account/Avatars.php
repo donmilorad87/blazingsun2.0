@@ -20,7 +20,7 @@ final readonly class Avatars
 
     private const int MAX_PIXELS = 4096 * 4096;
 
-    private const string NAME = '/^[0-9a-f]{24}\.(webp|png)$/';
+    public const string NAME = '/^[0-9a-f]{24}\.(webp|png)$/';
 
     public function __construct(private string $directory)
     {
@@ -28,6 +28,20 @@ final readonly class Avatars
 
     /** Stores the picture and returns its file name. */
     public function store(string $file): string
+    {
+        $source = self::read($file);
+        [$width, $height] = [imagesx($source), imagesy($source)];
+        $side = min($width, $height);
+        $square = imagecreatetruecolor(self::SIZE_PX, self::SIZE_PX);
+        imagealphablending($square, false);
+        imagesavealpha($square, true);
+        imagecopyresampled($square, $source, 0, 0, intdiv($width - $side, 2), intdiv($height - $side, 2), self::SIZE_PX, self::SIZE_PX, $side, $side);
+
+        return self::write($square, $this->directory);
+    }
+
+    /** An uploaded picture, decoded: a PNG, JPEG, WebP or GIF of a sane size, whatever its name says. */
+    public static function read(string $file): GdImage
     {
         $size = is_file($file) ? filesize($file) : false;
         if ($size === false || $size === 0 || $size > self::MAX_BYTES) {
@@ -45,21 +59,22 @@ final readonly class Avatars
         if (!$source instanceof GdImage) {
             throw new HttpException(422, 'The picture could not be read');
         }
-        $side = min($info[0], $info[1]);
-        $square = imagecreatetruecolor(self::SIZE_PX, self::SIZE_PX);
-        imagealphablending($square, false);
-        imagesavealpha($square, true);
-        imagecopyresampled($square, $source, 0, 0, intdiv($info[0] - $side, 2), intdiv($info[1] - $side, 2), self::SIZE_PX, self::SIZE_PX, $side, $side);
 
-        if (!is_dir($this->directory) && !mkdir($this->directory, 0755, true) && !is_dir($this->directory)) {
-            throw new RuntimeException("Cannot create {$this->directory}");
+        return $source;
+    }
+
+    /** Writes a picture under a random name (so its address cannot be guessed or chosen) and returns that name. */
+    public static function write(GdImage $image, string $directory): string
+    {
+        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
+            throw new RuntimeException("Cannot create $directory");
         }
         // shortcut: hosts whose GD lacks WebP get a PNG instead (bigger file, same picture).
         $webp = function_exists('imagewebp') && (imagetypes() & IMG_WEBP) !== 0;
         $name = bin2hex(random_bytes(12)) . ($webp ? '.webp' : '.png');
-        $written = $webp ? imagewebp($square, "{$this->directory}/$name", 84) : imagepng($square, "{$this->directory}/$name", 9);
+        $written = $webp ? imagewebp($image, "$directory/$name", 84) : imagepng($image, "$directory/$name", 9);
         if (!$written) {
-            throw new RuntimeException("Could not write the profile picture $name");
+            throw new RuntimeException("Could not write the picture $name");
         }
 
         return $name;

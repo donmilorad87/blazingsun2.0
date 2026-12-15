@@ -69,6 +69,27 @@ final readonly class SpaceController
         return $this->answer(fn (): array => $this->history($this->accounts->current()['id'] ?? 0, $request->query('page'), self::PAGE_ROWS));
     }
 
+    /**
+     * GET /api/space/wallet?session_id=&topup=&setup= — what the wallet page (/settings/wallet/) shows. A player who is back
+     * from Checkout has the top-up credited or the card remembered first (once: Wallet::finish).
+     */
+    public function wallet(Request $request): JsonResponse
+    {
+        return $this->answer(function () use ($request): array {
+            $user = $this->accounts->require();
+            $flash = $this->wallet->finish($user, $request->query('session_id'), $request->query('topup'), $request->query('setup'));
+
+            return [
+                'flash' => $flash,
+                // Read again: the top-up just finished changed the balance.
+                'balance_coins' => $this->accounts->current()['credits'] ?? $user['credits'],
+                'cards' => $this->wallet->cards($user['id']),
+                'stripe_configured' => $this->wallet->isConfigured(),
+                'stripe_sandbox' => $this->wallet->isSandbox(),
+            ];
+        });
+    }
+
     /** GET /api/space/wallet/balance */
     public function balance(Request $request): JsonResponse
     {

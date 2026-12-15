@@ -25,6 +25,11 @@ final class Definitions
 
     public const int MAX_LANGUAGES = 20;
 
+    /** A CV lists more skills and projects than a home page shows cards. */
+    public const int MAX_CV_SKILLS = 60;
+
+    public const int MAX_CV_PROJECTS = 60;
+
     public const array SETTING_SCOPES = ['header', 'footer', 'labels', 'legal'];
 
     /** @return array<string, Section> slug => section, in page order */
@@ -90,6 +95,70 @@ final class Definitions
                     self::field('icon', 'Icon (a character, e.g. ☎)', 'plain'),
                 ], 10),
             ]),
+        ];
+    }
+
+    /** The looks a CV can be downloaded in (PDF); the first one is the default. */
+    public const array CV_TEMPLATES = ['classic' => 'Classic (two columns)', 'modern' => 'Modern (one column)', 'sidebar' => 'Sidebar', 'compact' => 'Compact', 'banner' => 'Banner', 'aside' => 'Light sidebar', 'elegant' => 'Elegant (serif)', 'split' => 'Split (skills first)'];
+
+    /**
+     * The sections of an account's CV (/cv/{username}/), in the order its editor lists them: the home page's item
+     * groups with what only a CV has (bullet points of a job, skills with a level, a portfolio of linked
+     * images, education, a project's role and repository) and without the home page's own framing: no numbered "before title", menu label, banner buttons
+     * or company block, and a section's title is optional (empty: the section's name).
+     *
+     * @return array<string, Section>
+     */
+    public static function cvSections(): array
+    {
+        $head = [self::field('title', 'Title (empty: the name of the section)', 'text'), self::field('description', 'Description', 'text')];
+        $home = self::sections();
+        $jobs = $home['experience']['groups']['items'];
+        $projects = $home['projects']['groups']['items'];
+
+        return [
+            'experience' => self::section('Work experience', 'experience', true, $head, [
+                'items' => self::group($jobs['label'], [...$jobs['fields'], self::field('points', 'Bullet points (one per line)', 'text')]),
+            ]),
+            'skills' => self::section('Skills', 'skills', true, $head, [
+                'items' => self::group('Skills', [
+                    self::field('title', 'Skill or group (e.g. JavaScript)', 'text', true),
+                    self::field('level', 'Level (1 to 10; 0: no bar)', 'select', true, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']),
+                    self::field('text', 'Points (one per line; start a line with - for a point under the one above)', 'text'),
+                ], self::MAX_CV_SKILLS),
+            ]),
+            'portfolio' => self::section('Portfolio', 'portfolio', true, $head, [
+                'items' => self::group('Links', [
+                    self::field('title', 'Title', 'text', true),
+                    self::field('url', 'Link (https://…)', 'url'),
+                    self::field('image', 'Image', 'image'),
+                ], 12),
+            ]),
+            'education' => self::section('Education', 'education', true, $head, [
+                'items' => self::group('Schools', [
+                    self::field('period', 'Period (e.g. 2012 - 2015)', 'text', true),
+                    self::field('title', 'Degree or course', 'text', true),
+                    self::field('school', 'School', 'text', true),
+                    self::field('text', 'Description', 'text'),
+                ]),
+            ]),
+            'projects' => self::section('Projects', 'projects', true, $head, [
+                'items' => self::group($projects['label'], [...$projects['fields'], self::field('role', 'Your role', 'text'), self::field('repo', 'Repository (optional)', 'url'), self::field('image', 'Logo (optional)', 'image')], self::MAX_CV_PROJECTS),
+            ]),
+            'cv' => self::section('More about you', 'more', true, [], ['items' => $home['cv']['groups']['items']]),
+            'stack' => self::section('Capabilities', 'stack', true, $head, ['items' => $home['stack']['groups']['items']]),
+            'about' => self::section('Summary', 'about', true, [self::field('quote', 'A few sentences about you, under your name', 'text')], []),
+            'hero' => self::section('Headline', '', false, [self::field('title', 'One line under your job title', 'rich')], []),
+            'contact' => self::section('More contact links', 'contact', true, [], ['items' => $home['contact']['groups']['items']]),
+            // Not on the CV's page: a letter to one employer, as a PDF for its owner only, in the CV's templates.
+            'letter' => self::section('Cover letter', '', false, [
+                self::field('date', 'Date (e.g. 15 December 2026)', 'text'),
+                self::field('recipient', 'To: name, company, address (one per line)', 'text'),
+                self::field('subject', 'Subject (e.g. Application for Senior Web Engineer)', 'text'),
+                self::field('greeting', 'Greeting (e.g. Dear Ms Smith,)', 'text'),
+                self::field('body', 'Letter (an empty line between paragraphs)', 'text'),
+                self::field('closing', 'Closing (e.g. Kind regards,)', 'text'),
+            ], []),
         ];
     }
 
@@ -160,7 +229,7 @@ final class Definitions
      */
     private static function group(string $label, array $fields, int $max = self::MAX_ITEMS): array
     {
-        return ['label' => $label, 'max' => min($max, self::MAX_ITEMS), 'fields' => $fields];
+        return ['label' => $label, 'max' => $max, 'fields' => $fields];
     }
 
     /**

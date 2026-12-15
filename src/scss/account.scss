@@ -1,4 +1,4 @@
-// Account pages (/login/, /register/, /forgot-password/, /profile/). Panels, forms and buttons come from chat.scss, loaded with it.
+// Account pages (/login/, /register/, /forgot-password/, /settings/, /settings/wallet/). Panels, forms and buttons come from chat.scss, loaded with it.
 @use "tokens" as *;
 
 .account {
@@ -119,17 +119,72 @@
 		}
 	}
 
-	&__tabs {
-		margin-bottom: 18px;
+	// The wallet (/settings/wallet/): its panels one under the other.
+	&__wallet {
+		display: grid;
+		gap: 18px;
 	}
 
-	// The wallet of Blazing Sun in Space, in its own design; ProfileApp makes the frame as tall as its content.
-	&__wallet {
-		display: block;
+	.chat__panel &__balance {
+		color: var(--text);
+		font: 400 clamp(1.6rem, 5vw, 2.4rem) / 1.1 var(--font-serif);
+
+		strong {
+			color: var(--gold);
+			font-weight: 400;
+		}
+	}
+
+	// The notice that payments are Stripe's sandbox: the same glass, marked with the accent on its edge.
+	&__note {
+		border-inline-start: 3px solid var(--gold);
+
+		a {
+			color: var(--gold);
+		}
+	}
+
+	// A table wider than a phone scrolls sideways in its panel instead of widening the page.
+	&__scroll {
+		overflow-x: auto;
+	}
+
+	&__table {
 		width: 100%;
-		min-height: 480px;
-		border: 0;
-		border-radius: 14px;
+		min-width: 520px; // narrower, the columns would wrap letter by letter: the panel scrolls instead
+		border-collapse: collapse;
+		font-size: 0.92rem;
+
+		th,
+		td {
+			padding: 10px 12px;
+			border-bottom: 1px solid var(--glass-border);
+			text-align: left;
+		}
+
+		th {
+			color: var(--muted);
+			font-size: 0.85rem;
+			font-weight: 600;
+			white-space: nowrap;
+		}
+
+		td {
+			color: var(--copy);
+		}
+	}
+
+	&__amount {
+		font-weight: 750;
+		white-space: nowrap;
+
+		&--credit {
+			color: var(--gold);
+		}
+
+		&--debit {
+			color: var(--pink);
+		}
 	}
 }
 
@@ -143,7 +198,7 @@
 }
 
 // The login, register and forgot-password pages: the form in the middle of the room between header and footer.
-[data-account]:not([data-account="profile"]) {
+[data-account]:not([data-account="profile"], [data-account="wallet"]) {
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
@@ -159,4 +214,78 @@
 		min-height: 1.55em;
 		content: "";
 	}
+}
+
+// "About you" on the settings page: the account's socials, a network and its address per row.
+.account {
+	&__details {
+		grid-column: 1 / -1;
+	}
+
+	&__fieldset {
+		display: grid;
+		gap: 12px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+
+		legend {
+			margin-bottom: 8px;
+			padding: 0;
+			color: var(--muted);
+			font-size: 0.85rem;
+			font-weight: 600;
+		}
+	}
+
+	&__socials {
+		display: grid;
+		gap: 10px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	&__social {
+		display: grid;
+		grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) auto;
+		gap: 8px;
+		align-items: center;
+
+		.account__error {
+			grid-column: 1 / -1;
+			margin: 0;
+		}
+
+		@media (max-width: $breakpoint-phone) {
+			grid-template-columns: 1fr;
+		}
+	}
+}
+
+// "Take a picture": the camera in a dialog, shown as the square that becomes the picture.
+.account__camera {
+	width: min(420px, calc(100% - 32px));
+	color: var(--text);
+
+	&::backdrop {
+		background: rgb(0 0 0 / 60%);
+	}
+
+	&:not([open]) {
+		display: none;
+	}
+}
+
+.account__camera-video {
+	width: 100%;
+	aspect-ratio: 1;
+	border-radius: 14px;
+	background: #000;
+	object-fit: cover;
+	transform: scaleX(-1); // a mirror, as people expect of a front camera
 }

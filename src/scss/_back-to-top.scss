@@ -5,7 +5,7 @@
 // Hidden until BackToTop.js adds .is-visible; --progress (0…1) is set by it too.
 .back-to-top {
 	position: fixed;
-	right: clamp(16px, 3vw, 32px);
+	right: calc(clamp(16px, 3vw, 32px) + var(--gutter, 0px)); // the same place with a scrollbar and without
 	bottom: calc(var(--footer-h) + 20px);
 	z-index: 95;
 	display: grid;

@@ -756,7 +756,7 @@ class MiniRouletteTable extends MiniRoulette3D {
 
 	/**
 	 * The ways out of the table, first in Options: back to the menu of tables (the page's own link, which otherwise
-	 * lies over the controls) and back to the site.
+	 * lies over the controls) and back to the list of games.
 	 */
 	#waysOut() {
 		const back = document.querySelector( '.roulette-menu__back' );
@@ -764,8 +764,9 @@ class MiniRouletteTable extends MiniRoulette3D {
 		if ( ! panel ) {
 			return;
 		}
-		const link = ( text, href, target ) => Object.assign( document.createElement( 'a' ), { className: 'hud-button', textContent: text, href, ...( target ? { target } : {} ) } );
-		const ways = [ link( '← Blazing Sun', '/', '_top' ) ];
+		const link = ( text, href ) => Object.assign( document.createElement( 'a' ), { className: 'hud-button', textContent: text, href } );
+		// Relative to /games/roulette/{table}/, so the language in the address is kept.
+		const ways = [ link( '← All games', '../../' ) ];
 		if ( back ) {
 			back.hidden = true;
 			ways.unshift( link( '← Tables', back.href ) );

@@ -15,6 +15,7 @@ export class Reveal {
 		if ( window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches || ! ( 'IntersectionObserver' in window ) ) {
 			return;
 		}
+		this.observer?.disconnect(); // run again after every in-page visit: drop the last page's panels
 		const observer = new IntersectionObserver( ( entries ) => {
 			entries.filter( ( entry ) => entry.isIntersecting ).forEach( ( entry ) => {
 				entry.target.classList.add( 'is-revealed' );
@@ -22,6 +23,7 @@ export class Reveal {
 			} );
 		}, { rootMargin: '0px 0px -8% 0px' } );
 
+		this.observer = observer;
 		this.root.querySelectorAll( this.selector ).forEach( ( panel ) => {
 			// Siblings in the same grid rise one after another.
 			const index = [ ...panel.parentElement.children ].indexOf( panel ) % MAX_STAGGER_STEPS;

@@ -23,7 +23,7 @@ test( 'click scrolls back to the top and keeps keyboard focus on the page', asyn
 	await expect( page.locator( '.brand' ) ).toBeFocused();
 } );
 
-test( 'same glass as the other elements, round, bottom-right, never over the footer', async ( { page } ) => {
+test( 'no button chrome (only the sun on its arc), bottom-right, never over the footer', async ( { page } ) => {
 	await scrollTo( page, 1500 );
 	await expect( button( page ) ).toBeVisible();
 	// It slides up 16px while fading in: measure once it has settled.
@@ -33,14 +33,14 @@ test( 'same glass as the other elements, round, bottom-right, never over the foo
 		const rect = document.querySelector( '.back-to-top' ).getBoundingClientRect();
 		const footer = document.querySelector( '.site-footer' ).getBoundingClientRect();
 		return {
-			sameBackground: style( '.back-to-top' ).backgroundColor === style( '.card' ).backgroundColor,
-			sameBlur: style( '.back-to-top' ).backdropFilter === style( '.card' ).backdropFilter,
-			round: style( '.back-to-top' ).borderRadius === '50%',
+			noBackground: style( '.back-to-top' ).backgroundColor === 'rgba(0, 0, 0, 0)',
+			noBorder: style( '.back-to-top' ).borderTopWidth === '0px',
+			noBlur: style( '.back-to-top' ).backdropFilter === 'none',
 			rightSide: rect.right > window.innerWidth - 48 && rect.right <= window.innerWidth,
 			aboveFooter: rect.bottom <= footer.top - 8,
 		};
 	} );
-	expect( look ).toEqual( { sameBackground: true, sameBlur: true, round: true, rightSide: true, aboveFooter: true } );
+	expect( look ).toEqual( { noBackground: true, noBorder: true, noBlur: true, rightSide: true, aboveFooter: true } );
 } );
 
 test( 'the sun crosses the sky as you scroll', async ( { page } ) => {

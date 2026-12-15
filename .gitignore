@@ -10,6 +10,7 @@ test-results/
 /uploads/*
 !/uploads/.gitkeep
 /.playwright-mcp/
+/.graphify/
 
 # Deploy log (scripts/deploy.sh)
 rsync.log

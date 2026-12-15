@@ -151,7 +151,7 @@ test( 'reduced motion: no drop-in animation, the orb simply appears in place', a
 	expect( await visibleOrb( page ).evaluate( ( img ) => img.getAnimations().length ) ).toBe( 0 );
 } );
 
-test( 'desktop: the orb flies straight to its final spot: target fixed before it starts, no overshoot, no correction', async ( { page, isMobile } ) => {
+test( 'desktop: the orb rises from the east to its final spot: target fixed before it starts, no overshoot, no correction', async ( { page, isMobile } ) => {
 	test.skip( isMobile, 'centring on the hero spot is desktop only' );
 	await watch( page );
 	// Sample the orb's centre every frame from the moment it starts animating.
@@ -190,11 +190,14 @@ test( 'desktop: the orb flies straight to its final spot: target fixed before it
 
 	expect( startTarget, 'the spot was re-measured after the orb started flying' ).toEqual( finalTarget );
 	expect( path.length ).toBeGreaterThan( 5 );
+	// It rises along the arc from the left horizon: rightwards and upwards only, never past its final spot.
+	expect( path[ 0 ].x, 'starts in the east (left)' ).toBeLessThan( rest.x - 50 );
 	for ( const point of path ) {
-		expect( Math.abs( point.x - rest.x ), 'drifts sideways' ).toBeLessThanOrEqual( 1 );
-		expect( point.y, 'goes past its final spot (overshoot)' ).toBeLessThanOrEqual( rest.y + 1 );
+		expect( point.x, 'goes past its final spot sideways (overshoot)' ).toBeLessThanOrEqual( rest.x + 1 );
+		expect( point.y, 'goes above its final spot (overshoot)' ).toBeGreaterThanOrEqual( rest.y - 1 );
 	}
 	for ( let i = 1; i < path.length; i++ ) {
-		expect( path[ i ].y, 'moves back up (correction)' ).toBeGreaterThanOrEqual( path[ i - 1 ].y - 1 );
+		expect( path[ i ].x, 'moves back left (correction)' ).toBeGreaterThanOrEqual( path[ i - 1 ].x - 1 );
+		expect( path[ i ].y, 'moves back down (correction)' ).toBeLessThanOrEqual( path[ i - 1 ].y + 1 );
 	}
 } );

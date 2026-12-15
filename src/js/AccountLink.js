@@ -1,8 +1,8 @@
 import { AccountApi } from '../account/AccountApi.js';
 
 /**
- * The account in the header: "Log in" for visitors; once logged in, the Games menu and, at the far right, the
- * profile's menu under the username (Settings, Wallet, Log out) — the stylesheet shows them for <html class="logged">.
+ * The account in the header: "Log in" for visitors; once logged in, at the far right, the
+ * profile's menu under the username (Settings, Log out) — the stylesheet shows them for <html class="logged">.
  * It reads the marker the account pages keep in localStorage, so the cached page needs no request to know.
  */
 export class AccountLink {

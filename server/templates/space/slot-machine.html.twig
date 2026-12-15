@@ -6,6 +6,10 @@
 {% block body_class %} slot-page-fit{% endblock %}
 {% block body_attributes %} style="background:#141718"{% endblock %}
 {% block background %}{% endblock %}
+{% block controls %}
+	<!-- The way back to the list of games; the background's buttons are put before it by its script. -->
+	<nav class="topbar space-side" aria-label="Game controls"><a class="svemir-toggle" href="../">&larr; All games</a></nav>
+{% endblock %}
 {% block main %}
 	<main class="game-page">
 		<p class="flash-msg"></p>

@@ -2,7 +2,7 @@ import { h, uid } from './dom.js';
 import { isTranslated, wrapSelection } from './model.js';
 
 // Translated fields that get a multi-line textarea instead of a one-line input.
-const LONG_FIELDS = new Set( [ 'description', 'text', 'quote', 'company_description', 'meta_description' ] );
+const LONG_FIELDS = new Set( [ 'description', 'text', 'points', 'role', 'quote', 'recipient', 'body', 'company_description', 'meta_description' ] );
 
 /**
  * One form field built from its definition. Translated fields get one input per language (only the language

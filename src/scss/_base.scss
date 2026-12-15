@@ -11,11 +11,40 @@ html {
 body {
 	position: relative;
 	margin: 0;
-	background: var(--page-bg);
+
+	// A page with no scroll is laid out as one with it: --gutter is the width of the scrollbar that is not there
+	// (0 with one; the script in the page's head keeps it). The content keeps its place from page to page, and the
+	// sky, the header and the footer (below, _footer.scss) still reach the window's edge.
+	padding-right: var(--gutter, 0);
+	background: var(--page-bg-dark);
 	background-attachment: fixed;
 	color: var(--text);
 	font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
 	line-height: 1.55;
+
+	// The light theme's sky, over the dark one. A change of theme fades it in or out for as long as the moon sets
+	// and the sun rises (0.6s + 1.4s, _sky.scss), or the other way round.
+	&::before {
+		position: fixed;
+		inset: 0;
+		z-index: -1;
+		background: var(--page-bg-light);
+		content: "";
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 2s ease-in-out;
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+	}
+}
+
+// data-theme-to (ThemeSwitcher.js) names the coming theme from the moment the sun or moon starts to set, before
+// the `light` class changes: the sky starts to turn then, and the class follows halfway.
+:root[data-theme-to="light"] body::before,
+:root.light:not([data-theme-to="dark"]) body::before {
+	opacity: 1;
 }
 
 a {
@@ -53,6 +82,11 @@ picture {
 	outline-offset: 3px;
 }
 
+// PageRouter moves the focus to <main> after an in-page visit, for keyboard and screen readers only: no ring around the page.
+main:focus-visible {
+	outline: none;
+}
+
 .wrap {
 	width: min(var(--max), calc(100% - 42px));
 	margin: auto;
@@ -65,7 +99,7 @@ picture {
 	letter-spacing: 0.18em;
 	text-transform: uppercase;
 
-	// The sun on its arc (PageView::beforeTitle): rising at the first section, setting at the last.
+	// The sun on its arc (PageView::sun): rising at the first section, setting at the last.
 	&__sun {
 		width: 40px;
 		height: 18px;
@@ -95,17 +129,24 @@ picture {
 	}
 }
 
-// An old project (/old/, /slotm/) shown over the open page: see PageRouter.
-.old-frame {
-	position: fixed;
-	inset: 0;
-	z-index: 2000;
-	width: 100%;
-	height: 100%;
-	border: 0;
-	background: #000;
-}
 
-.has-old-frame {
-	overflow: hidden;
+// While the theme changes (html.theme-switching, ThemeSwitcher.js) every colour of the page turns with the sky
+// instead of jumping: texts, panels, borders, icons and shadows. Not the sky's own layers, which have their own
+// timing (_sky.scss, body::before above).
+:root.theme-switching *:not(.sky),
+:root.theme-switching *:not(.sky, body)::before,
+:root.theme-switching *:not(.sky, body)::after {
+	transition:
+		color 0.7s ease-in-out,
+		background-color 0.7s ease-in-out,
+		border-color 0.7s ease-in-out,
+		outline-color 0.7s ease-in-out,
+		fill 0.7s ease-in-out,
+		stroke 0.7s ease-in-out,
+		box-shadow 0.7s ease-in-out,
+		text-shadow 0.7s ease-in-out;
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 }

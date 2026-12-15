@@ -13,13 +13,19 @@ use PDOException;
  * then $onChange runs (it clears the rendered-page cache).
  *
  * @phpstan-import-type Write from Validator
+ * @phpstan-import-type Section from Definitions
  */
 final readonly class ContentEditor
 {
-    /** @param Closure(): void $onChange */
+    /**
+     * @param Closure(): void $onChange
+     * @param array<string, Section>|null $sections what saveSection accepts; null: the home page's (an account's CV
+     *        passes Definitions::cvSections())
+     */
     public function __construct(
         private ContentRepository $repository,
         private Closure $onChange,
+        private ?array $sections = null,
     ) {
     }
 
@@ -31,7 +37,7 @@ final readonly class ContentEditor
      */
     public function saveSection(string $slug, array $payload): void
     {
-        $definition = Definitions::sections()[$slug] ?? throw ValidationException::single('section', 'Unknown section');
+        $definition = ($this->sections ?? Definitions::sections())[$slug] ?? throw ValidationException::single('section', 'Unknown section');
         $content = $this->repository->snapshot();
         $validator = new Validator($content);
 

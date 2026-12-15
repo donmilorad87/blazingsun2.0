@@ -11,8 +11,9 @@ use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
 
 /**
- * Signaling API of the chat and video chat pages. The PHP session remembers this browser's rooms and its peer id
- * in each one, so a browser can only poll and signal as itself.
+ * API of the chat and video chat pages: the rooms, the text messages (sent here and asked for once a second) and
+ * the video rooms' WebRTC signaling. The PHP session remembers this browser's rooms and its peer id in each one, so
+ * a browser can only poll, write and signal as itself.
  */
 final readonly class ChatController
 {
@@ -21,6 +22,9 @@ final readonly class ChatController
     private const int MAX_REMEMBERED_ROOMS = 20;
 
     private const int MAX_SIGNAL_LEN = 32_000;
+
+    /** A message is 2000 characters in the browser; encrypted with the room password (base64) it is longer. */
+    private const int MAX_MESSAGE_LEN = 12_000;
 
     public function __construct(private ChatRooms $rooms, private Session $session)
     {
@@ -60,12 +64,32 @@ final readonly class ChatController
         return new JsonResponse(200, ['peer' => $peer]);
     }
 
-    /** GET /api/chat/poll?kind=&room= — heartbeat; returns the other peers and the signals waiting for this browser. */
+    /**
+     * GET /api/chat/poll?kind=&room=&after= — heartbeat; returns the other peers, the signals waiting for this
+     * browser and the others' messages after the message id `after`.
+     */
     public function poll(Request $request): JsonResponse
     {
         [$kind, $name] = self::room($request->query('kind'), $request->query('room'));
+        $after = $request->query('after');
+        if (preg_match('/^\d{0,15}$/', $after) !== 1) {
+            throw new ChatException(422, 'Invalid after');
+        }
 
-        return new JsonResponse(200, $this->rooms->poll($kind, $name, $this->peer($kind, $name)));
+        return new JsonResponse(200, $this->rooms->poll($kind, $name, $this->peer($kind, $name), (int) $after));
+    }
+
+    /** POST /api/chat/send {kind, room, text} — a message for the others in the room. */
+    public function send(Request $request): JsonResponse
+    {
+        $input = $request->json();
+        [$kind, $name] = self::room($input['kind'] ?? null, $input['room'] ?? null);
+        $text = $input['text'] ?? null;
+        if (!is_string($text) || trim($text) === '' || strlen($text) > self::MAX_MESSAGE_LEN) {
+            throw new ChatException(422, 'Invalid text');
+        }
+
+        return new JsonResponse(200, ['id' => $this->rooms->send($kind, $name, $this->peer($kind, $name), $text)]);
     }
 
     /** POST /api/chat/signal {kind, room, to, data} — passes a WebRTC offer/answer to another peer. */

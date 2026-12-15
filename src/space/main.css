@@ -217,9 +217,6 @@ body.theme-blazing-sun .btn--ghost:active {
   transform: translateY(2px);
 }
 
-body.theme-blazing-sun .wallet-balance-card,
-body.theme-blazing-sun .wallet-actions-card,
-body.theme-blazing-sun .wallet-table-card,
 body.theme-blazing-sun .auth-card,
 body.theme-blazing-sun .profile-card,
 body.theme-blazing-sun .game-card {
@@ -229,36 +226,10 @@ body.theme-blazing-sun .game-card {
   color: var(--blz-text);
 }
 
-body.theme-blazing-sun .wallet-muted,
 body.theme-blazing-sun .auth-subtitle,
 body.theme-blazing-sun .auth-switch,
 body.theme-blazing-sun .topbar__muted {
   color: var(--blz-muted);
-}
-
-body.theme-blazing-sun .wallet-table th,
-body.theme-blazing-sun .wallet-table td {
-  border-bottom-color: var(--blz-panel-border);
-  color: var(--blz-muted);
-}
-
-body.theme-blazing-sun .wallet-table th {
-  color: var(--blz-text);
-}
-
-body.theme-blazing-sun .wallet-history-status,
-body.theme-blazing-sun .wallet-history-jump {
-  color: var(--blz-muted);
-}
-
-body.theme-blazing-sun .wallet-history-pagination button {
-  border-color: var(--blz-panel-border);
-  background: rgba(208, 156, 61, 0.2);
-  color: var(--blz-text);
-}
-
-body.theme-blazing-sun .wallet-history-pagination button.active {
-  background: rgba(208, 156, 61, 0.42);
 }
 
 body.theme-blazing-sun input {
@@ -855,7 +826,6 @@ body:not(.sw-active) .sw-skip {
   background: rgba(255, 215, 0, 0.06);
 }
 
-
 /* ============================
    ORGANIZATION SCHEME
    ============================ */
@@ -884,6 +854,55 @@ body:not(.sw-active) .sw-skip {
   filter: drop-shadow(0px 0px 35px rgba(245, 218, 118, 0.8));
 }
 
+/*
+ * Light theme of the site (html.light, set in its frame only): the page is clear over the site's bright sky and
+ * clouds, and its own night sky is off (blazing-background.ts stops drawing it).
+ */
+html.light,
+html.light body {
+  background: transparent !important;
+}
+
+html.light #space {
+  display: none;
+}
+
+/* Its gold is made for the night: on the bright sky the text is a dark amber on clear glass. */
+html.light {
+  --blz-text: #7a3300;
+  --blz-muted: #5a4208;
+  --blz-panel-bg: rgba(255, 255, 255, 0.45);
+  --blz-panel-border: rgba(122, 51, 0, 0.25);
+  --blz-panel-shadow: 0 0 6px 3px rgba(90, 140, 170, 0.25);
+}
+
+/* The opening crawl is drawn in gold and pale blue (opening-crawl.ts): darkened, it reads on the bright sky. */
+html.light .sw-crawl-canvas {
+  filter: brightness(0.42) saturate(1.6);
+}
+
+html.light .sw-crawl-content {
+  color: #6b4a00;
+}
+
+/* The far end of the crawl fades into the sky, not into the night. */
+html.light .sw-crawl-fade {
+  background: linear-gradient(to bottom, #c9e9fb 0%, rgba(201, 233, 251, 0) 100%);
+}
+
+html.light .sw-skip {
+  border-color: rgba(122, 51, 0, 0.45);
+  color: var(--blz-text);
+}
+
+html.light .org-header__full-name {
+  opacity: 0.8;
+}
+
+html.light .org-header__title {
+  background-image: linear-gradient(180deg, #a86a00 0%, #7a3300 40%, #a86a00 60%, #5a2600 100%);
+}
+
 .org-header__title {
   font-size: clamp(1.6rem, 5.5vw, 2.4rem);
   font-weight: 900;
@@ -904,7 +923,6 @@ body:not(.sw-active) .sw-skip {
   max-width: 400px;
   line-height: 1.4;
 }
-
 
 .org-header__est {
   margin: 0;
@@ -1243,12 +1261,6 @@ body:not(.sw-active) .sw-skip {
   width: 100%;
 }
 
-.wallet-page {
-  width: min(1260px, 100%);
-  margin: 0 auto;
-  padding: 1rem;
-}
-
 .footer {
   margin: 0 1rem 1rem;
   margin-top: auto;
@@ -1265,14 +1277,7 @@ body:not(.sw-active) .sw-skip {
   margin: 0;
 }
 
-.wallet-balance-card h1 {
-  margin: 0;
-}
-
-.quick-credits-card,
-.wallet-balance-card,
-.wallet-actions-card,
-.wallet-table-card {
+.quick-credits-card {
   margin-top: 1rem;
   background: var(--c-panel);
   border: 1px solid var(--c-border);
@@ -1319,119 +1324,6 @@ body:not(.sw-active) .sw-skip {
 
 .flash-msg--error {
   color: var(--c-danger);
-}
-
-.wallet-balance-value {
-  font-size: 2rem;
-  margin: 0.3rem 0 0;
-  font-weight: 800;
-}
-
-.wallet-muted {
-  color: var(--c-muted);
-  margin: 0.4rem 0 0;
-}
-
-.wallet-quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.6rem;
-}
-
-.wallet-custom-form {
-  margin-top: 0.8rem;
-  display: flex;
-  gap: 0.6rem;
-  align-items: end;
-  flex-wrap: wrap;
-}
-
-.wallet-custom-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-weight: 600;
-}
-
-.wallet-card-actions {
-  margin-top: 0.8rem;
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.wallet-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 0.65rem;
-}
-
-.wallet-table th,
-.wallet-table td {
-  text-align: left;
-  padding: 0.55rem;
-  border-bottom: 1px solid var(--c-border);
-  font-size: 0.93rem;
-}
-
-.wallet-history-status {
-  margin-top: 0.6rem;
-  min-height: 1.2rem;
-  color: var(--c-muted);
-  font-size: 0.9rem;
-}
-
-.wallet-history-controls {
-  margin-top: 0.75rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.7rem;
-  flex-wrap: wrap;
-}
-
-.wallet-history-pagination {
-  display: flex;
-  gap: 0.35rem;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.wallet-history-pagination button {
-  min-width: 34px;
-  height: 34px;
-  padding: 0.3rem 0.5rem;
-  border-radius: 6px;
-  border: 2px solid var(--c-border);
-  background: var(--c-panel);
-  color: var(--c-text);
-  box-shadow: 0 4px rgba(0, 0, 0, 0.3);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.wallet-history-pagination button.active {
-  background: var(--c-primary);
-  color: #fff;
-}
-
-.wallet-history-pagination button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.wallet-history-jump {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--c-muted);
-  font-size: 0.85rem;
-}
-
-.wallet-history-jump input {
-  width: 64px;
-  text-align: center;
 }
 
 .tx-credit {
@@ -2181,6 +2073,10 @@ input {
   padding: 0.5rem 0.35rem;
   border-left: 0;
   border-radius: 0 0.9rem 0.9rem 0;
+}
+
+.space-side a.svemir-toggle {
+  text-decoration: none;
 }
 
 .space-side:empty {

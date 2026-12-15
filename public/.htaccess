@@ -13,7 +13,14 @@ Options -Indexes
 	RewriteRule ^ maintenance.php [L]
 
 	RewriteRule ^adminportal$ /adminportal/ [R=301,L]
-	RewriteRule ^(?:[a-z]{2}(?:/|$))?(?:(?:chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow)/?)?$ api/page.php [L]
+	RewriteRule ^(?:[a-z]{2}(?:/|$))?(?:(?:chat|video-chat|login|register|forgot-password|profile|settings|settings/wallet|settings/cv|cv/[A-Za-z0-9_-]+|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow|weather)/?)?$ api/page.php [L]
+</IfModule>
+
+# The old projects' first addresses here (/old/, /slotm/): links and activation e-mails that still use them. mod_alias,
+# because the old folders may still be on the server with a RewriteEngine of their own.
+<IfModule mod_alias.c>
+	RedirectMatch 301 ^/old(?:/(.*))?$ /legacy/blazing-sun/$1
+	RedirectMatch 301 ^/slotm(?:/(.*))?$ /legacy/slot-machine/$1
 </IfModule>
 
 <IfModule mod_headers.c>

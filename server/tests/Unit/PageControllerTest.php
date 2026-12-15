@@ -22,7 +22,7 @@ final class PageControllerTest extends TestCase
     {
         $this->directory = sys_get_temp_dir() . '/blazing-page-' . bin2hex(random_bytes(4));
         mkdir($this->directory);
-        file_put_contents("$this->directory/asset-manifest.json", '{"src/main.js":{"file":"assets/main-abc.js","css":["assets/main-abc.css"]},"src/chat/main.js":{"file":"assets/chat-abc.js","css":["assets/chat-abc.css"]},"src/bingo/main.js":{"file":"assets/bingo-abc.js","css":["assets/bingo-abc.css"]},"src/dominoes/main.js":{"file":"assets/dominoes-abc.js","css":["assets/dominoes-abc.css"]},"src/lines/main.js":{"file":"assets/lines-abc.js","css":["assets/lines-abc.css"]},"src/space/shell.js":{"file":"assets/space-abc.js","imports":["_shared.js"]},"src/snow/main.js":{"file":"assets/snow-abc.js","css":["assets/snow-abc.css"]},"_shared.js":{"file":"assets/shared-abc.js","css":["assets/shared-abc.css"],"imports":["src/space/shell.js"]}}');
+        file_put_contents("$this->directory/asset-manifest.json", '{"src/main.js":{"file":"assets/main-abc.js","css":["assets/main-abc.css"]},"src/chat/main.js":{"file":"assets/chat-abc.js","css":["assets/chat-abc.css"]},"src/bingo/main.js":{"file":"assets/bingo-abc.js","css":["assets/bingo-abc.css"]},"src/dominoes/main.js":{"file":"assets/dominoes-abc.js","css":["assets/dominoes-abc.css"]},"src/lines/main.js":{"file":"assets/lines-abc.js","css":["assets/lines-abc.css"]},"src/space/shell.js":{"file":"assets/space-abc.js","imports":["_shared.js"]},"src/account/main.js":{"file":"assets/account-abc.js","css":["assets/account-abc.css"]},"src/snow/main.js":{"file":"assets/snow-abc.js","css":["assets/snow-abc.css"]},"src/weather/main.js":{"file":"assets/weather-abc.js","css":["assets/weather-abc.css"]},"_shared.js":{"file":"assets/shared-abc.js","css":["assets/shared-abc.css"],"imports":["src/space/shell.js"]}}');
     }
 
     protected function tearDown(): void
@@ -54,7 +54,7 @@ final class PageControllerTest extends TestCase
             'section:hero' => ['title' => ['en' => 'Building <em>digital</em> <script>alert(1)</script>', 'sr' => 'Gradimo']],
             'section:about' => ['nav_label' => ['en' => 'About & me']],
             'labels' => ['meta_title' => ['en' => 'Site "title"']],
-            'header' => ['icon_dark' => ['' => '1']],
+            'header' => ['icon_dark' => ['' => '1'], 'name_light' => ['en' => 'Blazing Sun']],
             'item:7' => ['label' => ['en' => 'Hire me'], 'href' => ['' => 'https://example.com/?a=1&b="2"'], 'style' => ['' => 'primary']],
         ]);
     }
@@ -68,13 +68,36 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<html lang="en">', $html);
         self::assertStringContainsString('<h1>Building <em>digital</em> &lt;script&gt;alert(1)&lt;/script&gt;</h1>', $html);
         self::assertStringContainsString('<title>Site &quot;title&quot;</title>', $html);
-        self::assertStringContainsString('<a href="#about">About &amp; me</a>', $html);
-        self::assertStringContainsString('href="https://example.com/?a=1&amp;b=&quot;2&quot;" target="_blank" rel="noopener">Hire me</a>', $html);
+        self::assertStringContainsString('<a class="btn btn--primary" href="#products">Products</a>', $html);
+        self::assertStringContainsString('<a class="btn btn--ghost" href="#games">Games</a>', $html);
         self::assertStringContainsString('<link rel="alternate" hreflang="sr" href="https://example.test/sr/">', $html);
         self::assertStringContainsString('<link rel="stylesheet" href="/assets/main-abc.css">', $html);
         self::assertStringContainsString('/images/responsive/flag-gb-24.webp 24w', $html);
-        self::assertStringContainsString('© 2015 - 2026', $html);
         self::assertStringNotContainsString('<script>alert', $html);
+    }
+
+    public function testTheHomePageShowsTheProductsAndTheGamesAndTheFooterIsTheSites(): void
+    {
+        $html = $this->controller($this->content())->handle('/')['body'];
+
+        foreach (['about', 'stack', 'experience', 'projects', 'cv-highlights', 'contact'] as $gone) {
+            self::assertStringNotContainsString('id="' . $gone . '"', $html, 'the home page is not a CV');
+        }
+        $products = substr($html, (int) strpos($html, '<section id="products">'), (int) strpos($html, '<section id="games">') - (int) strpos($html, '<section id="products">'));
+        self::assertStringContainsString('<h3><a href="/chat/">Chat</a></h3>', $products);
+        self::assertStringContainsString('<h3><a href="/weather/">Vremenska prognoza</a></h3>', $products);
+        self::assertStringContainsString('<h3><a href="https://talkila.blazingsun.space/" target="_blank" rel="noopener">Talkila</a></h3>', $products);
+        self::assertStringNotContainsString('href="/login/">Log in</a></h3>', $products, 'only the pages of the Products menu');
+        $games = substr($html, (int) strpos($html, '<section id="games">'), (int) strpos($html, '</main>') - (int) strpos($html, '<section id="games">'));
+        self::assertSame(12, substr_count($games, 'products__card--game'));
+        self::assertStringContainsString('<h3><a href="/games/chess/">Chess</a></h3>', $games);
+
+        $footer = substr($html, (int) strpos($html, '<footer'));
+        self::assertStringContainsString('<span>© 2015 - 2026 Blazing Sun</span>', $footer);
+        // Products and Games are in the main menu, not here.
+        self::assertStringNotContainsString('/products/', $footer);
+        self::assertStringNotContainsString('/games/', $footer);
+        self::assertStringNotContainsString('Milorad', $footer, 'not the footer of a CV');
     }
 
     public function testALoggedInAccountGetsItsNameInTheHeaderFromTheServerAndNeverInTheSharedCache(): void
@@ -106,11 +129,11 @@ final class PageControllerTest extends TestCase
         $html = $this->controller($this->content())->handle('/')['body'];
 
         self::assertStringNotContainsString('01 / ', $html);
-        self::assertSame(6, substr_count($html, '<svg class="eyebrow__sun"'), 'one sun per section after the banner');
-        // Profile: the sun has just risen on the left; Contact: it is setting on the right.
+        self::assertSame(2, substr_count($html, '<svg class="eyebrow__sun"'), 'one sun per section after the banner');
+        // Products: the sun has just risen on the left; Games: it is setting on the right.
         preg_match_all('/<svg class="eyebrow__sun".*?<circle cx="([\d.]+)"/s', $html, $suns);
         self::assertLessThan(10, (float) $suns[1][0]);
-        self::assertGreaterThan(30, (float) $suns[1][5]);
+        self::assertGreaterThan(30, (float) $suns[1][1]);
     }
 
     public function testOtherLanguagesHaveTheirOwnPathAndFallBackToMain(): void
@@ -119,7 +142,6 @@ final class PageControllerTest extends TestCase
 
         self::assertStringContainsString('<html lang="sr">', $html);
         self::assertStringContainsString('<h1>Gradimo</h1>', $html);
-        self::assertStringContainsString('Hire me', $html, 'untranslated button falls back to English');
         self::assertStringContainsString('<link rel="canonical" href="https://example.test/sr/">', $html);
         self::assertStringContainsString('<a href="/sr/" hreflang="sr" lang="sr" class="is-active" aria-current="page">', $html);
     }
@@ -204,7 +226,8 @@ final class PageControllerTest extends TestCase
         self::assertSame(404, $controller->handle('/games/lines/x/')['status']);
         self::assertSame(404, $controller->handle('/games/bingo/Table_1/')['status']);
         self::assertStringNotContainsString('chat-abc', $bingo);
-        self::assertStringContainsString('<a href="/games/bingo/" hreflang="en" class="is-active" aria-current="page">Bingo</a>', $bingo);
+        // Bingo is a game: in the Games menu, not among the products.
+        self::assertStringContainsString('<a href="/games/bingo/" hreflang="en">Bingo</a>', $bingo);
     }
 
     public function testServesFromTheCacheWithoutLoadingContent(): void
@@ -230,6 +253,22 @@ final class PageControllerTest extends TestCase
         self::assertSame(404, $controller->handle('/sr/x')['status']);
     }
 
+    public function testTheWeatherPageHasItsBundleAndItsTextsInSerbian(): void
+    {
+        $html = $this->controller($this->content())->handle('/weather/')['body'];
+
+        self::assertStringContainsString('<title>Vremenska prognoza | ', $html);
+        self::assertMatchesRegularExpression('~<main id="top" class="wrap chat" data-region="main" data-weather>\s*<h1 class="chat__title">Weather forecast</h1>~', $html);
+        self::assertStringContainsString('"/assets/weather-abc.js"', $html);
+        self::assertStringContainsString('/assets/weather-abc.css', $html);
+        self::assertStringContainsString('<a href="/weather/" hreflang="en" class="is-active" aria-current="page">Vremenska prognoza</a>', $html, 'in the Products menu');
+
+        $serbian = $this->controller($this->content())->handle('/sr/weather/')['body'];
+        self::assertStringContainsString('<html lang="sr"', $serbian);
+        self::assertStringContainsString('<h1 class="chat__title">Vremenska prognoza</h1>', $serbian);
+        self::assertStringContainsString('Prognoza za narednih pet dana', $serbian);
+    }
+
     public function testTheSnowPageHasItsCanvasAndBundle(): void
     {
         $html = $this->controller($this->content())->handle('/snow/')['body'];
@@ -242,34 +281,22 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<div class="snow__sound" role="group" aria-label="Record player" hidden>', $html);
     }
 
-    public function testBlazingSunInSpaceAndItsSlotMachineAreFramePages(): void
+    public function testBlazingSunInSpaceIsAFramePageAndItsGamesAreNotPagesOfTheSite(): void
     {
         $controller = $this->controller($this->content());
         $html = $controller->handle('/space/')['body'];
 
-        self::assertStringContainsString('<main id="top" class="space" data-region="main" data-space data-own-sky>', $html);
+        self::assertStringContainsString('<main id="top" class="space" data-region="main" data-space data-own-sky="dark">', $html);
         self::assertStringContainsString('<a href="/space/" hreflang="en" class="is-active" aria-current="page">Blazing Sun in Space</a>', $html);
         self::assertStringContainsString('"/assets/space-abc.js"', $html);
         self::assertStringContainsString('"/assets/shared-abc.css"', $html, 'the stylesheet of a chunk the bundle imports');
-        $slot = $controller->handle('/games/slot/')['body'];
-        self::assertStringContainsString('<main id="top" class="space" data-region="main" data-space data-own-sky>', $slot);
-        self::assertStringContainsString('<title>Slot Machine |', $slot);
-        self::assertSame('/sr/games/slot/', json_decode($controller->handle('/sr/games/slot/', true)['body'], true)['url']);
         self::assertSame(404, $controller->handle('/space/games/')['status'], '/space/ is one page');
         self::assertSame(404, $controller->handle('/bingo/')['status'], 'the games are under /games/');
-        self::assertSame(404, $controller->handle('/games/slot/x/')['status']);
-        $roulette = $controller->handle('/games/roulette/')['body'];
-        self::assertStringContainsString('<main id="top" class="space" data-region="main" data-space data-own-sky>', $roulette);
-        self::assertStringContainsString('<title>Roulette |', $roulette);
-        // One roulette: its tables are its page; the roulettes it replaced are gone.
-        self::assertStringContainsString('<title>Roulette |', $controller->handle('/games/roulette/triple-zero/')['body']);
-        self::assertSame(404, $controller->handle('/games/roulette/quadruple/')['status']);
-        // The roulette's admin page (where its physics settings are saved) is its page too.
-        self::assertStringContainsString('<title>Roulette |', $controller->handle('/games/roulette/admin/')['body']);
-        foreach (['/games/roulette-2/', '/games/roulette-3/', '/games/roulette-4/', '/games/roulette-4/french/'] as $gone) {
-            self::assertSame(404, $controller->handle($gone)['status'], $gone);
+        // The slot machine and the roulette are documents of their own, without the site around them: public/page.php
+        // hands them to the API's SpacePageController before this controller is asked.
+        foreach (['/games/slot/', '/sr/games/slot/', '/games/roulette/', '/games/roulette/triple-zero/', '/games/roulette/admin/', '/games/roulette-2/'] as $notHere) {
+            self::assertSame(404, $controller->handle($notHere)['status'], $notHere);
         }
-        self::assertStringContainsString('"/assets/space-abc.js"', $roulette);
     }
 
     public function testTheGamesPageListsEveryGameAndTheHeaderHasTheMenusOfALoggedInUser(): void
@@ -285,7 +312,16 @@ final class PageControllerTest extends TestCase
         self::assertSame(12, substr_count($html, '<svg class="products__icon"'));
         self::assertStringContainsString('<h3><a href="/games/bingo/">Bingo</a></h3>', $html);
         self::assertStringContainsString('<a href="/games/" hreflang="en">All games</a>', $html);
-        self::assertStringContainsString('<a href="/profile/#wallet">Wallet</a>', $html);
+        self::assertStringContainsString('<a href="/settings/">Settings</a>', $html);
+        self::assertStringNotContainsString('>Wallet</a>', $html, 'the wallet is a tab of the settings, not an item of the menu');
+        // The wallet is a page of the site, started by the account's script.
+        $wallet = $this->controller($this->content())->handle('/settings/wallet/');
+        self::assertSame(200, $wallet['status']);
+        self::assertStringContainsString('data-account="wallet"', $wallet['body']);
+        self::assertSame(200, $this->controller($this->content())->handle('/sr/settings/wallet/')['status']);
+        self::assertSame(404, $this->controller($this->content())->handle('/wallet/')['status']);
+        self::assertStringContainsString('data-account="profile"', $this->controller($this->content())->handle('/settings/')['body']);
+        self::assertSame(404, $this->controller($this->content())->handle('/profile/')['status'], 'public/page.php redirects it to /settings/ before this controller is asked');
         self::assertStringContainsString('<a href="/login/" data-logout>Log out</a>', $html);
     }
 
@@ -299,7 +335,8 @@ final class PageControllerTest extends TestCase
         self::assertStringNotContainsString('noindex', $html);
         self::assertStringContainsString('<main id="top" class="wrap products" data-region="main">', $html);
         self::assertStringContainsString('<h3><a href="/chat/">Chat</a></h3>', $html);
-        self::assertStringContainsString('<h3><a href="/games/bingo/">Bingo</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/weather/">Vremenska prognoza</a></h3>', $html);
+        self::assertStringNotContainsString('<h3><a href="/games/bingo/">', $html, 'the games have their own page');
         self::assertStringContainsString('<h3><a href="/space/">Blazing Sun in Space</a></h3>', $html);
         self::assertStringNotContainsString('<h3><a href="/login/">', $html, 'the account pages are not products');
         self::assertStringContainsString('<h3><a href="https://fotobook.blazingsun.space/" target="_blank" rel="noopener">Fotobook</a></h3>', $html);
@@ -326,7 +363,7 @@ final class PageControllerTest extends TestCase
         self::assertSame(['/chat/', 'en'], [$page['url'], $page['lang']]);
         self::assertStringStartsWith('Chat |', $page['title']);
         self::assertSame(['css' => ['/assets/main-abc.css', '/assets/chat-abc.css'], 'js' => ['/assets/main-abc.js', '/assets/chat-abc.js']], $page['assets']);
-        self::assertSame(['nav', 'products-menu', 'languages', 'main', 'legal'], array_keys($page['regions']));
+        self::assertSame(['nav', 'products-menu', 'languages', 'main', 'owner', 'legal'], array_keys($page['regions']));
         self::assertStringStartsWith('<main id="top" class="wrap chat" data-region="main" data-kind="chat">', $page['regions']['main']);
         self::assertStringContainsString('<h1 class="chat__title">Private chat rooms</h1>', $page['regions']['main']);
         self::assertStringNotContainsString('<a ', $page['regions']['nav']);
@@ -341,12 +378,113 @@ final class PageControllerTest extends TestCase
         $home = json_decode($controller->handle('/', true)['body'], true, 8, JSON_THROW_ON_ERROR);
         self::assertSame('Site "title"', $home['title']);
         self::assertStringContainsString('Building <em>digital</em> &lt;script&gt;alert(1)&lt;/script&gt;', $home['regions']['main']);
-        self::assertStringContainsString('<a href="#about">About &amp; me</a>', $home['regions']['nav']);
+        self::assertStringContainsString('<section id="games">', $home['regions']['main']);
 
         $serbian = json_decode($controller->handle('/sr/products/', true)['body'], true, 8, JSON_THROW_ON_ERROR);
         self::assertSame(['/sr/products/', 'sr'], [$serbian['url'], $serbian['lang']]);
 
         self::assertSame(301, $controller->handle('/en/chat/', true)['status']);
         self::assertSame(404, $controller->handle('/nope/', true)['status']);
+    }
+
+    /** @param array<string, mixed> $profile */
+    private function cvController(array $profile): PageController
+    {
+        $content = new Content(
+            ContentFixture::make()->languages,
+            [],
+            [['id' => 9, 'section' => 'experience', 'group' => 'items']],
+            [
+                'header' => ['name_light' => ['en' => 'Blazing Sun']],
+                'item:9' => ['period' => ['en' => '2020'], 'title' => ['en' => 'Developer <script>'], 'company' => ['' => 'Acme'], 'points' => ['en' => "Built APIs\n- in PHP"]],
+            ],
+            ContentFixture::make()->media,
+        );
+        $user = ['id' => 5, 'username' => 'ana_dev', 'email' => 'ana@example.test', 'password_hash' => 'x', 'active' => true, 'credits' => 0, 'avatar' => null];
+
+        return new PageController(
+            fn (): Content => $content,
+            fn (string $entry): Assets => Assets::load("$this->directory/asset-manifest.json", "$this->directory/hot", $entry),
+            new PageCache("$this->directory/cache"),
+            new PageRenderer(new Templates(dirname(__DIR__, 2) . '/templates')),
+            'https://example.test',
+            2026,
+            static fn (string $username): ?array => strtolower($username) === 'ana_dev' ? ['user' => $user, 'profile' => \BlazingSun\Api\Account\Profile::validate([...\BlazingSun\Api\Account\Profile::empty(), ...$profile]), 'content' => $content] : null,
+        );
+    }
+
+    public function testAPublishedCvIsAPageOfTheSiteWithItsOwnContentEscaped(): void
+    {
+        $controller = $this->cvController(['full_name' => 'Ana <i>Dev</i>', 'job_title' => 'Engineer', 'cv_published' => true]);
+        $response = $controller->handle('/cv/ana_dev/');
+        $html = $response['body'];
+
+        self::assertSame(200, $response['status']);
+        self::assertStringContainsString('<title>Ana &lt;i&gt;Dev&lt;/i&gt; · Engineer | Blazing Sun</title>', $html);
+        self::assertStringContainsString('<h1>Ana &lt;i&gt;Dev&lt;/i&gt;</h1>', $html);
+        self::assertStringContainsString('<h3>Developer &lt;script&gt;</h3>', $html);
+        self::assertMatchesRegularExpression('~<div class="eyebrow"><svg class="eyebrow__sun"[^>]*>.*?</svg><span class="cv__step">1 / 1</span></div><h2>Work experience</h2>~', $html);
+        self::assertStringContainsString('<li class="cv__point--sub">in PHP</li>', $html);
+        self::assertStringContainsString('href="/api/cv/pdf?user=ana_dev&amp;lang=en"', $html);
+        self::assertStringNotContainsString('noindex', $html);
+        self::assertStringNotContainsString('ana@example.test', $html, 'the e-mail address is shown only when its owner says so');
+        self::assertStringContainsString('<html lang="sr">', $controller->handle('/sr/cv/ana_dev/')['body']);
+        self::assertSame('/cv/ana_dev/', $controller->handle('/en/cv/ana_dev/')['headers']['Location']);
+        self::assertSame('/cv/ana_dev/', json_decode($controller->handle('/cv/ana_dev/', true)['body'], true)['url']);
+    }
+
+    public function testACvThatIsNotPublishedIsShownToItsOwnerOnly(): void
+    {
+        $controller = $this->cvController(['cv_published' => false]);
+
+        self::assertSame(404, $controller->handle('/cv/ana_dev/')['status']);
+        self::assertSame(404, $controller->handle('/cv/ana_dev/', false, 'somebody_else')['status']);
+        self::assertSame(404, $controller->handle('/cv/nobody/', false, 'ana_dev')['status']);
+        $own = $controller->handle('/cv/ana_dev/', false, 'ana_dev');
+        self::assertSame(200, $own['status']);
+        self::assertStringContainsString('Only you can see this page', $own['body']);
+        self::assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $own['body']);
+        self::assertSame('private, no-cache', $own['headers']['Cache-Control']);
+    }
+
+    public function testACvWithItsOwnDesignHasItsOwnHeaderFooterAndBackgroundAndIsLoadedAsAWhole(): void
+    {
+        $controller = $this->cvController(['full_name' => 'Ana', 'cv_published' => true, 'cv_page' => [
+            'header' => 'own', 'label' => 'Ana <CV>', 'links' => [['label' => 'Work', 'url' => '#experience'], ['label' => 'Blog', 'url' => 'https://ana.example/']],
+            'footer' => 'own', 'footer_text' => 'By hand', 'background' => 'image', 'image' => '0123456789abcdef01234567.webp', 'languages' => ['en'],
+        ]]);
+        $response = $controller->handle('/cv/ana_dev/', true);
+        $html = $response['body'];
+
+        self::assertStringStartsWith('<!doctype html>', strtolower($html), 'not an in-page visit: the header and footer differ from the open page');
+        self::assertStringContainsString('<span class="brand__name">Ana &lt;CV&gt;</span>', $html);
+        self::assertStringContainsString('<a href="#experience">Work</a>', $html);
+        self::assertStringContainsString('<a href="https://ana.example/" target="_blank" rel="noopener">Blog</a>', $html);
+        self::assertStringNotContainsString('id="products-menu"', $html);
+        self::assertStringContainsString('<span>© 2026 Ana</span>', $html);
+        self::assertStringContainsString('<span>By hand</span>', $html);
+        self::assertStringContainsString('<style>:root { --cv-image: url("/uploads/cv/0123456789abcdef01234567.webp"); }</style>', $html);
+        self::assertStringContainsString('class="cv cv--image cv--tile" data-region="main" data-own-sky data-own-page', $html);
+        self::assertStringNotContainsString('hreflang="sr"', $html, 'offered in English only');
+        self::assertSame(['status' => 302, 'location' => '/cv/ana_dev/'], ['status' => $controller->handle('/sr/cv/ana_dev/')['status'], 'location' => $controller->handle('/sr/cv/ana_dev/')['headers']['Location']]);
+
+        $bare = $this->cvController(['cv_published' => true, 'cv_page' => ['header' => 'off', 'background' => 'image']])->handle('/cv/ana_dev/')['body'];
+        self::assertStringNotContainsString('<header class="site-header">', $bare);
+        self::assertStringContainsString('class="cv cv--no-header cv--plain cv--tile"', $bare, 'no picture uploaded: plain');
+        self::assertStringNotContainsString('--cv-image', $bare);
+    }
+
+    public function testACvLaidOutAsAPdfTemplateIsASheetWithTheContactLinesInItsStrip(): void
+    {
+        $site = $this->cvController(['full_name' => 'Ana', 'city' => 'Belgrade', 'cv_published' => true])->handle('/cv/ana_dev/')['body'];
+        self::assertStringContainsString('<span>© 2026 Ana</span>', substr($site, (int) strpos($site, '<footer')), 'the footer of a CV is its owner\'s, not the site\'s');
+        self::assertStringNotContainsString('cv--paper', $site);
+        self::assertStringNotContainsString('cv__side', $site);
+
+        $sheet = $this->cvController(['full_name' => 'Ana', 'city' => 'Belgrade', 'cv_published' => true, 'cv_page' => ['layout' => 'sidebar']])->handle('/cv/ana_dev/')['body'];
+        self::assertStringContainsString('class="cv cv--paper cv--t-sidebar" data-region="main"', $sheet);
+        self::assertSame(1, substr_count($sheet, '<li>Belgrade</li>'));
+        self::assertGreaterThan(strpos($sheet, '<aside class="cv__side"'), strpos($sheet, '<li>Belgrade</li>'), 'the contact lines are in the strip');
+        self::assertStringNotContainsString('class="eyebrow"', substr($sheet, (int) strpos($sheet, '<main'), (int) strpos($sheet, '</main>') - (int) strpos($sheet, '<main')), 'no sun over the titles of a sheet');
     }
 }

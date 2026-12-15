@@ -19,6 +19,8 @@ use BlazingSun\Api\Controllers\AccountController;
 use BlazingSun\Api\Controllers\BingoController;
 use BlazingSun\Api\Controllers\ChatController;
 use BlazingSun\Api\Controllers\ChessController;
+use BlazingSun\Api\Controllers\CvController;
+use BlazingSun\Api\Cv\CvImages;
 use BlazingSun\Api\Controllers\DominoesController;
 use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
@@ -27,6 +29,7 @@ use BlazingSun\Api\Controllers\RoulettePhysicsController;
 use BlazingSun\Api\Controllers\SpaceController;
 use BlazingSun\Api\Controllers\SpacePageController;
 use BlazingSun\Api\Controllers\VisitController;
+use BlazingSun\Api\Controllers\WeatherController;
 use BlazingSun\Api\Database\Connection;
 use BlazingSun\Api\Dominoes\DominoRooms;
 use BlazingSun\Api\Database\SqlMigrationRunner;
@@ -45,6 +48,7 @@ use BlazingSun\Api\View\Templates;
 use BlazingSun\Api\Models\ContentRepository;
 use BlazingSun\Api\Models\LoginFailures;
 use BlazingSun\Api\Models\PageVisit;
+use BlazingSun\Api\Models\Profiles;
 use BlazingSun\Api\Models\SpaceStore;
 use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
@@ -52,6 +56,7 @@ use BlazingSun\Api\Space\RouletteGame;
 use BlazingSun\Api\Space\RoulettePhysics;
 use BlazingSun\Api\Space\Stripe;
 use BlazingSun\Api\Space\Wallet;
+use BlazingSun\Api\Weather\OpenWeather;
 
 /** Registers every API route. Paths are relative to /api. */
 return static function (Router $router, Config $config, string $root): void {
@@ -62,6 +67,10 @@ return static function (Router $router, Config $config, string $root): void {
 
     $router->add('POST', '/visits', [new VisitController($visits), 'record']);
     $router->add('GET', '/health', [new HealthController($visits), 'show']);
+    // The forecast of /weather/: asked from OpenWeatherMap by the server, which keeps the key.
+    $weather = new WeatherController(new OpenWeather($config->weatherKey(), Stripe::send(...), $config->path('weather', $root . '/storage/weather'), time(...)));
+    $router->add('GET', '/weather', [$weather, 'show']);
+    $router->add('GET', '/weather/map', [$weather, 'map']);
     $router->add('POST', '/migrations', [
         new MigrationController(
             new SqlMigrationRunner($connection, $root . '/migrations'),
@@ -123,7 +132,8 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('POST', '/roulette-admin/logout', $rouletteAdmin([$rouletteSession, 'logout']));
     $router->add('POST', '/roulette-admin/physics', $rouletteAdmin([$physics, 'save']));
 
-    // Chat and video chat signaling (WebRTC): room files on disk, this browser's rooms in its own session. The
+    // Chat (messages through this API, asked for once a second) and video chat signaling (WebRTC): room files on
+    // disk, this browser's rooms in its own session. The
     // SameSite=Strict session cookie is the CSRF protection: other sites cannot make the browser send it.
     $chat = new ChatController(
         new ChatRooms($config->path('chat', $root . '/storage/chat'), static fn (): int => time()),
@@ -132,10 +142,11 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/chat/rooms', [$chat, 'rooms']);
     $router->add('POST', '/chat/enter', [$chat, 'enter']);
     $router->add('GET', '/chat/poll', [$chat, 'poll']);
+    $router->add('POST', '/chat/send', [$chat, 'send']);
     $router->add('POST', '/chat/signal', [$chat, 'signal']);
     $router->add('POST', '/chat/leave', [$chat, 'leave']);
 
-    // Blazing Sun accounts (/login/, /profile/): one login for the whole site, with e-mail activation, a profile
+    // Blazing Sun accounts (/login/, /settings/): one login for the whole site, with e-mail activation, a profile
     // and play credits. Like the chat, the SameSite=Strict session cookie is the CSRF protection.
     $smtp = $config->mail();
     // Without SMTP, e-mails go to a folder only where one is configured (local development, E2E tests). A live site
@@ -163,6 +174,27 @@ return static function (Router $router, Config $config, string $root): void {
         $router->add('POST', "/account/$action", [$account, $action]);
     }
     $router->add('POST', '/account/avatar/remove', [$account, 'removeAvatar']);
+
+    // An account's CV (/settings/cv/, /cv/{username}/): its profile, its own sections (the home page's content
+    // tables, per account) and the CV as a PDF. The admin portal lists the accounts.
+    $profiles = new Profiles($connection);
+    // CV pages are rendered on every request (PageController::cvPage), so a save has no cached page to drop.
+    $cv = new CvController($accounts, $users, $profiles, $content, static function (): void {
+    }, $config->path('uploads', $dist . '/uploads') . '/avatars', $config->path('cache', $root . '/storage/cache') . '/pdf', new CvImages($config->path('uploads', $dist . '/uploads') . '/cv'), is_uploaded_file(...));
+    $router->add('POST', '/account/cv/image', [$cv, 'image']);
+    // The images of a CV's portfolio: the admin portal's upload (resized, WebP), for any logged-in account.
+    $router->add('POST', '/account/media', static function (Request $request) use ($accounts, $media): JsonResponse {
+        $accounts->require();
+
+        return $media->upload($request);
+    });
+    $router->add('GET', '/account/profile', [$cv, 'profile']);
+    $router->add('POST', '/account/profile', [$cv, 'saveProfile']);
+    $router->add('GET', '/account/cv', [$cv, 'show']);
+    $router->add('POST', '/account/cv/section', [$cv, 'saveSection']);
+    $router->add('POST', '/account/cv/copy', [$cv, 'copyLanguage']);
+    $router->add('GET', '/cv/pdf', [$cv, 'pdf']);
+    $router->add('GET', '/admin/users', $admin(static fn (Request $request): JsonResponse => new JsonResponse(200, ['users' => $profiles->accounts()])));
 
     // Bingo (/bingo/): the game for the logged-in account.
     $bingo = new BingoController($accounts, $users, random_int(...));
@@ -195,13 +227,13 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('POST', '/jamb/act', [$jamb, 'act']);
 
     // Blazing Sun in Space (/space/): the slot machine with its mini game, the roulette and the wallet (Stripe), for the logged-in
-    // account. Its pages are whole documents shown in a frame of the site; the webhook is called by Stripe.
+    // account. Its pages are whole documents (the home page in a frame of the site); the webhook is called by Stripe.
     $store = new SpaceStore($connection);
     $wallet = new Wallet(new Stripe($config->stripeSecret(), Stripe::send(...)), $store, $users, $config->siteUrl(), static function (string $message): void {
         error_log($message);
     });
     $space = new SpaceController($accounts, $users, $store, $wallet, random_int(...), $config->stripeWebhookSecret(), static fn (): int => time());
-    $spacePages = new SpacePageController($accounts, $wallet, $templates, static fn (string $entry): Assets => Assets::load($dist . '/asset-manifest.json', $config->path('hot', $root . '/storage/hot'), $entry));
+    $spacePages = new SpacePageController($accounts, $templates, static fn (string $entry): Assets => Assets::load($dist . '/asset-manifest.json', $config->path('hot', $root . '/storage/hot'), $entry));
     foreach (array_keys(SpacePageController::PAGES) as $page) {
         $router->add('GET', "/space/page/$page", [$spacePages, 'show']);
     }
@@ -213,6 +245,7 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/space/games/slot-machine/history', [$space, 'spins']);
     // The roulette (/games/roulette/): its page posts every action as form fields to this one address.
     $router->add('POST', '/space/games/roulette', [new RouletteController($accounts, $users, $store, random_int(...)), 'play']);
+    $router->add('GET', '/space/wallet', [$space, 'wallet']);
     $router->add('GET', '/space/wallet/balance', [$space, 'balance']);
     $router->add('GET', '/space/wallet/transactions', [$space, 'transactions']);
     $router->add('POST', '/space/wallet/create-checkout-session', [$space, 'checkout']);

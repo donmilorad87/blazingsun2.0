@@ -88,7 +88,7 @@ test( 'moon glows pure white, sun glows the palest yellow', async ( { page } ) =
 test( 'cards, header and footer share the same light glass; a dropdown frosts the page under it more', async ( { page } ) => {
 	await page.goto( '/' );
 	await page.locator( '.lang-picker__current' ).click();
-	const glass = await page.evaluate( () => [ '.site-header::before', '.site-footer', '.card', '.stat', '.job', '.quote', '.about__copy', '.project', '.cv-card', '.contact__box' ]
+	const glass = await page.evaluate( () => [ '.site-header::before', '.site-footer', '#products .card', '#games .card' ]
 		.map( ( selector ) => {
 			const [ element, pseudo ] = selector.split( '::' );
 			const style = getComputedStyle( document.querySelector( element ), pseudo ? `::${ pseudo }` : null );
@@ -138,45 +138,10 @@ test( 'language menu really blurs the page: no ancestor is a backdrop root (head
 	expect( ancestorsWithBackdrop ).toEqual( [] );
 } );
 
-test( 'timeline dots sit exactly on the centre of the line', async ( { page } ) => {
-	await page.goto( '/' );
-	const offsets = await page.evaluate( () => {
-		const timeline = document.querySelector( '.timeline' );
-		const line = getComputedStyle( timeline, '::before' );
-		const centre = timeline.getBoundingClientRect().left + parseFloat( line.left ) + ( parseFloat( line.width ) / 2 );
-		return [ ...document.querySelectorAll( '.job__date' ) ].map( ( date ) => {
-			const dot = getComputedStyle( date, '::before' );
-			return Math.abs( date.getBoundingClientRect().left + parseFloat( dot.left ) + ( parseFloat( dot.width ) / 2 ) - centre );
-		} );
-	} );
-	expect( offsets.length ).toBe( 5 );
-	for ( const offset of offsets ) {
-		expect( offset ).toBeLessThanOrEqual( 0.25 );
-	}
-} );
-
-test( 'the quote uses the normal (non-italic) sans font', async ( { page } ) => {
-	await page.goto( '/' );
-	const quote = page.locator( '.quote' );
-	await expect( quote ).toHaveCSS( 'font-style', 'normal' );
-	expect( await quote.evaluate( ( el ) => getComputedStyle( el ).fontFamily ) ).not.toContain( 'Instrument Serif' );
-} );
-
 test( 'there is generous space below the hero heading', async ( { page } ) => {
 	await page.goto( '/' );
 	const gap = await page.evaluate( () => document.querySelector( '.hero__actions' ).getBoundingClientRect().top - document.querySelector( '.hero h1' ).getBoundingClientRect().bottom );
 	expect( gap ).toBeGreaterThanOrEqual( 40 );
-} );
-
-test( 'the about text sits in a glass card like the quote, with matching height', async ( { page, isMobile } ) => {
-	await page.goto( '/' );
-	const copy = page.locator( '.about__copy' );
-	await expect( copy ).toHaveClass( /\bpanel\b/ );
-	if ( isMobile ) {
-		return; // stacked on phones, so heights naturally differ
-	}
-	const [ quoteBox, copyBox ] = await Promise.all( [ page.locator( '.quote' ).boundingBox(), copy.boundingBox() ] );
-	expect( Math.abs( quoteBox.height - copyBox.height ) ).toBeLessThanOrEqual( 1 );
 } );
 
 test( 'light theme: clouds drift in front of the sun, but behind the page content', async ( { page } ) => {

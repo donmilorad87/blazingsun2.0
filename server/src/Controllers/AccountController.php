@@ -13,7 +13,7 @@ use BlazingSun\Api\Http\Request;
 use Closure;
 
 /**
- * API of the Blazing Sun account (/login/ and /profile/): registration, login, password, username, profile picture
+ * API of the Blazing Sun account (/login/ and /settings/): registration, login, password, username, profile picture
  * and the wallet (play credits and their history).
  *
  * @phpstan-import-type User from UserStore

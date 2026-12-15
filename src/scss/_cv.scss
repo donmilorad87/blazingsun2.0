@@ -1,0 +1,662 @@
+// An account's CV page (/cv/{username}/). Its sections reuse the home page's panels, timeline, cards and projects
+// (_sections.scss); only what a CV adds is here.
+@use "tokens" as *;
+
+.cv {
+	padding-top: clamp(24px, 5vw, 56px);
+
+	&__head {
+		display: flex;
+		flex-wrap: wrap;
+		gap: clamp(16px, 4vw, 32px);
+		align-items: center;
+		padding: clamp(18px, 4vw, 36px);
+		border-radius: 24px;
+
+		h1 {
+			margin: 0;
+			font-size: clamp(1.8rem, 5vw, 3rem);
+			line-height: 1.1;
+		}
+	}
+
+	&__who {
+		display: grid;
+		flex: 1 1 280px;
+		gap: 10px;
+		min-width: 0;
+
+		p {
+			margin: 0;
+		}
+	}
+
+	&__photo {
+		width: 128px;
+		height: 128px;
+		border: 1px solid var(--glass-border);
+		border-radius: 50%;
+		object-fit: cover;
+	}
+
+	&__role {
+		color: var(--gold);
+		font-size: 1.15rem;
+		font-weight: 650;
+	}
+
+	&__headline,
+	&__note {
+		color: var(--copy);
+	}
+
+	&__facts,
+	&__links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 18px;
+		margin: 0;
+		padding: 0;
+		color: var(--copy);
+		list-style: none;
+		overflow-wrap: anywhere;
+
+		a {
+			color: var(--text);
+		}
+	}
+
+	&__network {
+		color: var(--muted);
+		font-size: 0.85rem;
+		font-weight: 650;
+	}
+
+	&__summary {
+		margin: 18px 0 0;
+	}
+
+	// Bullet points of a job or a skill; a point under a point is set in.
+	&__points {
+		display: grid;
+		gap: 4px;
+		margin: 10px 0 0;
+		padding-left: 1.2em;
+		color: var(--copy);
+	}
+
+	&__point--sub {
+		margin-left: 1.2em;
+		list-style-type: circle;
+	}
+
+	&__project-role {
+		color: var(--muted);
+		font-size: 0.92rem;
+	}
+
+	// A skill's level from 0 to 10.
+	&__level {
+		display: block;
+		width: 100%;
+		height: 8px;
+		margin-top: 8px;
+		border: 0;
+		border-radius: 999px;
+		background: var(--glass-border);
+		accent-color: var(--gold);
+
+		&::-webkit-meter-bar {
+			height: 8px;
+			border: 0;
+			border-radius: 999px;
+			background: var(--glass-border);
+		}
+
+		&::-webkit-meter-optimum-value {
+			border-radius: 999px;
+			background: var(--gold);
+		}
+
+		&::-moz-meter-bar {
+			border-radius: 999px;
+			background: var(--gold);
+		}
+	}
+}
+
+// A CV with a page design of its own (Settings → CV → Page design). The site's sky is hidden by data-own-sky
+// (_sky.scss); body keeps its two layers: the dark one, and over it the light theme's, faded by the theme switch.
+html:has(main.cv--plain) body {
+	background: #0b0c11;
+
+	&::before {
+		background: #fff;
+	}
+}
+
+// The account's own picture (--cv-image, set in the page's <head>): as it is in the light theme, under a dark veil
+// in the dark one, so the site's light text stays readable on a light pattern.
+html:has(main.cv--image) body {
+	background-color: #0b0c11;
+	background-image: linear-gradient(rgb(11 12 17 / 84%), rgb(11 12 17 / 84%)), var(--cv-image);
+	background-position: center;
+	background-size: cover;
+	background-attachment: fixed;
+
+	&::before {
+		background: var(--cv-image) center / cover;
+	}
+}
+
+// A small pattern that repeats, at its own size.
+html:has(main.cv--image.cv--tile) body {
+	background-size: auto;
+	background-repeat: repeat;
+
+	&::before {
+		background: var(--cv-image) repeat;
+	}
+}
+
+// No header above the CV: it starts near the top of the page.
+.cv--no-header {
+	padding-top: 12px;
+}
+
+// The logo of a CV's own header: any proportions, as high as the site's.
+.brand__logo--own {
+	width: auto;
+	max-width: 180px;
+	height: 45px;
+	object-fit: contain;
+}
+
+// A portfolio card: a linked image with its title under it.
+.cv__work {
+	display: grid;
+	gap: 12px;
+	align-content: start;
+}
+
+.cv__work-image {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 12px;
+}
+
+// ---------------------------------------------------------------- A CV laid out as one of the PDF templates
+// (Settings → CV → Page design → Layout). A sheet of paper: dark ink on white in both themes, as the PDF is. The
+// site's tokens are given the paper's colours inside the sheet, so its panels, timeline and cards follow.
+$cv-navy: #0d215c;
+$cv-two-columns: $breakpoint-tablet + 1px;
+
+.cv--paper {
+	--cv-accent: #{$cv-navy};
+	--cv-pad: clamp(18px, 4vw, 44px);
+
+	padding-bottom: 60px;
+
+	.cv__sheet {
+		--text: #14141a;
+		--copy: #2b2e35;
+		--lead: #2b2e35;
+		--muted: #5c6068;
+		--tag-text: #5c6068;
+		--gold: var(--cv-accent);
+		--pink: #2f6fb0;
+		--glass-border: #d1d6e0;
+
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0 32px;
+		align-items: start;
+		max-width: 980px;
+		padding: var(--cv-pad);
+		overflow: hidden;
+		border-radius: 6px;
+		background: #fff;
+		box-shadow: 0 24px 60px -24px rgb(0 0 0 / 55%);
+		color: var(--text);
+		font-size: 0.95rem;
+	}
+
+	// No glass on paper.
+	.panel {
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+		backdrop-filter: none;
+		transition: none;
+
+		&::before,
+		&::after {
+			display: none;
+		}
+
+		&:hover {
+			transform: none;
+		}
+	}
+
+	section {
+		padding: 0;
+		margin-top: 24px;
+
+		.wrap {
+			width: auto;
+		}
+	}
+
+	.section-head {
+		margin-bottom: 10px;
+
+		h2 {
+			margin: 0;
+			padding-top: 6px;
+			border-top: 1px solid var(--glass-border);
+			color: var(--cv-accent);
+			font-size: 1.15rem;
+			line-height: 1.3;
+			letter-spacing: 0;
+		}
+
+		> p {
+			margin: 4px 0 0;
+			font-size: 0.9rem;
+		}
+	}
+
+	.cv__head {
+		gap: 20px;
+		align-items: flex-start;
+		padding-bottom: 18px;
+
+		h1 {
+			color: var(--cv-accent);
+			font-size: clamp(1.6rem, 4vw, 2.2rem);
+		}
+	}
+
+	.cv__who {
+		gap: 6px;
+	}
+
+	// The PDF's picture is square; beside the name it is on the right (below: on a wide screen only).
+	.cv__photo {
+		width: 104px;
+		height: 104px;
+		border: 0;
+		border-radius: 0;
+	}
+
+	.cv__role {
+		color: var(--text);
+		font-weight: 500;
+	}
+
+	.cv__summary {
+		margin: 0;
+		color: var(--muted);
+		font-size: 1rem;
+		font-style: italic;
+		font-weight: 400;
+		letter-spacing: 0;
+	}
+
+	.btn--primary {
+		min-height: 38px;
+		padding: 0 18px;
+		background: var(--cv-accent);
+		box-shadow: none;
+		color: #fff;
+	}
+
+	.timeline {
+		gap: 16px;
+		padding-left: 0;
+
+		&::before {
+			display: none;
+		}
+	}
+
+	// A job: its title, the period on the right of it, the company under it.
+	.job {
+		position: relative;
+		display: block;
+
+		h3 {
+			margin: 0;
+			font-size: 1.05rem;
+		}
+
+		p {
+			margin: 6px 0 0;
+			color: var(--text);
+		}
+
+		&__date {
+			color: var(--muted);
+
+			&::before {
+				display: none;
+			}
+		}
+
+		&__company {
+			font-weight: 600;
+		}
+	}
+
+	.grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px 28px;
+	}
+
+	.card,
+	.cv-card,
+	.project {
+		h3 {
+			margin: 0 0 4px;
+			font-size: 1rem;
+			letter-spacing: 0;
+
+			&::before {
+				display: none;
+			}
+		}
+
+		p {
+			margin: 0 0 4px;
+			color: var(--text);
+		}
+	}
+
+	.cv-card h3 {
+		color: var(--cv-accent);
+	}
+
+	.cv__points {
+		margin-top: 6px;
+	}
+
+	// The narrow column: one thing under the other.
+	.cv__side {
+		display: grid;
+		gap: 14px;
+		min-width: 0;
+
+		.grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.cv__facts,
+		.cv__links {
+			display: grid;
+		}
+	}
+
+	.cv__main {
+		min-width: 0;
+	}
+
+	@media (max-width: $breakpoint-phone) {
+		.grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	@media (min-width: $cv-two-columns) {
+		.cv__head .cv__photo {
+			order: 1;
+		}
+
+		.job h3 {
+			padding-right: 13em;
+		}
+
+		.job__date {
+			position: absolute;
+			top: 0.2em;
+			right: 0;
+		}
+
+		.cv__side .job h3 {
+			padding-right: 0;
+		}
+	}
+}
+
+// Head over a wide and a narrow column.
+.cv--t-classic,
+.cv--t-banner,
+.cv--t-split {
+	@media (min-width: $cv-two-columns) {
+		.cv__sheet {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		}
+
+		.cv__head {
+			grid-column: 1 / -1;
+		}
+	}
+}
+
+.cv--t-split {
+	--cv-accent: #0d6647;
+
+	@media (min-width: $cv-two-columns) {
+		.cv__sheet {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+		}
+
+		.cv__side {
+			grid-row: 2;
+			grid-column: 1;
+		}
+
+		.cv__main {
+			grid-row: 2;
+			grid-column: 2;
+		}
+	}
+}
+
+// The head is a dark band from edge to edge of the sheet.
+.cv--t-banner .cv__head {
+	--text: #fff;
+	--copy: #d1dbf0;
+	--muted: #d1dbf0;
+
+	margin: calc(-1 * var(--cv-pad)) calc(-1 * var(--cv-pad)) 22px;
+	padding: var(--cv-pad);
+	background: $cv-navy;
+	color: #fff;
+
+	h1,
+	.cv__role {
+		color: #fff;
+	}
+
+	.btn--primary {
+		background: #fff;
+		color: $cv-navy;
+	}
+}
+
+// One column under a head in the middle, a line under each title.
+.cv--t-modern,
+.cv--t-elegant {
+	--cv-accent: #006b73;
+
+	.cv__head {
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+	}
+
+	.cv__head .cv__photo {
+		order: 0;
+		border-radius: 50%;
+	}
+
+	.cv__who {
+		flex-basis: auto;
+		justify-items: center;
+	}
+
+	.cv__facts,
+	.cv__links {
+		justify-content: center;
+	}
+
+	.cv__role {
+		color: var(--cv-accent);
+	}
+
+	.section-head h2 {
+		padding: 0 0 4px;
+		border-top: 0;
+		border-bottom: 1px solid var(--glass-border);
+	}
+}
+
+.cv--t-elegant {
+	--cv-accent: #731a29;
+
+	.cv__sheet {
+		font-family: Georgia, "Times New Roman", serif;
+	}
+
+	.section-head h2 {
+		text-align: center;
+	}
+}
+
+// Small and close together.
+.cv--t-compact {
+	--cv-accent: #14141a;
+	--cv-pad: clamp(14px, 2.5vw, 26px);
+
+	.cv__sheet {
+		font-size: 0.84rem;
+		line-height: 1.4;
+	}
+
+	section {
+		margin-top: 14px;
+	}
+
+	.cv__photo {
+		width: 56px;
+		height: 56px;
+	}
+
+	.cv__head h1 {
+		font-size: 1.4rem;
+	}
+
+	.timeline,
+	.grid {
+		gap: 8px 20px;
+	}
+}
+
+// A strip with the picture, the contact lines and the skills beside everything else: dark on the left, or light on
+// the right. On a narrow screen the strip comes between the name and the rest.
+.cv--t-sidebar,
+.cv--t-aside {
+	.cv__sheet {
+		gap: 0;
+		padding: 0;
+	}
+
+	.cv__head,
+	.cv__main,
+	.cv__side {
+		padding: var(--cv-pad);
+	}
+
+	.cv__head {
+		padding-bottom: 0;
+	}
+
+	.cv__side {
+		align-content: start;
+		align-self: stretch;
+		order: 1;
+		background: #eceef3;
+
+		.cv__photo {
+			border-radius: 50%;
+		}
+
+		section:first-of-type {
+			margin-top: 8px;
+		}
+	}
+
+	.cv__main {
+		order: 2;
+	}
+
+	@media (min-width: $cv-two-columns) {
+		.cv__sheet {
+			grid-template-columns: minmax(0, 1fr) 270px;
+		}
+
+		.cv__head,
+		.cv__main {
+			grid-column: 1;
+		}
+
+		.cv__side {
+			grid-row: 1 / span 2;
+			grid-column: 2;
+		}
+	}
+}
+
+.cv--t-sidebar {
+	.cv__side {
+		--text: #fff;
+		--copy: #ccd6ee;
+		--muted: #ccd6ee;
+		--cv-accent: #fff;
+		--gold: #fff; // the skill levels
+		--glass-border: #4d6199;
+
+		background: $cv-navy;
+		color: #fff;
+	}
+
+	@media (min-width: $cv-two-columns) {
+		.cv__sheet {
+			grid-template-columns: 270px minmax(0, 1fr);
+		}
+
+		.cv__head,
+		.cv__main {
+			grid-column: 2;
+		}
+
+		.cv__side {
+			grid-column: 1;
+		}
+	}
+}
+
+// A project's logo, over its name: any proportions, never big.
+.cv__logo {
+	align-self: flex-start;
+	width: auto;
+	max-width: 160px;
+	height: auto;
+	max-height: 56px;
+	margin-bottom: 10px;
+	object-fit: contain;
+}

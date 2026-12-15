@@ -10,23 +10,58 @@
 	height: 100%;
 	pointer-events: none;
 
+	// The stars fade into the day's sky, and out of it, for as long as the sky itself turns (_base.scss); their
+	// canvas is switched off once they are gone (App.js).
 	&--stars {
 		opacity: 0.82;
+		transition: opacity 2s ease-in-out, visibility 0s;
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
 	}
 
-	// Above the sun/moon orb (z-index 0): in the light theme the clouds drift in front of the sun.
+	// Above the sun/moon orb (z-index 0): the clouds drift in front of the sun and the moon.
 	&--clouds {
 		z-index: 1;
-		display: none;
-		opacity: 0.72;
+
+		// The sun, the moon and the stars are always there: only clouds hide them. The fuller the cover (--sky-cover,
+		// CloudLayer.js), the less shows through the clouds, and through a full one nothing.
+		opacity: calc(var(--clouds-opacity) + (1 - var(--clouds-opacity)) * var(--sky-cover, 0));
+		filter: brightness(var(--clouds-brightness));
+		transition: opacity 1.4s ease-in-out, filter 1.4s ease-in-out; // with the sky, when the theme changes (_base.scss)
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
 	}
 
-	.light &--stars {
-		display: none;
-	}
+}
 
-	.light &--clouds {
-		display: block;
+// The same moments as the day's sky (_base.scss): from the start of a change of theme.
+:root[data-theme-to="light"] .sky--stars,
+:root.light:not([data-theme-to="dark"]) .sky--stars {
+	opacity: 0;
+	visibility: hidden;
+	transition-delay: 0s, 2s; // hidden only after the fade
+}
+
+// A small moon (the logo, the theme switch): its picture with tonight's dark part over it, as on the big one.
+// The picture alone gives the size; the dark part is laid over the middle of it, as wide as the moon's disc.
+.moon {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+
+	&__phase {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: calc(#{$moon-disc * 100%} + 1px); // a little over the disc: no lit rim around the dark side
+		aspect-ratio: 1;
+		translate: -50% -50%;
+		clip-path: circle(50%);
+		fill: $moon-shadow;
 	}
 }
 
@@ -35,7 +70,7 @@
 
 	position: fixed;
 	top: 50%;
-	right: clamp(24px, 8vw, 140px);
+	right: calc(clamp(24px, 8vw, 140px) + var(--gutter, 0px)); // the same place with a scrollbar and without
 	z-index: 0;
 	display: grid;
 	place-items: center;
@@ -79,6 +114,22 @@
 		filter: brightness(var(--orb-opacity));
 	}
 
+	// The moon's dark part, over its disc (App.js draws today's phase; without it the moon is full). Not quite
+	// black: the dark side is still faintly there, as in the sky.
+	&__phase {
+		grid-area: 1 / 1;
+		width: calc(#{$sun-disc * 100%} + 6px); // a little over the disc: no lit rim around the dark side
+		aspect-ratio: 1;
+		clip-path: circle(50%); // the soft edge of the shadow stays on the disc
+		fill: $moon-shadow;
+		filter: blur(calc(var(--orb-size) * 0.008));
+	}
+
+	// Only a full moon glows; the less of it is lit, the nearer the glow is to nothing (--moon-glow, App.js).
+	&[data-theme-only="dark"]::before {
+		opacity: calc(var(--orb-opacity) * (0.04 + 0.96 * var(--moon-glow, 1)));
+	}
+
 	// Same diameter as the sun's body (not its flares): the moon disc fills more of its image, so it is shown smaller.
 	&[data-theme-only="dark"] &__image {
 		width: math.div($sun-disc, $moon-disc) * 100%;
@@ -89,7 +140,9 @@
 	@media (min-width: $breakpoint-tablet + 1) {
 		top: calc(50svh + (var(--header-h) - var(--footer-h)) / 2);
 		right: auto;
-		left: calc(50% + (min(var(--max), 100% - 42px) + 55px) / 4);
+
+		// Less --gutter: the window is that much wider on a page with no scrollbar (_base.scss).
+		left: calc((100% - var(--gutter, 0px)) / 2 + (min(var(--max), 100% - var(--gutter, 0px) - 42px) + 55px) / 4);
 		transform: translate(-50%, -50%);
 	}
 
@@ -111,7 +164,7 @@
 		animation: orb-arrive 1.4s var(--ease-out) backwards;
 	}
 
-	// Theme switch: sets in the west before the theme changes.
+	// Theme switch: sets in the west while the theme is already changing (see the end of this file for which one shows).
 	.orb-leaving & {
 		animation: orb-leave 0.6s cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
 	}
@@ -175,9 +228,26 @@ main,
 }
 
 // Pages with a sky of their own (the snow scenes, Blazing Sun in Space): no site sky and no big sun/moon behind them.
-html:has(main[data-own-sky]) {
-	.sky,
-	.theme-orb {
-		display: none;
-	}
+// Blazing Sun in Space has only its own stars (data-own-sky="dark"): the site's clouds drift over it; no big moon.
+// It has no light design: it is always in the dark theme (ThemeSwitcher.restore()), with no theme switch.
+html:has(main[data-own-sky="dark"]) .theme-menu {
+	display: none;
+}
+
+html:has(main[data-own-sky]) .theme-orb,
+html:has(main[data-own-sky]) .sky--stars,
+html:has(main[data-own-sky]:not([data-own-sky="dark"])) .sky {
+	display: none;
+}
+
+// A theme switch changes the theme at once, but the sun or moon that sets is the old theme's: while it leaves
+// (html.orb-leaving, ThemeOrb.js) the old one is shown and the new one is not yet.
+:root.orb-leaving.light .theme-orb[data-theme-only="dark"],
+:root.orb-leaving:not(.light) .theme-orb[data-theme-only="light"] {
+	display: grid !important; // over the rule that hides the other theme's things (_base.scss)
+}
+
+:root.orb-leaving.light .theme-orb[data-theme-only="light"],
+:root.orb-leaving:not(.light) .theme-orb[data-theme-only="dark"] {
+	display: none;
 }

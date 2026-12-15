@@ -47,6 +47,12 @@ final readonly class Stripe
         return str_starts_with($this->secret, 'sk_');
     }
 
+    /** Stripe's sandbox (a test key): only its test cards pay, and no money moves. */
+    public function isSandbox(): bool
+    {
+        return str_starts_with($this->secret, 'sk_test_');
+    }
+
     /** @return array<string, mixed> */
     public function customer(string $email): array
     {

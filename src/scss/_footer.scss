@@ -7,7 +7,8 @@
 	position: sticky;
 	bottom: 0;
 	z-index: 90;
-	padding: 18px 24px;
+	margin-right: calc(-1 * var(--gutter, 0px)); // as the header: over the scrollbar's room (_base.scss)
+	padding: 18px calc(24px + var(--gutter, 0px)) 18px 24px;
 	border-bottom-color: rgb(255 255 255 / 10%);
 	color: var(--muted);
 	font-size: 0.84rem;
@@ -19,19 +20,23 @@
 		gap: 20px;
 	}
 
-	// Name and company, and below them position and country.
+	// The site's name and its line, or on a CV its owner's name and job title.
 	&__owner {
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
 	}
 
+	// Products, Games and the legal pages: on a phone they wrap between the links, never inside one.
 	&__legal {
 		display: flex;
-		gap: 16px;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 4px 16px;
 
 		a {
 			color: inherit;
+			white-space: nowrap;
 
 			&:hover,
 			&[aria-current] {

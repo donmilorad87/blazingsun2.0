@@ -9,6 +9,7 @@ use BlazingSun\Api\Config\Config;
 use BlazingSun\Api\Database\Connection;
 use BlazingSun\Api\Mail\NoMailer;
 use BlazingSun\Api\Models\LoginFailures;
+use BlazingSun\Api\Models\Profiles;
 use BlazingSun\Api\Models\Users;
 use BlazingSun\Api\Models\ContentRepository;
 use BlazingSun\Api\Page\Assets;
@@ -20,6 +21,25 @@ use BlazingSun\Api\View\Templates;
 // Front controller for the public pages: / and /{iso2}/ (and chat/, video-chat/ under them) are rewritten here (root .htaccess, nginx, php -S router).
 // Deployed: public_html/api/page.php, so the built site is one level up. In the repo: server/public/page.php.
 $root = is_dir(__DIR__ . '/src') ? __DIR__ : dirname(__DIR__);
+
+// The slot machine and the roulette are documents of their own (templates/space), without the site around them: no
+// header, footer, sky or site bundle, only the game's stylesheet and script. The API's page controller renders them.
+$path = (string) parse_url(is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
+if (preg_match('~^/(?:[a-z]{2}/)?games/(slot|roulette(?:/(?:american|french|triple-zero|mini|admin))?)(/?)$~', $path, $game) === 1) {
+    if ($game[2] === '') {
+        // The game's links back (../) count on the closing slash.
+        header("Location: $path/", true, 301);
+        return;
+    }
+    $_SERVER['REQUEST_URI'] = '/api/space/page/' . ($game[1] === 'slot' ? 'slot-machine' : $game[1]);
+    require __DIR__ . '/index.php';
+    return;
+}
+// The settings were at /profile/: old links and bookmarks lead to the new address.
+if (preg_match('~^(/(?:[a-z]{2}/)?)profile/?$~', $path, $old) === 1) {
+    header("Location: {$old[1]}settings/", true, 301);
+    return;
+}
 
 require $root . '/src/autoload.php';
 
@@ -41,6 +61,17 @@ try {
         new PageRenderer(new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig')),
         $config->siteUrl(),
         (int) gmdate('Y'),
+        // An account's CV (/cv/{username}/): the account, its profile and its own content.
+        static function (string $username) use ($config): ?array {
+            $connection = new Connection($config);
+            $user = (new Users($connection))->byUsername($username);
+
+            return $user === null || !$user['active'] ? null : [
+                'user' => $user,
+                'profile' => (new Profiles($connection))->of($user['id']),
+                'content' => (new ContentRepository($connection, $user['id']))->snapshot(),
+            ];
+        },
     );
     // The logged-in account (same session and idle check as the API, routes/api.php): its name is rendered into the
     // header. Only when the browser sent the account cookie, so visitors cost no session or database work.

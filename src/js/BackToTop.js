@@ -35,6 +35,6 @@ export class BackToTop {
 
 	scrollToTop() {
 		window.scrollTo( { top: 0, behavior: REDUCED_MOTION.matches ? 'instant' : 'smooth' } );
-		this.focusTarget.focus( { preventScroll: true } );
+		this.focusTarget?.focus( { preventScroll: true } );
 	}
 }

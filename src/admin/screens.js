@@ -292,3 +292,33 @@ function shorten( from, to, distance ) {
 function truncate( text, max ) {
 	return text.length > max ? `${ text.slice( 0, max - 1 ) }…` : text;
 }
+
+/** The registered accounts, newest first (read only): who they are, whether they activated, and their CV once it is public. */
+export function usersScreen( app ) {
+	const status = h( 'p', { class: 'form__status', role: 'status', 'aria-live': 'polite', text: 'Loading…' } );
+	const body = h( 'tbody', {} );
+	const yesNo = ( value ) => ( value ? 'Yes' : 'No' );
+	app.api.users().then( ( { users } ) => {
+		status.textContent = `${ users.length } account${ users.length === 1 ? '' : 's' }`;
+		body.replaceChildren( ...users.map( ( user ) => h( 'tr', {},
+			h( 'th', { scope: 'row', text: user.username } ),
+			h( 'td', { text: user.email } ),
+			h( 'td', { text: yesNo( user.active ) } ),
+			h( 'td', { text: new Date( user.registered * 1000 ).toLocaleDateString() } ),
+			h( 'td', { text: user.credits.toLocaleString() } ),
+			h( 'td', {}, user.cv_published ? h( 'a', { href: `/cv/${ encodeURIComponent( user.username ) }/`, target: '_blank', rel: 'noopener', text: 'Open CV' } ) : 'Not public' ),
+		) ) );
+	} ).catch( ( error ) => {
+		console.warn( '[admin] could not load the accounts', error );
+		status.textContent = error.message;
+		status.classList.add( 'is-error' );
+	} );
+	return h( 'section', { class: 'form', 'aria-labelledby': 'users-title' },
+		h( 'h2', { id: 'users-title', class: 'form__title', text: 'Users' } ),
+		h( 'p', { class: 'form__intro', text: 'Everybody who registered on the site, newest first.' } ),
+		status,
+		h( 'div', { class: 'users' }, h( 'table', { class: 'users__table' },
+			h( 'thead', {}, h( 'tr', {}, [ 'Username', 'E-mail', 'Activated', 'Registered', 'Credits', 'CV' ].map( ( text ) => h( 'th', { scope: 'col', text } ) ) ) ),
+			body ) ),
+	);
+}

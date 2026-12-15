@@ -1190,6 +1190,21 @@ void main() {
 }
 `;
 
+// The nebula costs about a hundred noise lookups per pixel and barely moves, so it is drawn into a texture at a
+// fraction of the window, one horizontal strip per frame (an even cost, no heavy frame), and that texture is
+// stretched over the sky on every frame.
+const NEBULA_RESOLUTION_SCALE: number = 0.5;
+const NEBULA_STRIP_COUNT: number = 16;
+
+const NEBULA_BLIT_FRAGMENT_SHADER: string = `
+precision mediump float;
+varying vec2 v_uv;
+uniform sampler2D u_texture;
+void main() {
+  gl_FragColor = texture2D(u_texture, v_uv);
+}
+`;
+
 interface NebulaLocations {
   aPosition: number;
   uResolution: WebGLUniformLocation | null;
@@ -1345,6 +1360,13 @@ class BlazingStarfield {
   nebulaProgram: WebGLProgram | null;
   nebulaBuffer: WebGLBuffer | null;
   nebulaLocations: NebulaLocations | null;
+  nebulaBlitProgram: WebGLProgram | null;
+  nebulaBlitPosition: number;
+  nebulaTexture: WebGLTexture | null;
+  nebulaFramebuffer: WebGLFramebuffer | null;
+  nebulaWidth: number;
+  nebulaHeight: number;
+  nebulaFrame: number;
 
   handleResize: () => void;
   handleScroll: () => void;
@@ -1418,6 +1440,13 @@ class BlazingStarfield {
     this.nebulaProgram = null;
     this.nebulaBuffer = null;
     this.nebulaLocations = null;
+    this.nebulaBlitProgram = null;
+    this.nebulaBlitPosition = 0;
+    this.nebulaTexture = null;
+    this.nebulaFramebuffer = null;
+    this.nebulaWidth = 1;
+    this.nebulaHeight = 1;
+    this.nebulaFrame = 0;
 
     this.handleResize = this._handleResize.bind(this);
     this.handleScroll = this._handleScroll.bind(this);
@@ -1755,11 +1784,48 @@ class BlazingStarfield {
         -1, -1, 1, -1, -1, 1,
         -1, 1, 1, -1, 1, 1,
       ]), gl.STATIC_DRAW);
+      this.initNebulaTarget(gl);
     }
 
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** The texture the nebula is drawn into, and the program that stretches it over the sky. */
+  initNebulaTarget(gl: WebGLRenderingContext): void {
+    this.nebulaBlitProgram = createProgram(gl, NEBULA_VERTEX_SHADER, NEBULA_BLIT_FRAGMENT_SHADER);
+    this.nebulaTexture = gl.createTexture();
+    this.nebulaFramebuffer = gl.createFramebuffer();
+    if (!this.nebulaBlitProgram || !this.nebulaTexture || !this.nebulaFramebuffer) {
+      console.warn("[slotm] Nebula texture unavailable; the nebula is not drawn");
+      this.nebulaBlitProgram = null;
+      return;
+    }
+    this.nebulaBlitPosition = gl.getAttribLocation(this.nebulaBlitProgram, "a_position");
+    gl.bindTexture(gl.TEXTURE_2D, this.nebulaTexture);
+    // Not a power of two: WebGL 1 needs clamped edges and no mipmaps.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.nebulaFramebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.nebulaTexture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.resizeNebulaTarget();
+  }
+
+  /** Sizes the nebula's texture to the canvas; the next frame draws it anew. */
+  resizeNebulaTarget(): void {
+    const gl: WebGLRenderingContext | null = this.gl;
+    if (!gl || !this.nebulaBlitProgram) {
+      return;
+    }
+    this.nebulaWidth = Math.max(1, Math.round(this.canvas.width * NEBULA_RESOLUTION_SCALE));
+    this.nebulaHeight = Math.max(1, Math.round(this.canvas.height * NEBULA_RESOLUTION_SCALE));
+    gl.bindTexture(gl.TEXTURE_2D, this.nebulaTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, this.nebulaWidth, this.nebulaHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    this.nebulaFrame = 0;
   }
 
   setSettings(nextSettings: Partial<StarSettings> = {}): void {
@@ -1924,6 +1990,7 @@ class BlazingStarfield {
     if (this.gl) {
       this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     }
+    this.resizeNebulaTarget();
 
     this._handleScroll();
   }
@@ -2450,12 +2517,44 @@ class BlazingStarfield {
     gl.drawArrays(gl.POINTS, 0, this.movingCount);
   }
 
+  /** Stretches the nebula's texture over the sky, after drawing one more strip of it anew. */
   drawNebula(timeSec: number): void {
+    const gl: WebGLRenderingContext | null = this.gl;
+    if (!gl || !this.nebulaBlitProgram || !this.nebulaBuffer || this.settings.nebulaOpacity <= 0) {
+      return;
+    }
+
+    this.renderNebulaTexture(timeSec);
+    this.nebulaFrame += 1;
+
+    gl.useProgram(this.nebulaBlitProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.nebulaBuffer);
+    gl.enableVertexAttribArray(this.nebulaBlitPosition);
+    gl.vertexAttribPointer(this.nebulaBlitPosition, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, this.nebulaTexture);
+
+    // Additive blend so nebula glows over the black background
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    // Restore normal alpha blend for stars
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  renderNebulaTexture(timeSec: number): void {
     const gl: WebGLRenderingContext | null = this.gl;
     if (!gl || !this.nebulaProgram || !this.nebulaLocations || !this.nebulaBuffer) {
       return;
     }
 
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.nebulaFramebuffer);
+    gl.viewport(0, 0, this.nebulaWidth, this.nebulaHeight);
+    gl.disable(gl.BLEND); // the texture keeps the shader's colour and alpha as they are
+    // The first frame after a resize draws the whole texture; every later one, the next strip.
+    if (this.nebulaFrame > 0) {
+      const stripHeight: number = Math.ceil(this.nebulaHeight / NEBULA_STRIP_COUNT);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, (this.nebulaFrame % NEBULA_STRIP_COUNT) * stripHeight, this.nebulaWidth, stripHeight);
+    }
     gl.useProgram(this.nebulaProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.nebulaBuffer);
 
@@ -2481,11 +2580,11 @@ class BlazingStarfield {
     gl.uniform3f(this.nebulaLocations.uColor3, c3[0], c3[1], c3[2]);
     gl.uniform3f(this.nebulaLocations.uColor4, c4[0], c4[1], c4[2]);
 
-    // Additive blend so nebula glows over the black background
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
-    // Restore normal alpha blend for stars
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.enable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
   drawStars(): void {
@@ -3674,13 +3773,18 @@ function initBlazingBackground(): void {
   bindRingControlPanel();
   ensureCrawlConfigButton();
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
+  // The sky is drawn while the page is seen, and not in the site's light theme (html.light: the page is clear there).
+  const root: HTMLElement = document.documentElement;
+  const syncRunning = (): void => {
+    if (document.hidden || root.classList.contains("light")) {
       starfield.stop();
       return;
     }
     starfield.start();
-  });
+  };
+  document.addEventListener("visibilitychange", syncRunning);
+  new MutationObserver(syncRunning).observe(root, { attributes: true, attributeFilter: ["class"] });
+  syncRunning();
 
   document.addEventListener("slotm:win", () => {
     starfield.triggerWin();

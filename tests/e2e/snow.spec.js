@@ -84,7 +84,7 @@ test( 'pages with their own sky hide the site sky and its big sun/moon; other pa
 	await page.goto( '/snow/' );
 	await page.locator( '.site-footer a[href$="/terms/"]' ).click();
 	await expect( page ).toHaveURL( /\/terms\/$/ );
-	await expect( page.locator( '.sky--stars, .sky--clouds' ).filter( { visible: true } ) ).toHaveCount( 1 );
+	await expect( page.locator( '.sky--clouds' ) ).toBeVisible();
 	await page.goBack();
 	await expect( page.locator( '#snow' ) ).toBeVisible();
 	await expect( page.locator( '.sky' ).filter( { visible: true } ) ).toHaveCount( 0 );

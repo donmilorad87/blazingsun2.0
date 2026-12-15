@@ -1030,6 +1030,8 @@ export class SlotMachine {
   webglTextureWidth: number;
   webglTextureHeight: number;
   maxSpinnerRenderDpr: number;
+  symbolSprites: Map<string, { canvas: HTMLCanvasElement; width: number; height: number; fontPx: number }>;
+  badgeGlowSprites: Map<string, HTMLCanvasElement>;
   canvasWidth: number;
   canvasHeight: number;
   reelBorderColor: string;
@@ -1150,6 +1152,8 @@ export class SlotMachine {
     this.webglTextureWidth = 0;
     this.webglTextureHeight = 0;
     this.maxSpinnerRenderDpr = 1.25;
+    this.symbolSprites = new Map();
+    this.badgeGlowSprites = new Map();
     this.canvasWidth = 0;
     this.canvasHeight = 0;
     this.reelBorderColor = 'rgba(245, 218, 118, 0.8)';
@@ -1876,6 +1880,58 @@ export class SlotMachine {
     };
   }
 
+  /**
+   * Draws a reel symbol (outline, fill and glow) centred on (0, y) of the current transform. The glowing text is
+   * drawn once into a small picture and kept; every cell of every frame then only copies that picture. Drawing it
+   * as text each time was about a hundred glowing text draws a frame, the slowest part of a frame (worst with emoji).
+   */
+  drawSymbolSprite(ctx: CanvasRenderingContext2D, symbolText: string, fontPx: number, lineWidth: number, y: number = 0): void {
+    const SIZE_STEP_PX = 4; // one picture serves the sizes around it, scaled by at most a few percent
+    const SHARPNESS = 2; // drawn larger than shown, so it stays sharp under the reels' transforms
+    const GLOW_PX = 20;
+    const MAX_SPRITES = 256;
+    const spriteFontPx = Math.max(SIZE_STEP_PX, Math.round(fontPx / SIZE_STEP_PX) * SIZE_STEP_PX);
+    const spriteLineWidth = Math.round(lineWidth * 4) / 4;
+    const { symbolFillColor, symbolStrokeColor, symbolGlowColor } = this.ringSettings;
+    const key = [symbolText, spriteFontPx, spriteLineWidth, symbolFillColor, symbolStrokeColor, symbolGlowColor].join('|');
+    let sprite = this.symbolSprites.get(key);
+    if (!sprite) {
+      const font = `700 ${spriteFontPx}px "Lucida Sans Unicode", "Lucida Grande", sans-serif`;
+      const canvas = document.createElement('canvas');
+      const spriteCtx = canvas.getContext('2d');
+      if (!spriteCtx) {
+        return;
+      }
+      spriteCtx.font = font;
+      const margin = GLOW_PX * 1.5 + spriteLineWidth;
+      const width = Math.ceil(spriteCtx.measureText(symbolText).width + margin * 2);
+      const height = Math.ceil(spriteFontPx * 1.4 + margin * 2);
+      canvas.width = width * SHARPNESS;
+      canvas.height = height * SHARPNESS;
+      spriteCtx.scale(SHARPNESS, SHARPNESS);
+      spriteCtx.font = font; // (resizing the canvas reset it)
+      spriteCtx.textAlign = 'center';
+      spriteCtx.textBaseline = 'middle';
+      spriteCtx.fillStyle = symbolFillColor;
+      spriteCtx.strokeStyle = symbolStrokeColor;
+      spriteCtx.lineWidth = spriteLineWidth;
+      spriteCtx.shadowColor = symbolGlowColor;
+      spriteCtx.shadowBlur = GLOW_PX * SHARPNESS; // (a shadow is not scaled with the drawing)
+      spriteCtx.strokeText(symbolText, width / 2, height / 2);
+      spriteCtx.fillText(symbolText, width / 2, height / 2);
+      if (this.symbolSprites.size >= MAX_SPRITES) {
+        this.symbolSprites.clear(); // other symbol sets, sizes or colours: they are drawn again when needed
+      }
+      sprite = { canvas, width, height, fontPx: spriteFontPx };
+      this.symbolSprites.set(key, sprite);
+    }
+    const scale = fontPx / sprite.fontPx;
+    const [width, height] = [sprite.width * scale, sprite.height * scale];
+    ctx.shadowColor = 'transparent'; // the glow is in the picture
+    ctx.shadowBlur = 0;
+    ctx.drawImage(sprite.canvas, -width / 2, y - height / 2, width, height);
+  }
+
   getSymbolFontSizePx(baseCellHeight: number, symbol: SymbolValue): number {
     const text = String(symbol ?? '');
     const charCount = text.length;
@@ -2193,13 +2249,10 @@ export class SlotMachine {
     woodGradient.addColorStop(0.46, woodMid);
     woodGradient.addColorStop(1, woodBottom);
 
+    this.drawBadgeGlow(ctx, { minX, minY, width, height }, depth > 0.5 ? 'rgba(225, 173, 64, 0.9)' : 'rgba(198, 148, 50, 0.88)');
     ctx.save();
     this.drawRoundedQuadPath(points, cornerRadius);
     ctx.fillStyle = woodGradient;
-    ctx.shadowColor = depth > 0.5 ? 'rgba(225, 173, 64, 0.9)' : 'rgba(198, 148, 50, 0.88)';
-    ctx.shadowBlur = 20;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
     ctx.fill();
     ctx.restore();
 
@@ -2211,6 +2264,47 @@ export class SlotMachine {
     ctx.lineCap = 'round';
     ctx.stroke();
     ctx.restore();
+  }
+
+  /**
+   * The soft glow around a wood badge, under it. A blurred shadow drawn for every badge of every frame was the
+   * slowest drawing left in a frame; the glow of a diamond this size is drawn once, kept as a picture and copied.
+   */
+  drawBadgeGlow(ctx: CanvasRenderingContext2D, box: { minX: number; minY: number; width: number; height: number }, color: string): void {
+    const SIZE_STEP_PX = 8; // one picture serves the sizes around it, stretched by a few pixels
+    const GLOW_PX = 20;
+    const MARGIN_PX = GLOW_PX * 2; // room for the glow around the diamond
+    const FAR_PX = 4096; // the diamond itself is drawn off the picture: only its shadow falls on it
+    const MAX_SPRITES = 128;
+    const spriteWidth = Math.max(SIZE_STEP_PX, Math.round(box.width / SIZE_STEP_PX) * SIZE_STEP_PX);
+    const spriteHeight = Math.max(SIZE_STEP_PX, Math.round(box.height / SIZE_STEP_PX) * SIZE_STEP_PX);
+    const key = `${color}|${spriteWidth}|${spriteHeight}`;
+    let sprite = this.badgeGlowSprites.get(key);
+    if (!sprite) {
+      sprite = document.createElement('canvas');
+      sprite.width = spriteWidth + MARGIN_PX * 2;
+      sprite.height = spriteHeight + MARGIN_PX * 2;
+      const spriteCtx = sprite.getContext('2d');
+      if (!spriteCtx) {
+        return;
+      }
+      spriteCtx.shadowColor = color;
+      spriteCtx.shadowBlur = GLOW_PX;
+      spriteCtx.shadowOffsetX = FAR_PX;
+      spriteCtx.fillStyle = 'rgba(0, 0, 0, 0.96)'; // as opaque as the wood, whose shadow this is
+      spriteCtx.beginPath();
+      spriteCtx.moveTo(MARGIN_PX + spriteWidth / 2 - FAR_PX, MARGIN_PX);
+      spriteCtx.lineTo(MARGIN_PX + spriteWidth - FAR_PX, MARGIN_PX + spriteHeight / 2);
+      spriteCtx.lineTo(MARGIN_PX + spriteWidth / 2 - FAR_PX, MARGIN_PX + spriteHeight);
+      spriteCtx.lineTo(MARGIN_PX - FAR_PX, MARGIN_PX + spriteHeight / 2);
+      spriteCtx.closePath();
+      spriteCtx.fill();
+      if (this.badgeGlowSprites.size >= MAX_SPRITES) {
+        this.badgeGlowSprites.clear(); // other sizes or colours: they are drawn again when needed
+      }
+      this.badgeGlowSprites.set(key, sprite);
+    }
+    ctx.drawImage(sprite, box.minX - MARGIN_PX, box.minY - MARGIN_PX, box.width + MARGIN_PX * 2, box.height + MARGIN_PX * 2);
   }
 
   drawNeonDiamondBadge(points: Point2D[], highlightStrength: number = 1, depthWeight: number = 0.5): void {
@@ -2912,17 +3006,7 @@ export class SlotMachine {
       }
     }
     const symbolText = String(symbol ?? '');
-    ctx.font = `700 ${this.getSymbolFontSizePx(symbolCellHeight, symbolText)}px "Lucida Sans Unicode", "Lucida Grande", sans-serif`;
-    ctx.fillStyle = this.ringSettings.symbolFillColor;
-    ctx.strokeStyle = this.ringSettings.symbolStrokeColor;
-    ctx.lineWidth = Math.max(0.8, symbolCellHeight * 0.028);
-    ctx.shadowColor = this.ringSettings.symbolGlowColor;
-    ctx.shadowBlur = 20;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-    const symbolTextY = 0;
-    ctx.strokeText(symbolText, 0, symbolTextY);
-    ctx.fillText(symbolText, 0, symbolTextY);
+    this.drawSymbolSprite(ctx, symbolText, this.getSymbolFontSizePx(symbolCellHeight, symbolText), Math.max(0.8, symbolCellHeight * 0.028));
     ctx.restore();
 
     // Restore camera yaw if it was overridden for precomputed edges.
@@ -3015,16 +3099,7 @@ export class SlotMachine {
     ctx.translate(centerX, centerY);
     ctx.scale(projectedWidth / baseCellWidth, projectedHeight / baseCellHeight);
     const symbolText = String(symbol ?? '');
-    ctx.font = `700 ${this.getSymbolFontSizePx(baseCellHeight, symbolText)}px "Lucida Sans Unicode", "Lucida Grande", sans-serif`;
-    ctx.fillStyle = this.ringSettings.symbolFillColor;
-    ctx.strokeStyle = this.ringSettings.symbolStrokeColor;
-    ctx.lineWidth = Math.max(0.9, baseCellHeight * 0.03);
-    ctx.shadowColor = this.ringSettings.symbolGlowColor;
-    ctx.shadowBlur = 20;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.strokeText(symbolText, 0, 0);
-    ctx.fillText(symbolText, 0, 0);
+    this.drawSymbolSprite(ctx, symbolText, this.getSymbolFontSizePx(baseCellHeight, symbolText), Math.max(0.9, baseCellHeight * 0.03));
     ctx.restore();
   }
 

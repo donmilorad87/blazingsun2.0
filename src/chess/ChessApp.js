@@ -20,15 +20,6 @@ const ARROWS = { ArrowRight: [ 1, 0 ], ArrowLeft: [ -1, 0 ], ArrowDown: [ 0, 1 ]
 // Static markup only: every value from the user or the server is added later with textContent.
 const TEMPLATE = `
 	<p class="chat__status" role="status" aria-live="polite" data-status></p>
-	<section class="chat__panel" aria-labelledby="chess-login-title" data-view="auth" hidden>
-		<h2 id="chess-login-title">Log in to play</h2>
-		<p>Chess is played between two Blazing Sun accounts.</p>
-		<div class="chat__actions">
-			<a class="chat__button chat__button--primary" href="/login/?next=/games/chess/">Log in</a>
-			<a class="chat__button" href="/register/?next=/games/chess/">Register</a>
-			<a class="chat__button" href="/games/">All games</a>
-		</div>
-	</section>
 	<div class="chess__lobby" data-view="lobby" hidden>
 		<nav class="chess__back" aria-label="Site"><a class="chat__button" href="/games/">← All games</a></nav>
 		<section class="chat__panel" aria-labelledby="chess-create-title">
@@ -149,11 +140,7 @@ export class ChessApp {
 	 */
 	async #open() {
 		if ( ! ( await this.api.session() ).user ) {
-			// Logging in leads back to this address, room and all.
-			this.root.querySelectorAll( '[data-view="auth"] a[href*="next="]' ).forEach( ( link ) => {
-				link.href = link.href.replace( /next=.*$/, `next=${ encodeURIComponent( window.location.pathname ) }` );
-			} );
-			this.#show( 'auth' );
+			Page.toLogin(); // playing needs the account; logging in leads back to this address, room and all
 			return;
 		}
 		const room = ChessApp.#roomInAddress();
@@ -202,7 +189,7 @@ export class ChessApp {
 		const message = error.message || 'Something went wrong';
 		if ( error.status === 401 ) {
 			this.#stop();
-			this.#show( 'auth' );
+			Page.toLogin();
 		} else if ( this.room && ( error.status === 403 || error.status === 404 ) ) {
 			this.#leave( message );
 			return;

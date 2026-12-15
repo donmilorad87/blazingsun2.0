@@ -12,7 +12,7 @@ final readonly class Config
     private const array REQUIRED_DB_KEYS = ['host', 'port', 'name', 'user', 'password'];
 
     /** dist: the built site; uploads: admin uploads; cache: rendered pages; hot: the Vite dev-server file; chat: chat room files; mail: e-mails written to disk when no SMTP server is configured; roulette: the roulette's saved physics settings. */
-    private const array PATHS = ['dist', 'uploads', 'cache', 'hot', 'chat', 'dominoes', 'chess', 'jamb', 'hub', 'mail', 'roulette'];
+    private const array PATHS = ['dist', 'uploads', 'cache', 'hot', 'chat', 'dominoes', 'chess', 'jamb', 'hub', 'mail', 'roulette', 'weather'];
 
     private const array MAIL_KEYS = ['host', 'port', 'username', 'password', 'from_address', 'from_name'];
 
@@ -23,6 +23,7 @@ final readonly class Config
      * @param array<string, string> $mail SMTP settings, see MAIL_KEYS; an empty host means "do not send"
      * @param array{secret: string, webhook_secret: string} $stripe empty strings: the wallet takes no payments
      * @param array{username: string, password_hash: string} $rouletteAdmin the roulette's admin (/games/roulette/admin); empty: off
+     * @param string $weatherKey the OpenWeatherMap API key of /weather/; empty: no forecast
      */
     private function __construct(
         private array $db,
@@ -33,6 +34,7 @@ final readonly class Config
         private array $mail,
         private array $stripe,
         private array $rouletteAdmin,
+        private string $weatherKey,
     ) {
     }
 
@@ -66,6 +68,7 @@ final readonly class Config
         $mail = is_array($values['mail'] ?? null) ? $values['mail'] : [];
         $stripe = is_array($values['stripe'] ?? null) ? $values['stripe'] : [];
         $rouletteAdmin = is_array($values['roulette_admin'] ?? null) ? $values['roulette_admin'] : [];
+        $weather = is_array($values['weather'] ?? null) ? $values['weather'] : [];
 
         return new self(
             array_map(static fn (mixed $value): string => (string) $value, array_intersect_key($db, array_flip(self::REQUIRED_DB_KEYS))),
@@ -76,6 +79,7 @@ final readonly class Config
             array_map(static fn (string $key): string => self::string(is_int($mail[$key] ?? null) ? (string) $mail[$key] : ($mail[$key] ?? null), ''), array_combine(self::MAIL_KEYS, self::MAIL_KEYS)),
             ['secret' => self::string($stripe['secret'] ?? null, ''), 'webhook_secret' => self::string($stripe['webhook_secret'] ?? null, '')],
             ['username' => self::string($rouletteAdmin['username'] ?? null, ''), 'password_hash' => self::string($rouletteAdmin['password_hash'] ?? null, '')],
+            self::string($weather['key'] ?? null, ''),
         );
     }
 
@@ -162,6 +166,12 @@ final readonly class Config
             'from_address' => $this->mail['from_address'] !== '' ? $this->mail['from_address'] : $this->mail['username'],
             'from_name' => $this->mail['from_name'] !== '' ? $this->mail['from_name'] : 'Blazing Sun',
         ];
+    }
+
+    /** The OpenWeatherMap API key of /weather/; empty: the page says the forecast is not set up. */
+    public function weatherKey(): string
+    {
+        return $this->weatherKey;
     }
 
     /** Stripe secret key (sk_…) for the wallet of Blazing Sun in Space; empty: no payments. */

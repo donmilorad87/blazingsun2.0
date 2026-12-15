@@ -31,6 +31,14 @@ export class Page {
 		document.addEventListener( Page.SHOWN, run );
 	}
 
+	/**
+	 * A page that needs the account sends a visitor to the login page, which also leads to the registration; logging
+	 * in leads back to the open address.
+	 */
+	static toLogin() {
+		Page.visit( `/login/?next=${ window.location.pathname }`, true );
+	}
+
 	/** Opens an address of this site without a reload (with one, when the router is not running). */
 	static visit( url, replace = false ) {
 		const unhandled = document.dispatchEvent( new CustomEvent( Page.VISIT, { detail: { url, replace }, cancelable: true } ) );

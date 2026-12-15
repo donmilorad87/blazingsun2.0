@@ -14,7 +14,7 @@ if ($path === '/api' || str_starts_with($path, '/api/')) {
     require __DIR__ . '/public/index.php';
     return true;
 }
-if (preg_match('~^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow)/?)?$~', $path) === 1) {
+if (preg_match('~^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|settings|settings/wallet|settings/cv|cv/[A-Za-z0-9_-]+|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow|weather)/?)?$~', $path) === 1) {
     require __DIR__ . '/public/page.php';
     return true;
 }
@@ -33,34 +33,36 @@ if (str_starts_with($path, '/uploads/')) {
     readfile($file);
     return true;
 }
-// Blazing Sun Old (the 2019 project, built into dist/old): as old/.htaccess and nginx serve it.
-if ($path === '/old') {
-    header('Location: /old/', true, 301);
-    return true;
+// The old projects' first addresses here (/old/, /slotm/): links and activation e-mails that still use them.
+foreach (['/old' => '/legacy/blazing-sun', '/slotm' => '/legacy/slot-machine', '/legacy/blazing-sun' => '/legacy/blazing-sun', '/legacy/slot-machine' => '/legacy/slot-machine'] as $from => $to) {
+    $moved = $from !== $to && str_starts_with($path, $from . '/');
+    if ($path === $from || $moved) {
+        $query = (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_QUERY);
+        header('Location: ' . $to . '/' . ($moved ? substr($path, strlen($from) + 1) : '') . ($query !== '' ? '?' . $query : ''), true, 301);
+        return true;
+    }
 }
-if (str_starts_with($path, '/old/')) {
-    $old = dirname(__DIR__) . '/dist/old';
-    if (str_starts_with($path, '/old/core')) {
+// Blazing Sun Old (the 2019 project, built into dist/legacy/blazing-sun): as old/.htaccess and nginx serve it.
+if (str_starts_with($path, '/legacy/blazing-sun/')) {
+    $old = dirname(__DIR__) . '/dist/legacy/blazing-sun';
+    $inside = substr($path, strlen('/legacy/blazing-sun'));
+    if (str_starts_with($inside, '/core')) {
         http_response_code(404);
         return true;
     }
-    if ($path === '/old/controller.php' || $path === '/old/ajax.php') {
-        require $old . substr($path, strlen('/old'));
+    if ($inside === '/controller.php' || $inside === '/ajax.php') {
+        require $old . $inside;
         return true;
     }
-    if (is_file($old . substr($path, strlen('/old'))) && !str_contains($path, '..')) {
+    if (is_file($old . $inside) && !str_contains($path, '..')) {
         return false;
     }
     readfile($old . '/index.html');
     return true;
 }
-// Slot Machine Old (2020, built into dist/slotm): static files and its own controller.php.
-if ($path === '/slotm') {
-    header('Location: /slotm/', true, 301);
-    return true;
-}
-if ($path === '/slotm/controller.php') {
-    require dirname(__DIR__) . '/dist/slotm/controller.php';
+// Slot Machine Old (2020, built into dist/legacy/slot-machine): static files and its own controller.php.
+if ($path === '/legacy/slot-machine/controller.php') {
+    require dirname(__DIR__) . '/dist/legacy/slot-machine/controller.php';
     return true;
 }
 if ($path === '/adminportal') {

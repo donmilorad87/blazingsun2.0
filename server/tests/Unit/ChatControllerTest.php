@@ -44,6 +44,7 @@ final class ChatControllerTest extends TestCase
         $router->add('GET', '/chat/rooms', $chat->rooms(...));
         $router->add('POST', '/chat/enter', $chat->enter(...));
         $router->add('GET', '/chat/poll', $chat->poll(...));
+        $router->add('POST', '/chat/send', $chat->send(...));
         $router->add('POST', '/chat/signal', $chat->signal(...));
         $router->add('POST', '/chat/leave', $chat->leave(...));
 
@@ -77,6 +78,27 @@ final class ChatControllerTest extends TestCase
         self::assertSame(200, $poll->status());
         self::assertSame([['id' => $created->payload()['peer'], 'nick' => 'Ana']], $poll->payload()['peers']);
         self::assertSame([['from' => $created->payload()['peer'], 'data' => 'offer']], $poll->payload()['signals']);
+    }
+
+    public function testAMessageIsSentToTheRoomAndTheOthersGetItWhenTheyAsk(): void
+    {
+        $room = ['kind' => 'chat', 'room' => 'Lobby'];
+        self::post($this->ana, 'enter', [...$room, 'nick' => 'Ana', 'verifier' => '', 'create' => true]);
+        self::post($this->bob, 'enter', [...$room, 'nick' => 'Bob', 'verifier' => '', 'create' => false]);
+
+        self::assertSame(['id' => 1], self::post($this->ana, 'send', [...$room, 'text' => 'Hello <b>Bob</b>'])->payload());
+        self::assertSame([['id' => 1, 'nick' => 'Ana', 'text' => 'Hello <b>Bob</b>', 'at' => 1_000_000]], self::get($this->bob, 'poll?kind=chat&room=Lobby&after=0')->payload()['messages']);
+        self::assertSame([], self::get($this->bob, 'poll?kind=chat&room=Lobby&after=1')->payload()['messages']);
+        self::assertSame([], self::get($this->ana, 'poll?kind=chat&room=Lobby')->payload()['messages'], 'not the sender\'s own');
+
+        foreach (['', '   ', str_repeat('x', 12_001), ['text']] as $text) {
+            self::assertSame(422, self::post($this->ana, 'send', [...$room, 'text' => $text])->status());
+        }
+        self::assertSame(422, self::get($this->bob, 'poll?kind=chat&room=Lobby&after=-1')->status());
+        self::assertSame(422, self::get($this->bob, 'poll?kind=chat&room=Lobby&after=abc')->status());
+        // After leaving, and for a browser that never entered, the room is closed.
+        self::post($this->bob, 'leave', $room);
+        self::assertSame(410, self::post($this->bob, 'send', [...$room, 'text' => 'still here?'])->status());
     }
 
     public function testTheSessionRemembersRoomNamesAlsoAfterLeaving(): void

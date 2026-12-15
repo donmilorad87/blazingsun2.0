@@ -36,10 +36,10 @@ test( 'dominoes: two accounts play in a room with a password, and the game waits
 	const hand = ( page ) => page.locator( '[data-hand] button' );
 	const turn = ( page ) => page.locator( '[data-turn]' );
 
-	// Visitors are asked to log in.
+	// Visitors are sent to the login page, which leads back to the game.
 	const visitor = await ( await browser.newContext() ).newPage();
 	await visitor.goto( '/games/dominoes/' );
-	await expect( visitor.getByRole( 'heading', { name: 'Log in to play' } ) ).toBeVisible();
+	await expect( visitor ).toHaveURL( /\/login\/\?next=\/games\/dominoes\/$/ );
 
 	const create = ana.getByRole( 'region', { name: 'New game' } );
 	await expect( create.getByLabel( 'Dominoes' ) ).toHaveValue( '6' );

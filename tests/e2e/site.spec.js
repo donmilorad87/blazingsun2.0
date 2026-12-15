@@ -19,10 +19,13 @@ test.afterEach( async ( { page } ) => {
 
 test( 'renders the hero and every section', async ( { page } ) => {
 	await expect( page ).toHaveTitle( 'Milorad Đuković | Blazing Sun' );
-	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Building digital systems' );
-	for ( const id of [ 'about', 'stack', 'experience', 'projects', 'cv-highlights', 'contact' ] ) {
-		await expect( page.locator( `#${ id }` ) ).toBeAttached();
-	}
+	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Made by hand.' );
+	// A showcase of the products and the games, not a CV.
+	await expect( page.locator( '#products .products__card' ).first() ).toContainText( 'Chat' );
+	await expect( page.locator( '#games .products__card' ) ).toHaveCount( 12 );
+	await expect( page.locator( '#about, #stack, #experience, #projects, #cv-highlights, #contact, .site-nav__links' ) ).toHaveCount( 0 );
+	await expect( page.locator( '.site-footer__owner' ) ).toContainText( `© 2015 - ${ new Date().getFullYear() } Blazing Sun` );
+	await expect( page.locator( '.site-footer' ).getByRole( 'link' ) ).toHaveText( [ 'Products', 'Games', 'Terms and Conditions', 'Privacy Policy' ] );
 } );
 
 test( 'Person schema has a photo that is served from the site', async ( { page, request } ) => {
@@ -62,6 +65,9 @@ test( 'theme toggle switches to Blazing Sun and remembers it', async ( { page } 
 	await expect.poll( () => page.locator( '.theme-orb:visible img' ).evaluate( ( img ) => img.currentSrc ) ).toMatch( /\/sun-\d+\.webp$/ );
 	await expect( page.locator( '.sky--clouds' ) ).toBeVisible();
 	await expect( page.locator( '.sky--stars' ) ).toBeHidden();
+	// The stars are for the night only: in the light theme their canvas holds no bitmap. The clouds are in both.
+	const canvasWidth = ( selector ) => page.locator( selector ).evaluate( ( canvas ) => canvas.width );
+	await expect.poll( () => canvasWidth( '.sky--stars' ) ).toBe( 0 );
 
 	await page.reload();
 	await expect( page.locator( 'html' ) ).toHaveClass( /\blight\b/ );
@@ -77,10 +83,9 @@ test( 'language picker links to each language’s own page', async ( { page } ) 
 
 	await expect( page ).toHaveURL( /\/sr\/$/ );
 	await expect( page.locator( 'html' ) ).toHaveAttribute( 'lang', 'sr' );
-	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Gradimo digitalne sisteme' );
-	await expect( page.locator( '#contact h2' ) ).toHaveText( 'Hajde da izgradimo nešto ozbiljno.' );
+	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Napravljeno ručno.' );
 	await expect( current ).toHaveAttribute( 'aria-label', 'Srpski' );
-	await expect( page.locator( '.site-nav__links a' ).first() ).toHaveText( 'O meni' );
+	await expect( page.locator( '#products a[href="/sr/chat/"]' ) ).toHaveText( 'Chat' );
 } );
 
 test( 'language menu closes with Escape and on outside click', async ( { page } ) => {

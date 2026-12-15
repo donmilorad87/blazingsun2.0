@@ -98,7 +98,7 @@ export class LoginApp {
 	#next() {
 		const next = new URLSearchParams( this.location.search ).get( 'next' ) || '';
 		// Only a path on this site: never a full or protocol-relative address from the link.
-		return /^\/[a-z0-9/-]*$/i.test( next ) && ! next.startsWith( '//' ) ? next : '/profile/';
+		return /^\/[a-z0-9/-]*$/i.test( next ) && ! next.startsWith( '//' ) ? next : '/settings/';
 	}
 
 	async #load() {

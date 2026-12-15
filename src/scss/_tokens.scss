@@ -6,6 +6,7 @@ $breakpoint-phone: 650px;
 // Measured from the source images (alpha edge, median over 360 directions, so the sun's flares do not count):
 $sun-disc: 0.697; // sun body diameter / image width
 $moon-disc: 0.793; // moon disc diameter / image width
+$moon-shadow: rgb(3 5 12 / 93%); // the moon's dark side: not quite black, it is still faintly there, as in the sky
 $orb-glow-inset: 50px; // the glow circle's edge sits this far inside the disc, so only the soft blur shows
 $sun-disc-offset-x: -0.0129; // the sun body sits 1.29% (of the image width) left of the image centre
 
@@ -29,8 +30,15 @@ $sun-disc-offset-x: -0.0129; // the sun body sits 1.29% (of the image width) lef
 	--copy: #d2d8e3;
 	--tag-text: #cbd2df;
 	--nav-link: var(--muted);
-	--page-bg:
-		radial-gradient(circle at 78% 24%, rgb(255 139 43 / 20%), transparent 25%),
+	--space-frame-bg: #141718; // Blazing Sun in Space: the night behind its stars
+	// Both skies are always there: the light one fades in over the dark one when the theme changes (_base.scss).
+	--page-bg-light: linear-gradient(135deg, #dff6ff 0%, #9ed4f5 48%, #eefbff 100%);
+
+	// Night clouds are dark and nearly solid: no star shows through one, the moon only as a faint light.
+	// They are lit by the moon: bright under a full moon, nearly lost in the dark under a new one.
+	--clouds-opacity: calc(0.9 + 0.06 * var(--moon-glow, 1));
+	--clouds-brightness: calc(0.14 + 0.28 * var(--moon-glow, 1));
+	--page-bg-dark:
 		radial-gradient(circle at 12% 72%, rgb(116 61 255 / 17%), transparent 30%),
 		#07080c;
 
@@ -68,7 +76,7 @@ $sun-disc-offset-x: -0.0129; // the sun body sits 1.29% (of the image width) lef
 	--logo-scale: 0.94;
 
 	// The moon glows pure white.
-	--orb-glow: 0 0 30px 46px rgb(255 255 255), 0 0 80px 62px rgb(255 255 255 / 55%), 0 0 170px 92px rgb(255 255 255 / 25%);
+	--orb-glow: 0 0 24px 44px rgb(255 255 255 / 55%), 0 0 64px 52px rgb(255 255 255 / 18%); // moonlight: a thin halo
 }
 
 :root.light {
@@ -83,7 +91,9 @@ $sun-disc-offset-x: -0.0129; // the sun body sits 1.29% (of the image width) lef
 	--copy: var(--text);
 	--tag-text: #173a52;
 	--nav-link: #244e69;
-	--page-bg: linear-gradient(135deg, #dff6ff 0%, #9ed4f5 48%, #eefbff 100%);
+	--clouds-opacity: 0.92; // each cloud has its own transparency (CloudLayer.js)
+	--clouds-brightness: 1;
+	--space-frame-bg: transparent; // Blazing Sun in Space: the site's bright sky shows through its frame
 	--glass-bg: rgb(255 255 255 / 6%);
 	--glass-border: rgb(255 255 255 / 45%);
 	--glass-shadow: inset 0 1px 0 rgb(255 255 255 / 55%), 0 24px 48px -30px rgb(16 40 61 / 35%);

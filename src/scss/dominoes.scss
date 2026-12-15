@@ -61,11 +61,6 @@ body:has([data-dominoes]) {
 			display: none;
 		}
 	}
-
-	[data-view="auth"] {
-		width: min(560px, calc(100% - 24px));
-		margin: 48px auto;
-	}
 }
 
 // One domino: two halves on a block with a visible side, lying (on the table) or upright. It fills its two cells
@@ -556,7 +551,6 @@ body:has([data-dominoes]) {
 // always below it (upright) or beside it (on its side). Stronger selectors: chat.scss is loaded after this file.
 @media (width <= $breakpoint-tablet), (height <= 500px) {
 	.chat[data-dominoes] {
-		[data-view="auth"],
 		.dominoes__lobby {
 			margin: max(16px, env(safe-area-inset-top)) auto 16px;
 		}

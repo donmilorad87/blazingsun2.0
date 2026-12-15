@@ -31,6 +31,8 @@ final readonly class PageView
         public ?string $product = null,
         /** The logged-in account's username (rendered into the header), or null for the cached page every visitor gets. */
         public ?string $account = null,
+        /** @var array<string, mixed>|null an account's CV (CvData), on its page /cv/{username}/ */
+        public ?array $cv = null,
     ) {
         assert($content->language($lang) !== null, "unknown language $lang");
         assert($siteUrl !== '' && !str_ends_with($siteUrl, '/'), 'site URL without trailing slash');
@@ -91,37 +93,18 @@ final readonly class PageView
         return array_map(Content::itemScope(...), $this->content->itemIds($section, $group));
     }
 
-    /**
-     * A tiny sun on its arc, then "Profile": down the page the sun rises at the first section and sets at the last
-     * (the home banner doesn't count), so the sections read as one day instead of 01, 02, 03.
-     */
-    public function beforeTitle(string $slug): Markup
+    /** The sun on its arc as a section's progress mark (a CV's sections use it too): rising at step 0, setting at the last of $steps. */
+    public static function sun(int $step, int $steps): Markup
     {
-        $slugs = array_keys(Definitions::sections());
-        $position = array_search($slug, $slugs, true);
-        assert(is_int($position) && $position > 0, "unknown section $slug");
-        assert(count($slugs) > 2, 'the sun needs at least two sections to travel');
-        $angle = M_PI * (0.95 - 0.9 * ($position - 1) / (count($slugs) - 2));
+        assert($step >= 0 && $steps >= 1 && $step < $steps, "step $step of $steps");
+        $angle = M_PI * (0.95 - 0.9 * $step / max(1, $steps - 1));
         $sun = sprintf(
             '<svg class="eyebrow__sun" viewBox="0 0 40 18" aria-hidden="true" focusable="false"><path d="M2 17a18 16 0 0 1 36 0"/><line x1="0" y1="17" x2="40" y2="17"/><circle cx="%.1f" cy="%.1f" r="3"/></svg>',
             20 + 18 * cos($angle),
             17 - 16 * sin($angle),
         );
 
-        return self::markup($sun . $this->text(Content::sectionScope($slug), 'before_title'));
-    }
-
-    /** @return array<string, Markup> anchor => menu label, for the sections shown in the main menu */
-    public function menu(): array
-    {
-        $menu = [];
-        foreach (Definitions::sections() as $slug => $section) {
-            if ($section['nav'] && ($this->content->nav[$slug] ?? false)) {
-                $menu[$section['anchor']] = $this->text(Content::sectionScope($slug), 'nav_label');
-            }
-        }
-
-        return $menu;
+        return self::markup($sun);
     }
 
     /** @return Language */

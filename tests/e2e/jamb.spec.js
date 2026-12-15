@@ -36,10 +36,10 @@ test( 'jamb: two accounts roll, hold, announce and write in a room with a passwo
 	const roll = ( page ) => page.locator( '[data-roll]' );
 	const dice = ( page ) => page.locator( '[data-dice] button' );
 
-	// Visitors are asked to log in.
+	// Visitors are sent to the login page, which leads back to the game.
 	const visitor = await ( await browser.newContext() ).newPage();
 	await visitor.goto( '/games/jamb/' );
-	await expect( visitor.getByRole( 'heading', { name: 'Log in to play' } ) ).toBeVisible();
+	await expect( visitor ).toHaveURL( /\/login\/\?next=\/games\/jamb\/$/ );
 
 	const create = ana.getByRole( 'region', { name: 'New game' } );
 	await expect( create.getByLabel( 'Hand column' ) ).toBeChecked();

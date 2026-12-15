@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace BlazingSun\Api\Page;
 
 use BlazingSun\Api\Content\Content;
-use BlazingSun\Api\Space\RouletteGame;
+use BlazingSun\Api\Cv\CvData;
 use Closure;
 use Dom\HTMLDocument;
 
 /**
  * Serves / (main language) and /{iso2}/ (the others), and under each the product pages chat/ and video-chat/, the
- * games (games/ lists them: games/bingo/, games/slot/, games/roulette/, games/dominoes/, games/lines/, games/solitaire/, games/mines/, games/freecell/, games/spider/, games/hearts/, games/chess/ and games/jamb/), the account's pages, Blazing Sun in Space (space/; like
- * games/slot/ a page whose script shows the product's own page in a frame), the list of products (products/) and
+ * games (games/ lists them: games/bingo/, games/dominoes/, games/lines/, games/solitaire/, games/mines/, games/freecell/, games/spider/, games/hearts/, games/chess/ and games/jamb/), the account's pages, Blazing Sun in Space (space/; a page whose script shows
+ * the product's own page in a frame; its games, games/slot/ and games/roulette/, are documents of their own that
+ * public/page.php hands to the API's SpacePageController), the list of products (products/) and
  * the text pages terms/ and privacy/. A cached page is returned without touching the database; otherwise the content is
  * loaded, rendered and cached. /{main}/ redirects to /, unknown paths are 404.
  *
@@ -20,6 +21,8 @@ use Dom\HTMLDocument;
  * page as JSON instead of HTML: its address, language, title, bundles and the HTML of every element marked
  * data-region, which the router swaps into the open page.
  *
+ * @phpstan-import-type User from \BlazingSun\Api\Account\UserStore
+ * @phpstan-import-type ProfileData from \BlazingSun\Api\Account\Profile
  * @phpstan-type PageResponse array{status: int, headers: array<string, string>, body: string}
  */
 final readonly class PageController
@@ -27,6 +30,8 @@ final readonly class PageController
     /**
      * @param Closure(): Content $content
      * @param Closure(string): Assets $assets the tags of one Vite entry
+     * @param (Closure(string): (array{user: User, profile: ProfileData, content: Content}|null))|null $cv
+     *        an account's CV by its username: the account, its profile and its own content; null when there is none
      */
     public function __construct(
         private Closure $content,
@@ -35,11 +40,12 @@ final readonly class PageController
         private PageRenderer $renderer,
         private string $siteUrl,
         private int $year,
+        private ?Closure $cv = null,
     ) {
     }
 
     /** Pages with their own script (page => Vite entry); terms/ and privacy/ are plain text pages. */
-    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/dominoes' => 'src/dominoes/main.js', 'games/lines' => 'src/lines/main.js', 'games/solitaire' => 'src/solitaire/main.js', 'games/mines' => 'src/mines/main.js', 'games/freecell' => 'src/freecell/main.js', 'games/spider' => 'src/spider/main.js', 'games/hearts' => 'src/hearts/main.js', 'games/chess' => 'src/chess/main.js', 'games/jamb' => 'src/jamb/main.js', 'games/slot' => 'src/space/shell.js', 'games/roulette' => 'src/space/shell.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'profile' => 'src/account/main.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js'];
+    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/dominoes' => 'src/dominoes/main.js', 'games/lines' => 'src/lines/main.js', 'games/solitaire' => 'src/solitaire/main.js', 'games/mines' => 'src/mines/main.js', 'games/freecell' => 'src/freecell/main.js', 'games/spider' => 'src/spider/main.js', 'games/hearts' => 'src/hearts/main.js', 'games/chess' => 'src/chess/main.js', 'games/jamb' => 'src/jamb/main.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'settings' => 'src/account/main.js', 'settings/wallet' => 'src/account/main.js', 'settings/cv' => 'src/account/cv.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js', 'weather' => 'src/weather/main.js'];
 
     public const string VISIT_HEADER = 'X-Blazing-Visit';
 
@@ -51,13 +57,10 @@ final readonly class PageController
      */
     public function handle(string $path, bool $visit = false, ?string $account = null): array
     {
-        // The roulette's tables (/games/roulette/mini/) and its admin page (/games/roulette/admin/) are its page: the
-        // frame in it shows the table or the admin page (src/space/shell.js).
-        $table = preg_match('~^(.*/games/roulette)/(' . implode('|', [...array_keys(RouletteGame::TABLES), 'admin']) . ')/?$~', $path, $tableMatch) === 1 ? $tableMatch[2] : null;
-        if ($table !== null) {
-            $path = $tableMatch[1] . '/';
+        if (preg_match('~^/(?:([a-z]{2})/)?cv/([A-Za-z0-9_-]{1,32})/?$~', $path, $cv) === 1) {
+            return $this->cvPage($cv[1], $cv[2], $visit, $account);
         }
-        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|profile|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(?:/[^/]+)?|games/jamb(?:/[^/]+)?|games/slot|games/roulette|terms|privacy|space|snow)/?)?$~', $path, $match) !== 1) {
+        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|settings|settings/wallet|settings/cv|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(?:/[^/]+)?|games/jamb(?:/[^/]+)?|terms|privacy|space|snow|weather)/?)?$~', $path, $match) !== 1) {
             return self::notFound();
         }
         $key = ($match[1] ?? '') === '' ? 'main' : $match[1];
@@ -72,7 +75,7 @@ final readonly class PageController
         }
 
         $html = $account === null ? $this->cache->read($cacheKey, $assets->version, $this->year) : null;
-        $address = ($key === 'main' ? '/' : "/$key/") . ($slug === null ? '' : "$slug/") . ($table === null ? '' : "$table/");
+        $address = ($key === 'main' ? '/' : "/$key/") . ($slug === null ? '' : "$slug/");
         if ($html !== null) {
             return $visit ? self::visit($html, $address, $assets) : self::page($html, false);
         }
@@ -93,6 +96,43 @@ final readonly class PageController
         }
 
         return $visit ? self::visit($html, $address, $assets) : self::page($html, $account !== null);
+    }
+
+    /**
+     * /cv/{username}/ (and /{iso2}/cv/{username}/): an account's CV, between the site's header and footer. Shown to
+     * everybody once its owner published it, before that to the owner only; anything else is a 404, the same for
+     * an unknown name as for a CV that is not published.
+     * shortcut: rendered on every request (five queries), cache it per account if a CV gets real traffic.
+     *
+     * @return PageResponse
+     */
+    private function cvPage(string $key, string $username, bool $visit, ?string $account): array
+    {
+        $found = $this->cv === null ? null : ($this->cv)($username);
+        if ($found === null || (!$found['profile']['cv_published'] && $found['user']['username'] !== $account)) {
+            return self::notFound();
+        }
+        $content = $found['content'];
+        $main = $content->mainLanguage();
+        $name = $found['user']['username'];
+        if ($key === $main) {
+            return ['status' => 301, 'headers' => ['Location' => "/cv/$name/", 'Cache-Control' => 'no-cache'], 'body' => ''];
+        }
+        $lang = $key === '' ? $main : $key;
+        if ($content->language($lang) === null) {
+            return self::notFound();
+        }
+        $design = $found['profile']['cv_page'];
+        // A language of the site this CV is not offered in: its main page.
+        if (!in_array($lang, array_column(CvData::languages($content, $design['languages']), 'iso2'), true)) {
+            return ['status' => 302, 'headers' => ['Location' => "/cv/$name/", 'Cache-Control' => 'no-cache'], 'body' => ''];
+        }
+        $assets = ($this->assets)('src/main.js');
+        $view = new PageView($content, $lang, $assets, $this->siteUrl, $this->year, "cv/$name", $account, CvData::build($found['user'], $found['profile'], $content, $lang));
+        $html = $this->renderer->render($view);
+
+        // A page with its own header, footer or background is loaded as a whole (PageRouter reloads on a plain page).
+        return $visit && !CvData::ownPage($design) ? self::visit($html, $view->pagePath($lang, "cv/$name"), $assets) : self::page($html, true);
     }
 
     /** @return PageResponse */

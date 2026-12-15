@@ -85,6 +85,7 @@ Log in, then pick a screen in the sidebar. The URL keeps the screen (`/adminport
 | **Footer** | Your name, company, position, base country. Shown as `© {year} {name} · {company}` and `{position} · {country}`; the year updates by itself |
 | **Languages & labels** | Add, edit, delete languages and choose the main one · **Labels**: page title, meta description and screen-reader texts, per language |
 | **Schema graph** | A read-only picture of the structured data (JSON-LD) in the page |
+| **Users** | Read only: everybody who registered (username, e-mail, activated, date, credits), newest first, with a link to their CV once it is public |
 
 **Section heading.** Every section except the home banner has *before title*, *title* and *description*. The number in front of the before title (`03 / Experience`) is added automatically from the section's position, so you only write `Experience`.
 

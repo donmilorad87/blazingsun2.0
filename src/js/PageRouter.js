@@ -2,15 +2,13 @@ import { Page } from './Page.js';
 
 const HEADER = 'X-Blazing-Visit';
 // Same-origin addresses that are not pages of this app: the API, the admin portal, uploads, the old projects kept as
-// they were (Blazing Sun Old under /old/, Slot Machine Old under /slotm/) and files.
-// The old projects are whole documents of their own: they are shown in a frame over the open page, so opening and
-// leaving them does not reload this one. Opened directly (or reloaded), they are their own page as ever.
-const FRAMED = /^\/(old|slotm)(\/|$)/;
-// Both were laid out for a desktop window (a phone shows them zoomed out, as they have no viewport tag): a frame as
-// narrow as a phone would break that, so there they load as their own page.
-const FRAME_MIN_WIDTH = '(min-width: 980px)';
-const FRAME_HOME = 'blazing:home'; // posted by an old project's logo: back to the home page of this site
-const NOT_A_PAGE = /^\/(api|adminportal|uploads|old|slotm)(\/|$)|\.[a-z0-9]+$/i;
+// they were (Blazing Sun 0 under /legacy/blazing-sun/, Slot 0 under /legacy/slot-machine/; /old/ and /slotm/ lead there) and files. The old projects are whole documents with
+// their own header and footer and nothing of this site around them: the browser loads them as any other page, and
+// their "Return to Blazing Sun" button loads this site again.
+// The slot machine and the roulette are whole documents without this site around them (only the game's own
+// stylesheet and script): they are opened by a normal page load.
+const OWN_DOCUMENT = /^(\/[a-z]{2})?\/games\/(slot|roulette)(\/|$)/;
+const NOT_A_PAGE = /^\/(api|adminportal|uploads|legacy|old|slotm)(\/|$)|\.[a-z0-9]+$/i;
 
 /**
  * In-page navigation, in the manner of Inertia: a click on a link to another page of this site asks the server for
@@ -28,8 +26,6 @@ export class PageRouter {
 		this.win = win;
 		this.shown = win.location.pathname + win.location.search;
 		this.visits = 0;
-		this.frame = null;
-		this.titleUnderFrame = '';
 		this.scripts = new Set( [ ...doc.querySelectorAll( 'script[type="module"][src]' ) ].map( ( script ) => script.getAttribute( 'src' ) ) );
 	}
 
@@ -38,12 +34,6 @@ export class PageRouter {
 		this.win.history.scrollRestoration = 'manual';
 		this.doc.addEventListener( 'click', ( event ) => this.#onClick( event ) );
 		this.win.addEventListener( 'popstate', ( event ) => this.#onPopState( event ) );
-		this.win.addEventListener( 'message', ( event ) => {
-			if ( this.frame && event.origin === this.win.location.origin && event.source === this.frame.contentWindow && event.data === FRAME_HOME ) {
-				this.#closeFrame();
-				this.visit( new URL( '/', this.win.location.href ), { replace: true } );
-			}
-		} );
 		this.doc.addEventListener( Page.VISIT, ( event ) => {
 			event.preventDefault();
 			this.visit( new URL( event.detail.url, this.win.location.href ), { replace: event.detail.replace } );
@@ -57,13 +47,6 @@ export class PageRouter {
 			return;
 		}
 		const url = new URL( link.href, this.win.location.href );
-		if ( url.origin === this.win.location.origin && FRAMED.test( url.pathname ) && this.win.matchMedia( FRAME_MIN_WIDTH ).matches ) {
-			event.preventDefault();
-			this.win.history.replaceState( { ...this.win.history.state, scrollY: this.win.scrollY }, '' );
-			this.win.history.pushState( {}, '', url.pathname );
-			this.#openFrame( url.pathname, link.textContent.trim() );
-			return;
-		}
 		if ( url.origin !== this.win.location.origin || NOT_A_PAGE.test( url.pathname ) ) {
 			return;
 		}
@@ -89,11 +72,6 @@ export class PageRouter {
 	#onPopState( event ) {
 		const { pathname, search, hash } = this.win.location;
 		const scrollY = event.state?.scrollY ?? null;
-		if ( FRAMED.test( pathname ) ) {
-			this.#openFrame( pathname, pathname ); // Forward, back into the old project
-			return;
-		}
-		this.#closeFrame();
 		if ( pathname + search === this.shown ) {
 			this.#scroll( hash, scrollY ); // Back or Forward between sections of the open page
 			return;
@@ -111,6 +89,11 @@ export class PageRouter {
 	async visit( url, { replace = false, traversal = false, scrollY = null } = {} ) {
 		const visit = ++this.visits;
 		const reload = () => ( traversal ? this.win.location.reload() : this.win.location[ replace ? 'replace' : 'assign' ]( url.href ) );
+		// Also away from a page with its own header and footer (a CV with its own design, main[data-own-page]).
+		if ( OWN_DOCUMENT.test( url.pathname ) || this.doc.querySelector( 'main[data-own-page]' ) ) {
+			reload();
+			return;
+		}
 		let page;
 		try {
 			const response = await this.win.fetch( url.pathname + url.search, { headers: { [ HEADER ]: 'true', Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' } );
@@ -165,35 +148,6 @@ export class PageRouter {
 		const transition = this.doc.startViewTransition( change );
 		transition.ready.catch( () => {} ); // skipped because a newer change started: the change itself is still made
 		return transition.updateCallbackDone;
-	}
-
-	/** Shows an old project over the open page, which stays loaded underneath (and out of reach of the keyboard). */
-	#openFrame( path, title ) {
-		this.#closeFrame();
-		this.titleUnderFrame = this.doc.title;
-		const frame = Object.assign( this.doc.createElement( 'iframe' ), { className: 'old-frame', src: path, title } );
-		this.frame = frame;
-		[ ...this.doc.body.children ].forEach( ( element ) => ( element.inert = true ) );
-		this.doc.documentElement.classList.add( 'has-old-frame' );
-		this.doc.title = title;
-		this.#transition( () => {
-			if ( this.frame === frame ) {
-				this.doc.body.append( frame );
-				frame.focus();
-			}
-		} );
-	}
-
-	#closeFrame() {
-		if ( ! this.frame ) {
-			return;
-		}
-		const frame = this.frame;
-		this.frame = null;
-		this.#transition( () => frame.remove() );
-		[ ...this.doc.body.children ].forEach( ( element ) => ( element.inert = false ) );
-		this.doc.documentElement.classList.remove( 'has-old-frame' );
-		this.doc.title = this.titleUnderFrame;
 	}
 
 	/** Puts the page's regions in place of the open page's; the HTML is the server's own rendering of the page. */

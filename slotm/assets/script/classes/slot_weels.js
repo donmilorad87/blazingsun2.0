@@ -1,6 +1,6 @@
 'use strict';
 
-import DrawLines from '/slotm/assets/script/classes/draw_lines.js';
+import DrawLines from '/legacy/slot-machine/assets/script/classes/draw_lines.js';
 
 export default class SlotWeels extends DrawLines {
 

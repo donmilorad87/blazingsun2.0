@@ -47,6 +47,8 @@ services:
       # Stripe test keys for the wallet of Blazing Sun in Space, read from .env (empty: no payments).
       STRIPE_SECRET: ${STRIPE_SECRET:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # The OpenWeatherMap API key of /weather/, read from .env (empty: no forecast).
+      OPENWEATHER_KEY: ${OPENWEATHER_KEY:-}
       # Used by `composer test:integration` inside this container.
       TEST_DB_HOST: mysql
       TEST_DB_PORT: "3306"

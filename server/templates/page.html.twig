@@ -6,9 +6,9 @@
 #}
 {# App pages: English only. slug => menu label, page title, intro. `menu: false` keeps a page out of the Products menu. #}
 {% set apps = {
-	'chat': {label: 'Chat', title: 'Private chat rooms', intro: 'Text chat that goes directly from browser to browser. Nothing is stored on a server.', menu: true, tech: 'WebRTC · end-to-end'},
+	'chat': {label: 'Chat', title: 'Private chat rooms', intro: 'Simple text chat in rooms: create a room, share its name and talk. Messages are kept only while the room is open.', menu: true, tech: 'PHP · asks for new messages every second'},
 	'video-chat': {label: 'Video chat', title: 'Private video rooms', intro: 'Video calls for up to four people, directly from browser to browser.', menu: true, tech: 'WebRTC · up to 4 people'},
-	'games/bingo': {label: 'Bingo', title: 'Blazing Sun Bingo', intro: 'The original Blazing Sun from 2019: pick your numbers, stake play credits and watch the draw.', menu: true, tech: 'Play credits · no money'},
+	'games/bingo': {label: 'Bingo', title: 'Blazing Sun Bingo', intro: 'The original Blazing Sun from 2019: pick your numbers, stake play credits and watch the draw.', menu: false},
 	'games/dominoes': {label: 'Dominoes', title: 'Dominoes', intro: 'Classic dominoes for two: open a room with a password, pick a set from double-four to double-sixteen and play a friend.', menu: false},
 	'games/lines': {label: 'Lines', title: 'Lines', intro: 'Move one orb per turn along a free path; five or more of one colour in a row, column or diagonal disappear. Three new orbs drop after every move that clears nothing.', menu: false},
 	'games/solitaire': {label: 'Solitaire', title: 'Solitaire', intro: 'The classic patience: build four foundations from ace to king, by suit, from seven columns and a stock turned one card at a time.', menu: false},
@@ -22,10 +22,13 @@
 	'games/roulette': {label: 'Roulette', title: 'Roulette', intro: 'The roulette table, in 3D (or flat), with a choice of wheel: American (0 and 00) or European (one 0, with the racetrack bets Voisins, Tiers, Orphelins and Jeu zéro). Played with the credits of your account.', menu: false},
 	'space': {label: 'Blazing Sun in Space', title: 'Blazing Sun in Space', intro: 'For fun: the opening crawl and a sky of stars to play with.', menu: true, tech: 'Canvas · WebGL · TypeScript'},
 	'snow': {label: 'Snow', title: 'Snow', intro: 'A winter sky drawn on canvas: snowflakes that fall and drift in the wind, with music, and a gear in the corner that opens every parameter. Day in the light theme, night in the dark one.', menu: true, tech: 'Canvas · WebGL · JavaScript classes'},
+	'weather': {label: 'Vremenska prognoza', title: 'Weather forecast', intro: 'The forecast for the next five days where you are, or for any place by its name: a temperature chart and the days one by one.', menu: true, tech: 'OpenWeatherMap · own SVG chart', sr: {title: 'Vremenska prognoza', intro: 'Prognoza za narednih pet dana za mesto na kom se nalazite, ili za bilo koje mesto po imenu: grafikon temperature i dani jedan po jedan.'}},
 	'login': {label: 'Log in', title: 'Your Blazing Sun account', intro: 'One account for everything on Blazing Sun. New accounts get play credits for the games.', menu: false},
 	'register': {label: 'Register', title: 'Create a Blazing Sun account', intro: 'One account for everything on Blazing Sun. New accounts get play credits for the games.', menu: false},
 	'forgot-password': {label: 'Forgot password', title: 'Forgot your password', intro: 'Get a link by e-mail to choose a new password.', menu: false},
-	'profile': {label: 'Profile', title: 'Your profile', intro: 'Your account, your picture and your play credits.', menu: false},
+	'settings': {label: 'Settings', title: 'Your settings', intro: 'Your account: your picture, username and password.', menu: false},
+	'settings/cv': {label: 'CV', title: 'Your CV', intro: 'Build your CV: a page of your own with your experience, skills and portfolio in every language of the site, a PDF of it in eight templates, and a cover letter to match.', menu: true, tech: 'Your own page · PDF · needs an account'},
+	'settings/wallet': {label: 'Wallet', title: 'Your wallet', intro: 'Your play credits: add more, your saved cards and the history of every change.', menu: false},
 } %}
 {# Products that live on their own subdomain. #}
 {% set product_sites = {
@@ -70,15 +73,88 @@
 	'jamb': '<rect x="5" y="15" width="20" height="20" rx="4" transform="rotate(-12 15 25)"/><rect x="23" y="13" width="20" height="20" rx="4" transform="rotate(10 33 23)"/><circle cx="10.5" cy="20.5" r="1.7" fill="currentColor"/><circle cx="15" cy="25" r="1.7" fill="currentColor"/><circle cx="19.5" cy="29.5" r="1.7" fill="currentColor"/><circle cx="29" cy="18" r="1.7" fill="currentColor"/><circle cx="37" cy="19.5" r="1.7" fill="currentColor"/><circle cx="27.6" cy="26" r="1.7" fill="currentColor"/><circle cx="35.6" cy="27.5" r="1.7" fill="currentColor"/>',
 } %}
 {% set games_intro = 'Every game on Blazing Sun, played with the credits of your account.' %}
-{% set app = page is not null and legal is null and not products and not games ? apps[page] : null %}
+{# An account's CV (/cv/{username}/): plain data (CvData), every text escaped by Twig. #}
+{% set cv = view.cv %}
+{# A CV may have a page design of its own (its header, footer and background) and only some of the languages. #}
+{% set design = cv ? cv.page : null %}
+{% set cv_background = design ? (design.background == 'image' and not design.image ? 'plain' : design.background) : 'site' %}
+{% set languages = cv ? cv.languages : view.content.languages %}
+{% set app = page is not null and legal is null and not products and not games and cv is null ? apps[page] : null %}
+{# An app with texts of its own in the page's language (weather: sr) shows those. #}
+{% set app = app is not null and app[view.lang] is defined ? app|merge(app[view.lang]) : app %}
 {% set current = view.currentLanguage() %}
 {# Away from the home page the menu's section links lead back to it. #}
 {% set home = page is null ? '' : view.path(view.lang) %}
-{# Section heading shared by every section below the home banner. #}
-{% macro head(view, slug) %}
-{% set description = view.text('section:' ~ slug, 'description') %}
-<div class="section-head"><div><div class="eyebrow">{{ view.beforeTitle(slug) }}</div><h2>{{ view.text('section:' ~ slug, 'title') }}</h2></div>{% if description|length %}<p>{{ description }}</p>{% endif %}</div>
+{# The sections of a CV. steps: with the sun and "2 / 7" over each title (the site's layout, every section in one row). #}
+{% macro cv_sections(view, sections, steps) %}
+{% for section in sections %}
+		<section id="{{ section.anchor }}">
+			<div class="wrap">
+				<div class="section-head"><div>{% if steps %}<div class="eyebrow">{{ view.sun(loop.index0, loop.length) }}<span class="cv__step">{{ loop.index }} / {{ loop.length }}</span></div>{% endif %}<h2>{{ section.title }}</h2></div>{% if section.description %}<p>{{ section.description }}</p>{% endif %}</div>
+{% if section.slug in ['experience', 'education'] %}
+				<div class="timeline">
+{% for item in section.items %}
+					<article class="panel job"><div class="job__date">{{ item.period }}</div><div><h3>{{ item.title }}</h3><div class="job__company">{{ item.company ?? item.school }}</div>{% if item.text %}<p>{{ item.text }}</p>{% endif %}{% if item.points ?? false %}<ul class="cv__points">{% for point in item.points %}<li{% if point.sub %} class="cv__point--sub"{% endif %}>{{ point.text }}</li>{% endfor %}</ul>{% endif %}</div></article>
+{% endfor %}
+				</div>
+{% elseif section.slug == 'skills' %}
+				<div class="grid grid--3">
+{% for item in section.items %}
+					<article class="panel card cv__skill"><h3>{{ item.title }}</h3>{% if item.level %}<meter class="cv__level" min="0" max="10" value="{{ item.level }}" aria-label="Level {{ item.level }} of 10">{{ item.level }}/10</meter>{% endif %}{% if item.points %}<ul class="cv__points">{% for point in item.points %}<li{% if point.sub %} class="cv__point--sub"{% endif %}>{{ point.text }}</li>{% endfor %}</ul>{% endif %}</article>
+{% endfor %}
+				</div>
+{% elseif section.slug == 'portfolio' %}
+				<div class="grid grid--3">
+{% for item in section.items %}
+					<article class="panel card cv__work">
+{% if item.image %}
+						{% if item.url %}<a href="{{ item.url }}"{{ view.linkTarget(item.url) }} aria-hidden="true" tabindex="-1">{% endif %}{{ view.image(item.scope, 'image', '(max-width: 700px) 90vw, 360px', {loading: 'lazy', class: 'cv__work-image', alt: ''}) }}{% if item.url %}</a>{% endif %}
+
+{% endif %}
+						<h3>{% if item.url %}<a href="{{ item.url }}"{{ view.linkTarget(item.url) }}>{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</h3>
+					</article>
+{% endfor %}
+				</div>
+{% elseif section.slug == 'projects' %}
+				<div class="grid grid--2">
+{% for item in section.items %}
+					<article class="panel project">{% if item.image %}{{ view.image(item.scope, 'image', '160px', {loading: 'lazy', class: 'cv__logo', alt: ''}) }}{% endif %}{% if item.category %}<div class="project__number">{{ item.category }}</div>{% endif %}<h3>{% if item.url %}<a href="{{ item.url }}"{{ view.linkTarget(item.url) }}>{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</h3>{% if item.text %}<p>{{ item.text }}</p>{% endif %}{% if item.role %}<p class="cv__project-role">{{ item.role }}</p>{% endif %}{% if item.repo %}<p><a href="{{ item.repo }}"{{ view.linkTarget(item.repo) }}>Repository</a></p>{% endif %}{% if item.tech %}<div class="project__tech">{{ item.tech }}</div>{% endif %}</article>
+{% endfor %}
+				</div>
+{% else %}
+				<div class="grid grid--3">
+{% for item in section.items %}
+					<article class="panel {{ section.slug == 'cv' ? 'cv-card' : 'card' }}"><h3>{{ item.title }}</h3><p>{{ item.text }}</p></article>
+{% endfor %}
+				</div>
+{% endif %}
+			</div>
+		</section>
+{% endfor %}
+{% endmacro %}
+{# Heading of a section of the home page: the sun on its arc (step of steps), a word over the title, the title and a line of text. #}
+{% macro head(view, step, steps, eyebrow, title, description) %}
+<div class="section-head"><div><div class="eyebrow">{{ view.sun(step, steps) }}{{ eyebrow }}</div><h2>{{ title }}</h2></div><p>{{ description }}</p></div>
 {%- endmacro %}
+{# The cards of the products on this site, and of the ones on their own address: on the home page and on /products/. #}
+{% macro product_cards(view, apps) %}
+{% for slug, product in apps|filter(product => product.menu) %}
+				<article class="panel card products__card"><h3><a href="{{ view.pagePath(view.lang, slug) }}">{{ product.label }}</a></h3><p>{{ product.intro }}</p><div class="project__tech">{{ product.tech }}</div></article>
+{% endfor %}
+				<article class="panel card products__card"><h3><a href="/legacy/blazing-sun/">Blazing Sun</a></h3><p>The first Blazing Sun from 2019, kept as it was: its own design, accounts and Bingo.</p><div class="project__tech">2019 · plain JavaScript and PHP</div></article>
+				<article class="panel card products__card"><h3><a href="/legacy/slot-machine/">Slot Machine</a></h3><p>A five-reel slot machine from 2020, kept as it was: seven lines, a joker and a mini game.</p><div class="project__tech">2020 · canvas, JavaScript modules and PHP</div></article>
+{% endmacro %}
+{% macro site_cards(product_sites) %}
+{% for label, url in product_sites %}
+				<article class="panel card products__card"><h3><a href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a></h3><p>Opens in a new tab.</p><div class="project__tech">{{ url|replace({'https://': ''})|trim('/') }}</div></article>
+{% endfor %}
+{% endmacro %}
+{# The cards of the games: on the home page and on /games/. The icons are constant markup, printed raw. #}
+{% macro game_cards(view, game_list, game_icons) %}
+{% for path, game in game_list %}
+				<article class="panel card products__card products__card--game"><svg class="products__icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">{{ game_icons[game.icon]|raw }}</svg><h3><a href="{{ view.pagePath(view.lang, path) }}">{{ game.label }}</a></h3><p>{{ game.intro }}</p></article>
+{% endfor %}
+{% endmacro %}
 <!DOCTYPE html>
 <html lang="{{ view.lang }}"{% if view.account %} class="logged"{% endif %}>
 <head>
@@ -96,6 +172,12 @@
 {% elseif games %}
 	<title>Games | {{ view.text('header', 'name_light') }}</title>
 	<meta name="description" content="{{ games_intro }}">
+{% elseif cv %}
+	<title>{{ cv.name }}{% if cv.job_title %} · {{ cv.job_title }}{% endif %} | {{ view.text('header', 'name_light') }}</title>
+	<meta name="description" content="The CV of {{ cv.name }}{% if cv.job_title %}, {{ cv.job_title }}{% endif %}.">
+{% if not cv.published %}
+	<meta name="robots" content="noindex, nofollow">
+{% endif %}
 {% else %}
 	<title>{{ app.label }} | {{ view.text('header', 'name_light') }}</title>
 	<meta name="description" content="{{ app.intro }}">
@@ -108,7 +190,7 @@
 	<meta name="apple-mobile-web-app-title" content="{{ view.text('header', 'name_light') }}">
 	<link rel="canonical" href="{{ view.siteUrl ~ view.pagePath(view.lang, page) }}">
 {% if page is null %}
-{% for language in view.content.languages %}
+{% for language in languages %}
 	<link rel="alternate" hreflang="{{ language.iso2 }}" href="{{ view.url(language.iso2) }}">
 {% endfor %}
 	<link rel="alternate" hreflang="x-default" href="{{ view.url(view.content.mainLanguage()) }}">
@@ -116,14 +198,21 @@
 	<link rel="icon" type="image/png" href="/favicon.png">
 	<link rel="apple-touch-icon" href="/favicon.png">
 	<link rel="manifest" href="/manifest.json">
+	<!-- Before first paint: --gutter, the width of the scrollbar while the page has none (0 while it has one, and on
+	     screens whose scrollbars take no room). _base.scss keeps that room free, so pages with and without scroll are laid out alike. -->
+	<script>(function(){var d=document.documentElement,p=document.createElement('div');p.style.cssText='position:absolute;top:-99px;width:50px;height:50px;overflow:scroll';d.appendChild(p);var w=p.offsetWidth-p.clientWidth;d.removeChild(p);if(!w||!window.ResizeObserver)return;new ResizeObserver(function(){d.style.setProperty('--gutter',Math.max(0,w-(window.innerWidth-d.clientWidth))+'px')}).observe(d)})()</script>
 	<!-- Before first paint: apply the saved theme (no moon→sun flash) and hide the orb until ThemeOrb places it (failsafe: 4s). -->
-	<script>var d=document.documentElement;try{if(localStorage.getItem('blazing-theme')==='light')d.classList.add('light');if(localStorage.getItem('blazing-account'))d.classList.add('logged')}catch(e){}d.classList.add('orb-pending');setTimeout(function(){d.classList.remove('orb-pending')},4000)</script>
+	<script>var d=document.documentElement;try{ {%- if page != 'space' -%} if(localStorage.getItem('blazing-theme')==='light')d.classList.add('light'); {%- endif -%} if(localStorage.getItem('blazing-account'))d.classList.add('logged')}catch(e){}d.classList.add('orb-pending');setTimeout(function(){d.classList.remove('orb-pending')},4000)</script>
 {% for css in view.assets.css %}
 	<link rel="stylesheet" href="{{ css }}">
 {% endfor %}
 {% for js in view.assets.js %}
 	<script type="module" src="{{ js }}"></script>
 {% endfor %}
+{% if cv_background == 'image' %}
+	<!-- The CV's own background picture, used by _cv.scss. Its name is a random one given by the upload. -->
+	<style>:root { --cv-image: url("{{ design.image }}"); }</style>
+{% endif %}
 {% if page is null %}
 	<script type="application/ld+json">{{ view.schema() }}</script>
 {% endif %}
@@ -131,32 +220,60 @@
 <body>
 	<canvas class="sky sky--stars" aria-hidden="true"></canvas>
 	<canvas class="sky sky--clouds" aria-hidden="true"></canvas>
-	<div class="theme-orb" data-theme-only="dark" aria-hidden="true">{{ view.orb('icon_dark') }}</div>
+	<div class="theme-orb" data-theme-only="dark" aria-hidden="true">{{ view.orb('icon_dark') }}<svg class="theme-orb__phase" viewBox="-1 -1 2 2" focusable="false"><path/></svg></div>
 	<div class="theme-orb" data-theme-only="light" aria-hidden="true">{{ view.orb('icon_light') }}</div>
+{% if not design or design.header != 'off' %}
 	<header class="site-header">
 		<nav class="wrap site-nav" aria-label="{{ view.text('labels', 'nav_label') }}">
+{% if design and design.header == 'own' %}
+			<!-- The CV's own header: its logo, name and links instead of the site's. -->
+			<a class="brand" href="#top">
+{% if design.logo %}
+				<img class="brand__logo brand__logo--own" src="{{ design.logo }}" alt="" height="45">
+{% endif %}
+				<span class="brand__name">{{ design.label ?: cv.name }}</span>
+			</a>
+			<div class="site-nav__links site-nav__links--own">
+{% for link in design.links %}
+				<a href="{{ link.url }}"{% if link.url starts with 'https://' %} target="_blank" rel="noopener"{% endif %}>{{ link.label }}</a>
+{% endfor %}
+			</div>
+{% else %}
 			<a class="brand" href="{{ home }}#top">
-				{{ view.image('header', 'logo_dark', '45px', {loading: 'lazy', class: 'brand__logo', alt: view.content.text('header', 'name_dark', view.lang) ~ ' logo', width: '45', height: '45', 'data-theme-only': 'dark'}) }}
+				<span class="moon" data-theme-only="dark">{{ view.image('header', 'logo_dark', '45px', {loading: 'lazy', class: 'brand__logo', alt: view.content.text('header', 'name_dark', view.lang) ~ ' logo', width: '45', height: '45', 'data-theme-only': 'dark'}) }}<svg class="moon__phase" viewBox="-1 -1 2 2" aria-hidden="true" focusable="false"><path/></svg></span>
 
 				{{ view.image('header', 'logo_light', '45px', {loading: 'lazy', class: 'brand__logo', alt: view.content.text('header', 'name_light', view.lang) ~ ' logo', width: '45', height: '45', 'data-theme-only': 'light'}) }}
 
 				<span class="brand__name" data-theme-only="dark">{{ view.text('header', 'name_dark') }}</span>
 				<span class="brand__name" data-theme-only="light">{{ view.text('header', 'name_light') }}</span>
 			</a>
-			<!-- The links to the home page's sections: on the home page only. -->
-			<div data-region="nav" data-home="{{ home }}">
-{% if page is null %}
-				<div class="site-nav__links">
-{% for anchor, label in view.menu() %}
-					<a href="#{{ anchor }}">{{ label }}</a>
-{% endfor %}
-				</div>
+			<!-- Where the brand leads from this page (App.js keeps the brand's link right after an in-page visit). -->
+			<div data-region="nav" data-home="{{ home }}"></div>
 {% endif %}
-			</div>
 			<div class="site-nav__controls">
-				<!-- The account of a visitor; once logged in (html.logged, AccountLink.js) the profile's menu at the end takes over. -->
-				<a class="control account-link" href="{{ view.pagePath(view.lang, 'login') }}" data-account-link>Log in</a>
-				<!-- Logged in (html.logged, AccountLink.js): the games take the place of the menu of the page's sections. -->
+{% if not design or design.header != 'own' %}
+				<!-- Products: the app pages (English only). Same dropdown as the language picker. -->
+				<div class="products-menu">
+					<button class="control products-menu__toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="products-menu">Products</button>
+					<div class="products-menu__list" id="products-menu" data-region="products-menu" hidden>
+						<a href="{{ view.pagePath(view.lang, 'products') }}" hreflang="en"{% if products %} class="is-active" aria-current="page"{% endif %}>All products</a>
+{% for slug, product in apps|filter(product => product.menu) %}
+						<a href="{{ view.pagePath(view.lang, slug) }}" hreflang="en"{% if slug == page %} class="is-active" aria-current="page"{% endif %}>{{ product.label }}</a>
+{% endfor %}
+						<!-- The projects kept as they were: a group whose links open beside the menu (hover, focus or tap; LanguagePicker.js chooses the side). -->
+						<div class="products-menu__group">
+							<button type="button" aria-haspopup="true">Legacy projects</button>
+							<div class="products-menu__sub">
+								<a href="/legacy/blazing-sun/">Blazing Sun</a>
+								<a href="/legacy/slot-machine/">Slot Machine</a>
+							</div>
+						</div>
+{% for label, url in product_sites %}
+						<a href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a>
+{% endfor %}
+					</div>
+				</div>
+				<!-- The games, for everybody; logged in (html.logged, AccountLink.js) they take the place of the menu of the page's sections. -->
 				<div class="products-menu games-menu">
 					<button class="control products-menu__toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="games-menu">Games</button>
 					<div class="products-menu__list" id="games-menu" hidden>
@@ -166,50 +283,49 @@
 {% endfor %}
 					</div>
 				</div>
-				<!-- Products: the app pages (English only). Same dropdown as the language picker. -->
-				<div class="products-menu">
-					<button class="control products-menu__toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="products-menu">Products</button>
-					<div class="products-menu__list" id="products-menu" data-region="products-menu" hidden>
-						<a href="{{ view.pagePath(view.lang, 'products') }}" hreflang="en"{% if products %} class="is-active" aria-current="page"{% endif %}>All products</a>
-{% for slug, product in apps|filter(product => product.menu) %}
-						<a href="{{ view.pagePath(view.lang, slug) }}" hreflang="en"{% if slug == page %} class="is-active" aria-current="page"{% endif %}>{{ product.label }}</a>
-{% endfor %}
-						<a href="/old/">Blazing Sun Old</a>
-						<a href="/slotm/">Slot Machine Old</a>
-{% for label, url in product_sites %}
-						<a href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a>
-{% endfor %}
+{% endif %}
+				<!-- The theme switch: a click changes the theme; under the mouse it also names the theme it changes to. -->
+				<div class="theme-menu">
+					<button class="control theme-toggle" type="button" aria-label="{{ view.text('labels', 'theme_toggle') }}" aria-pressed="false">
+						<span class="moon" data-theme-only="dark">{{ view.image('header', 'icon_dark', '24px', {loading: 'lazy', alt: '', width: '24', height: '24', 'data-theme-only': 'dark'}) }}<svg class="moon__phase" viewBox="-1 -1 2 2" aria-hidden="true" focusable="false"><path/></svg></span>
+
+						{{ view.image('header', 'icon_light', '24px', {loading: 'lazy', alt: '', width: '24', height: '24', 'data-theme-only': 'light'}) }}
+
+					</button>
+					<div class="theme-menu__list">
+						<button type="button" data-theme-switch>
+							{{ view.image('header', 'icon_light', '24px', {loading: 'lazy', alt: '', width: '22', height: '22', 'data-theme-only': 'dark'}) }}
+							<span data-theme-only="dark">{{ view.text('header', 'name_light') }}</span>
+							<span class="moon" data-theme-only="light">{{ view.image('header', 'icon_dark', '24px', {loading: 'lazy', alt: '', width: '22', height: '22', 'data-theme-only': 'light'}) }}<svg class="moon__phase" viewBox="-1 -1 2 2" aria-hidden="true" focusable="false"><path/></svg></span>
+							<span data-theme-only="light">{{ view.text('header', 'name_dark') }}</span>
+						</button>
 					</div>
 				</div>
-				<div class="lang-picker">
+				<div class="lang-picker"{% if languages|length < 2 %} hidden{% endif %}>
 					<button class="control lang-picker__current" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" aria-label="{{ current.name }}">
 						{{ view.flag(current, {width: '24', height: '16'}) }}
 
 					</button>
 					<div class="lang-picker__menu" id="lang-menu" data-region="languages" hidden>
-{% for language in view.content.languages %}
+{% for language in languages %}
 						<a href="{{ view.pagePath(language.iso2, page) }}" hreflang="{{ language.iso2 }}" lang="{{ language.iso2 }}"{% if language.iso2 == view.lang %} class="is-active" aria-current="page"{% endif %}>{{ view.flag(language, {width: '22', height: '15'}) }}{{ language.name }}</a>
 {% endfor %}
 					</div>
 				</div>
-				<button class="control theme-toggle" type="button" aria-label="{{ view.text('labels', 'theme_toggle') }}" aria-pressed="false">
-					{{ view.image('header', 'icon_dark', '24px', {loading: 'lazy', alt: '', width: '24', height: '24', 'data-theme-only': 'dark'}) }}
-
-					{{ view.image('header', 'icon_light', '24px', {loading: 'lazy', alt: '', width: '24', height: '24', 'data-theme-only': 'light'}) }}
-
-				</button>
+				<!-- The account of a visitor; once logged in (html.logged, AccountLink.js) the profile's menu takes its place. -->
+				<a class="control account-link" href="{{ view.pagePath(view.lang, 'login') }}" data-account-link>Log in</a>
 				<!-- Logged in: the profile, at the far right (the username; AccountLink.js). -->
 				<div class="products-menu account-menu">
 					<button class="control products-menu__toggle account-menu__toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu" data-account-name>{{ view.account ?: 'Profile' }}</button>
 					<div class="products-menu__list" id="account-menu" hidden>
-						<a href="{{ view.pagePath(view.lang, 'profile') }}#settings">Settings</a>
-						<a href="{{ view.pagePath(view.lang, 'profile') }}#wallet">Wallet</a>
+						<a href="{{ view.pagePath(view.lang, 'settings') }}">Settings</a>
 						<a href="{{ view.pagePath(view.lang, 'login') }}" data-logout>Log out</a>
 					</div>
 				</div>
 			</div>
 		</nav>
 	</header>
+{% endif %}
 {% if legal %}
 	<main id="top" class="wrap legal" data-region="main">
 		<article class="panel legal__text">
@@ -217,9 +333,9 @@
 			{{ view.long('legal', legal ~ '_text') }}
 		</article>
 	</main>
-{% elseif page in ['space', 'games/slot', 'games/roulette'] %}
+{% elseif page == 'space' %}
 	<!-- Blazing Sun in Space keeps its own design: src/space/shell.js shows the product's page in a frame here. -->
-	<main id="top" class="space" data-region="main" data-space data-own-sky>
+	<main id="top" class="space" data-region="main" data-space data-own-sky="dark">
 		<h1 class="space__title">{{ app.title }}</h1>
 		<noscript><p>This page needs JavaScript.</p></noscript>
 	</main>
@@ -331,10 +447,93 @@
 			<input class="snow__sound-seek" type="range" min="-1" max="100" step="1" value="-1" aria-label="Needle: off the record at the far left, then from the start of the song to its end">
 		</div>
 	</main>
+{% elseif cv %}
+	<!-- An account's CV: what it wrote in its settings and its CV editor (/settings/cv/). Its layout is the site's
+	     panels, or (paper) a sheet laid out as one of the PDF templates: some have a narrow column (side_slugs), and
+	     in some that column is a strip that also holds the picture and the contact lines. -->
+{% set layout = design.layout %}
+{% set paper = layout != 'site' %}
+{% set side_slugs = layout in ['classic', 'sidebar', 'banner', 'aside', 'split'] ? ['skills', 'portfolio'] : [] %}
+{% set strip = layout in ['sidebar', 'aside'] %}
+{% set cv_photo %}
+{% if cv.avatar %}
+				<img class="cv__photo" src="{{ cv.avatar }}" alt="{{ cv.name }}" width="128" height="128">
+{% endif %}
+{% endset %}
+{% set cv_contact %}
+					<ul class="cv__facts">
+{% for fact in cv.facts %}
+						<li>{{ fact }}</li>
+{% endfor %}
+{% if cv.phone %}
+						<li><a href="tel:{{ cv.phone|replace({' ': ''}) }}">{{ cv.phone }}</a></li>
+{% endif %}
+{% if cv.email %}
+						<li><a href="mailto:{{ cv.email }}">{{ cv.email }}</a></li>
+{% endif %}
+					</ul>
+{% if cv.socials or cv.links %}
+					<ul class="cv__links">
+{% for social in cv.socials %}
+						<li><a href="{{ social.url }}" target="_blank" rel="noopener me"><span class="cv__network">{{ social.name }}</span> {{ social.text }}</a></li>
+{% endfor %}
+{% for link in cv.links %}
+						<li><a href="{{ link.url }}"{{ view.linkTarget(link.url) }}>{{ link.label }}</a></li>
+{% endfor %}
+					</ul>
+{% endif %}
+{% endset %}
+	<main id="top" class="cv{% if design.header == 'off' %} cv--no-header{% endif %}{% if cv_background != 'site' %} cv--{{ cv_background }}{% if design.tile %} cv--tile{% endif %}{% endif %}{% if paper %} cv--paper cv--t-{{ layout }}{% endif %}" data-region="main"{% if cv_background != 'site' %} data-own-sky{% endif %}{% if design.own %} data-own-page{% endif %}>
+		<div class="wrap{% if paper %} cv__sheet{% endif %}">
+			<header class="panel cv__head">
+{% if not strip %}
+{{ cv_photo }}{% endif %}
+				<div class="cv__who">
+					<h1>{{ cv.name }}</h1>
+{% if cv.job_title %}
+					<p class="cv__role">{{ cv.job_title }}</p>
+{% endif %}
+{% if cv.headline %}
+					<p class="cv__headline">{{ cv.headline }}</p>
+{% endif %}
+{% if not strip %}
+{{ cv_contact }}{% endif %}
+					<p class="cv__actions">
+						<a class="btn btn--primary" href="/api/cv/pdf?user={{ cv.username|url_encode }}&amp;lang={{ view.lang }}" target="_blank" rel="noopener">Download PDF</a>
+					</p>
+{% if not cv.published %}
+					<p class="cv__note" role="note">Only you can see this page. Publish it in your <a href="{{ view.pagePath(view.lang, 'settings/cv') }}">CV settings</a>.</p>
+{% endif %}
+				</div>
+			</header>
+{% if paper %}
+{% set side = cv.sections|filter(section => section.slug in side_slugs) %}
+			<div class="cv__main">
+{% if cv.summary %}
+			<p class="panel quote cv__summary">{{ cv.summary }}</p>
+{% endif %}
+{{ _self.cv_sections(view, cv.sections|filter(section => section.slug not in side_slugs), false) }}
+			</div>
+{% if strip or side|length %}
+			<aside class="cv__side" aria-label="{{ strip ? 'Contact and skills' : 'Skills' }}">
+{% if strip %}
+{{ cv_photo }}{{ cv_contact }}{% endif %}
+{{ _self.cv_sections(view, side, false) }}
+			</aside>
+{% endif %}
+		</div>
+{% else %}
+{% if cv.summary %}
+			<p class="panel quote cv__summary">{{ cv.summary }}</p>
+{% endif %}
+		</div>
+{{ _self.cv_sections(view, cv.sections, true) }}
+{% endif %}
+	</main>
 {% elseif app %}
 	<!-- The page's app (src/chat, src/bingo, src/dominoes, src/lines, the other games in src/ or src/account) renders below the intro. -->
-	<main id="top" class="wrap chat" data-region="main" {% if page == 'games/bingo' %}data-bingo{% elseif page == 'games/dominoes' %}data-dominoes{% elseif page in ['games/lines', 'games/solitaire', 'games/mines', 'games/freecell', 'games/spider', 'games/hearts', 'games/chess', 'games/jamb'] %}data-{{ page[6:] }}{% elseif page in ['login', 'register', 'forgot-password', 'profile'] %}data-account="{{ page }}"{% else %}data-kind="{{ page == 'chat' ? 'chat' : 'video' }}"{% endif %}>
-{% if page in ['login', 'register', 'forgot-password', 'profile', 'games/bingo', 'games/dominoes', 'games/lines', 'games/solitaire', 'games/mines', 'games/freecell', 'games/spider', 'games/hearts', 'games/chess', 'games/jamb'] %}
+	<main id="top" class="wrap chat" data-region="main" {% if page == 'games/bingo' %}data-bingo{% elseif page == 'games/dominoes' %}data-dominoes{% elseif page in ['games/lines', 'games/solitaire', 'games/mines', 'games/freecell', 'games/spider', 'games/hearts', 'games/chess', 'games/jamb'] %}data-{{ page[6:] }}{% elseif page in ['login', 'register', 'forgot-password', 'settings', 'settings/wallet', 'settings/cv'] %}data-account="{{ {'settings': 'profile', 'settings/wallet': 'wallet', 'settings/cv': 'cv'}[page] ?? page }}"{% elseif page == 'weather' %}data-weather{% else %}data-kind="{{ page == 'chat' ? 'chat' : 'video' }}"{% endif %}>
+{% if page in ['login', 'register', 'forgot-password', 'settings', 'settings/wallet', 'settings/cv', 'games/bingo', 'games/dominoes', 'games/lines', 'games/solitaire', 'games/mines', 'games/freecell', 'games/spider', 'games/hearts', 'games/chess', 'games/jamb'] %}
 		<!-- These pages start with their app: the heading is for screen readers and search only. -->
 		<h1 class="chat__title chat__title--hidden">{{ app.title }}</h1>
 {% else %}
@@ -347,10 +546,7 @@
 	<main id="top" class="wrap products" data-region="main">
 		<h1 class="products__title">Games</h1>
 		<div class="grid grid--3">
-{% for path, game in game_list %}
-			<article class="panel card products__card products__card--game"><svg class="products__icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">{{ game_icons[game.icon]|raw }}</svg><h3><a href="{{ view.pagePath(view.lang, path) }}">{{ game.label }}</a></h3><p>{{ game.intro }}</p></article>
-{% endfor %}
-		</div>
+{{ _self.game_cards(view, game_list, game_icons) }}		</div>
 	</main>
 {% elseif products %}
 	<main id="top" class="wrap products" data-region="main">
@@ -358,18 +554,10 @@
 		<p class="products__lead">{{ products_intro }}</p>
 		<h2 class="products__group">On this site</h2>
 		<div class="grid grid--3">
-{% for slug, product in apps|filter(product => product.menu) %}
-			<article class="panel card products__card"><h3><a href="{{ view.pagePath(view.lang, slug) }}">{{ product.label }}</a></h3><p>{{ product.intro }}</p><div class="project__tech">{{ product.tech }}</div></article>
-{% endfor %}
-			<article class="panel card products__card"><h3><a href="/old/">Blazing Sun Old</a></h3><p>The first Blazing Sun from 2019, kept as it was: its own design, accounts and Bingo.</p><div class="project__tech">2019 · plain JavaScript and PHP</div></article>
-			<article class="panel card products__card"><h3><a href="/slotm/">Slot Machine Old</a></h3><p>A five-reel slot machine from 2020, kept as it was: seven lines, a joker and a mini game.</p><div class="project__tech">2020 · canvas, JavaScript modules and PHP</div></article>
-		</div>
+{{ _self.product_cards(view, apps) }}		</div>
 		<h2 class="products__group">On their own address</h2>
 		<div class="grid grid--3">
-{% for label, url in product_sites %}
-			<article class="panel card products__card"><h3><a href="{{ url }}" target="_blank" rel="noopener">{{ label }}</a></h3><p>Opens in a new tab.</p><div class="project__tech">{{ url|replace({'https://': ''})|trim('/') }}</div></article>
-{% endfor %}
-		</div>
+{{ _self.site_cards(product_sites) }}		</div>
 	</main>
 {% else %}
 	<main id="top" data-region="main">
@@ -378,106 +566,50 @@
 				<div>
 					<h1>{{ view.rich('section:hero', 'title') }}</h1>
 					<div class="hero__actions">
-{% for item in view.items('hero') %}
-						<a class="btn btn--{{ view.value(item, 'style') }}" href="{{ view.value(item, 'href') }}"{{ view.linkTarget(view.content.value(item, 'href')) }}>{{ view.text(item, 'label') }}</a>
-{% endfor %}
+						<a class="btn btn--primary" href="#products">Products</a>
+						<a class="btn btn--ghost" href="#games">Games</a>
 					</div>
 				</div>
 				<div class="hero__glow" aria-hidden="true"></div>
 			</div>
 		</section>
-		<section id="about">
+		<section id="products">
 			<div class="wrap">
-				{{ _self.head(view, 'about') }}
-
-				<div class="stats">
-{% for item in view.items('about') %}
-					<div class="panel stat"><strong>{{ view.value(item, 'value') }}</strong><span>{{ view.text(item, 'label') }}</span></div>
-{% endfor %}
-				</div>
-				<div class="about__split">
-					<div class="panel quote">{{ view.text('section:about', 'quote') }}</div>
-					<div class="panel about__copy">
-						<p>{{ view.text('section:about', 'company_description') }}</p>
-						<ul class="tags">
-{% for item in view.items('about', 'company_items') %}
-							<li class="tag">{{ view.text(item, 'text') }}</li>
-{% endfor %}
-						</ul>
-					</div>
-				</div>
-			</div>
-		</section>
-		<section id="stack">
-			<div class="wrap">
-				{{ _self.head(view, 'stack') }}
+				{{ _self.head(view, 0, 2, 'Made here', 'Products', products_intro) }}
 
 				<div class="grid grid--3">
-{% for item in view.items('stack') %}
-					<article class="panel card"><h3>{{ view.text(item, 'title') }}</h3><p>{{ view.rich(item, 'text') }}</p></article>
-{% endfor %}
-				</div>
+{{ _self.product_cards(view, apps) }}{{ _self.site_cards(product_sites) }}				</div>
 			</div>
 		</section>
-		<section id="experience">
+		<section id="games">
 			<div class="wrap">
-				{{ _self.head(view, 'experience') }}
-
-				<div class="timeline">
-{% for item in view.items('experience') %}
-					<article class="panel job"><div class="job__date">{{ view.text(item, 'period') }}</div><div><h3>{{ view.text(item, 'title') }}</h3><div class="job__company">{{ view.value(item, 'company') }}</div><p>{{ view.text(item, 'text') }}</p></div></article>
-{% endfor %}
-				</div>
-			</div>
-		</section>
-		<section id="projects">
-			<div class="wrap">
-				{{ _self.head(view, 'projects') }}
-
-				<div class="grid grid--2">
-{% for item in view.items('projects') %}
-{% set category = view.text(item, 'category') %}
-{% set url = view.content.value(item, 'url') %}
-					<article class="panel project">{% if category|length %}<div class="project__number">{{ category }}</div>{% endif %}<h3>{% if url %}<a href="{{ url }}"{{ view.linkTarget(url) }}>{{ view.text(item, 'name') }}</a>{% else %}{{ view.text(item, 'name') }}{% endif %}</h3><p>{{ view.text(item, 'text') }}</p>{% if view.value(item, 'tech')|length %}<div class="project__tech">{{ view.value(item, 'tech') }}</div>{% endif %}</article>
-{% endfor %}
-				</div>
-			</div>
-		</section>
-		<section id="cv-highlights">
-			<div class="wrap">
-				{{ _self.head(view, 'cv') }}
+				{{ _self.head(view, 1, 2, 'Play', 'Games', games_intro) }}
 
 				<div class="grid grid--3">
-{% for item in view.items('cv') %}
-					<article class="panel cv-card"><h3>{{ view.text(item, 'title') }}</h3><p>{{ view.text(item, 'text') }}</p></article>
-{% endfor %}
-				</div>
-			</div>
-		</section>
-		<section id="contact" class="contact">
-			<div class="wrap">
-				<div class="panel contact__box">
-					<div class="eyebrow">{{ view.beforeTitle('contact') }}</div>
-					<h2>{{ view.text('section:contact', 'title') }}</h2>
-					<p>{{ view.text('section:contact', 'description') }}</p>
-					<div class="contact__links">
-{% for item in view.items('contact') %}
-						{{ view.contactLink(item) }}
-
-{% endfor %}
-					</div>
-				</div>
+{{ _self.game_cards(view, game_list, game_icons) }}				</div>
 			</div>
 		</section>
 	</main>
 {% endif %}
 	<footer class="site-footer">
 		<div class="wrap">
-			<div class="site-footer__owner">
-				<span>© 2015 - {{ view.year }} {{ view.value('footer', 'name') }} · {{ view.value('footer', 'company') }}</span>
-				<span>{{ view.text('footer', 'position') }} · {{ view.text('footer', 'country') }}</span>
+			<div class="site-footer__owner" data-region="owner">
+{% if design and design.footer == 'own' %}
+				<span>© {{ view.year }} {{ cv.name }}</span>
+{% if design.footer_text %}
+				<span>{{ design.footer_text }}</span>
+{% endif %}
+{% elseif cv %}
+				<!-- A CV with the site's footer: it is still its owner's page. -->
+				<span>© {{ view.year }} {{ cv.name }}</span>
+{% if cv.job_title %}
+				<span>{{ cv.job_title }}</span>
+{% endif %}
+{% else %}
+				<span>© 2015 - {{ view.year }} {{ view.text('header', 'name_light') }}</span>
+{% endif %}
 			</div>
-			<nav class="site-footer__legal" aria-label="Legal" data-region="legal">
+			<nav class="site-footer__legal" aria-label="Footer" data-region="legal">
 {% for slug in ['terms', 'privacy'] %}
 				<a href="{{ view.pagePath(view.lang, slug) }}"{% if slug == legal %} aria-current="page"{% endif %}>{{ view.text('legal', slug ~ '_title') }}</a>
 {% endfor %}

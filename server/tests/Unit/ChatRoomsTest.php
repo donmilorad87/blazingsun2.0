@@ -63,6 +63,47 @@ final class ChatRoomsTest extends TestCase
         self::assertSame([], $this->rooms()->poll('chat', 'Lobby', $bob)['signals'], 'signals are delivered once');
     }
 
+    public function testMessagesReachTheOthersOnceFromTheMomentTheyEntered(): void
+    {
+        $ana = $this->rooms()->enter('chat', 'Lobby', 'Ana', '', true);
+        self::assertSame(1, $this->rooms()->send('chat', 'Lobby', $ana, 'Anybody here?'));
+        $bob = $this->rooms()->enter('chat', 'Lobby', 'Bob', '', false);
+        $this->now += 5;
+        self::assertSame(2, $this->rooms()->send('chat', 'Lobby', $ana, 'Hello Bob'));
+        self::assertSame(3, $this->rooms()->send('chat', 'Lobby', $bob, 'Hello Ana'));
+
+        // Bob came after the first message; nobody gets their own messages back.
+        self::assertSame([['id' => 2, 'nick' => 'Ana', 'text' => 'Hello Bob', 'at' => $this->now]], $this->rooms()->poll('chat', 'Lobby', $bob)['messages']);
+        self::assertSame([['id' => 3, 'nick' => 'Bob', 'text' => 'Hello Ana', 'at' => $this->now]], $this->rooms()->poll('chat', 'Lobby', $ana)['messages']);
+        // Asked again with the last id they have: nothing new.
+        self::assertSame([], $this->rooms()->poll('chat', 'Lobby', $bob, 2)['messages']);
+        self::assertSame([], $this->rooms()->poll('chat', 'Lobby', $ana, 3)['messages']);
+
+        $this->assertFails(410, fn () => $this->rooms()->send('chat', 'Lobby', 'ffffffffffffffff', 'from outside'));
+        $this->assertFails(404, fn () => $this->rooms()->send('chat', 'Nowhere', $ana, 'no room'));
+    }
+
+    public function testARoomKeepsItsLatestMessagesAndForgetsThemWhenItIsEmpty(): void
+    {
+        $ana = $this->rooms()->enter('chat', 'Lobby', 'Ana', '', true);
+        $bob = $this->rooms()->enter('chat', 'Lobby', 'Bob', '', false);
+        for ($number = 1; $number <= ChatRooms::MAX_MESSAGES + 5; $number++) {
+            $this->rooms()->send('chat', 'Lobby', $ana, "message $number");
+        }
+        $kept = $this->rooms()->poll('chat', 'Lobby', $bob)['messages'];
+        self::assertCount(ChatRooms::MAX_MESSAGES, $kept);
+        self::assertSame('message 6', $kept[0]['text']);
+        self::assertSame(ChatRooms::MAX_MESSAGES + 5, $kept[ChatRooms::MAX_MESSAGES - 1]['id']);
+
+        // Everybody left: the next room of this name starts empty.
+        $this->rooms()->leave('chat', 'Lobby', $ana);
+        $this->rooms()->leave('chat', 'Lobby', $bob);
+        $ana = $this->rooms()->enter('chat', 'Lobby', 'Ana', '', true);
+        $bob = $this->rooms()->enter('chat', 'Lobby', 'Bob', '', false);
+        self::assertSame([], $this->rooms()->poll('chat', 'Lobby', $bob)['messages']);
+        self::assertSame(1, $this->rooms()->send('chat', 'Lobby', $ana, 'a new room'));
+    }
+
     public function testCreateFailsWhenTheRoomExistsAndJoinFailsWhenItDoesNot(): void
     {
         $this->assertFails(404, fn () => $this->rooms()->enter('chat', 'Nowhere', 'Ana', '', false));
