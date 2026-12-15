@@ -14,6 +14,7 @@ const look = ( locator ) => locator.evaluate( ( el ) => {
 		borderColor: style.borderTopColor,
 		borderWidth: style.borderTopWidth,
 		blur: style.backdropFilter,
+		texture: style.backgroundImage,
 		box: [ rect.left, rect.top, rect.width, rect.height ].map( Math.round ),
 	};
 } );
@@ -40,6 +41,7 @@ const hovered = async ( page, locator ) => {
 	return previous;
 };
 
+// The items are textured and see-through: the blur is the menu's glass behind them, not their own.
 test( 'language menu items get the same glass hover, without moving', async ( { page } ) => {
 	await page.locator( '.lang-picker__current' ).click();
 	const item = page.getByRole( 'link', { name: 'Français' } );
@@ -47,8 +49,9 @@ test( 'language menu items get the same glass hover, without moving', async ( { 
 	const after = await hovered( page, item );
 
 	expect( after.background ).not.toBe( before.background );
-	expect( after.blur ).toMatch( /blur\(/ );
-	expect( after.borderColor ).not.toBe( 'rgba(0, 0, 0, 0)' );
+	expect( after.texture ).not.toBe( 'none' );
+	expect( after.texture ).toBe( before.texture );
+	expect( await look( page.locator( '.lang-picker__menu' ) ) ).toMatchObject( { blur: expect.stringMatching( /blur\(/ ) } );
 	expect( after.box ).toEqual( before.box );
 
 	const navLinkHover = await page.evaluate( () => getComputedStyle( document.documentElement ).getPropertyValue( '--glass-bg-hover' ).trim() );
@@ -71,7 +74,8 @@ test( 'the ghost button and a menu item hover with the same glass', async ( { pa
 	const item = await hovered( page, page.getByRole( 'link', { name: 'Français' } ) );
 
 	expect( item.background ).toBe( ghost.background );
-	expect( item.blur ).toBe( ghost.blur );
+	expect( item.texture ).not.toBe( 'none' );
+	expect( ghost.texture ).not.toBe( 'none' );
 } );
 
 test( 'language dropdown: hovered and active items have the same shape, concentric with the menu, which has its button\'s corners', async ( { page } ) => {

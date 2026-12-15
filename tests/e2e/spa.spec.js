@@ -108,8 +108,12 @@ test( 'Back restores the scroll position and a section link lands on its section
 	await expect.poll( () => page.evaluate( () => window.scrollY ) ).toBe( 0 );
 	await page.goBack();
 	await expect( page.locator( '#games' ) ).toBeInViewport();
-	// Within the 20px by which a not yet revealed block (shifted down) lengthens the page.
-	await expect.poll( () => page.evaluate( () => window.scrollY ).then( ( y ) => Math.abs( y - scrolled ) <= 20 ) ).toBe( true );
+	// Back returns to where the page was when the link was clicked: the position the router saved then, not the one
+	// read above (on a slow runner the glide can pause past the two looks and go on). Within the 20px by which a not
+	// yet revealed block (shifted down) lengthens the page.
+	const saved = await page.evaluate( () => window.history.state?.scrollY );
+	expect( saved ).toBeGreaterThan( 300 );
+	await expect.poll( () => page.evaluate( () => window.scrollY ).then( ( y ) => Math.abs( y - saved ) <= 20 ) ).toBe( true );
 	expect( await isSameDocument( page ) ).toBe( true );
 } );
 
