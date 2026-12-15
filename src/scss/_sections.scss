@@ -132,7 +132,7 @@ section {
 }
 
 .tag {
-	@include glass;
+	@include glass-small;
 	@include readout(0.68rem);
 
 	display: inline-flex;
@@ -332,14 +332,7 @@ $panel-border: 1px; // .panel border (glass mixin); the date sits inside it
 	padding-bottom: 95px;
 
 	&__box {
-		// Concentric orbit rings in the top-right corner, under the hover sunrise.
-		@include sunrise($extra: radial-gradient(
-			circle at 100% 0%,
-			transparent 0 89px, var(--orbit) 90px, transparent 91px 159px,
-			var(--glass-border) 160px, transparent 161px 239px,
-			var(--glass-border) 240px, transparent 241px
-		));
-
+		box-shadow: none; // a plain sheet of the cards' glass: no rings, edge or shadow
 		padding: clamp(28px, 5vw, 56px);
 
 		h2 {
@@ -362,19 +355,22 @@ $panel-border: 1px; // .panel border (glass mixin); the date sits inside it
 		margin-top: 28px;
 	}
 
+	// Coloured like the primary button (.btn--primary), with no border.
 	&__link {
-		@include glass;
 		@include readout(0.74rem);
 
 		padding: 12px 16px;
+		border: 0;
 		border-radius: 999px;
+		background: var(--btn-primary-bg);
+		box-shadow: var(--btn-primary-shadow);
+		color: var(--btn-primary-text);
 		letter-spacing: 0.06em;
 		text-transform: none;
-		transition: background-color 0.3s ease, transform 0.3s var(--ease-out);
+		transition: box-shadow 0.3s ease, transform 0.3s var(--ease-out);
 
-		// Same hover glass as the nav, language menu and ghost button: border and text colour stay as they are.
 		&:hover {
-			background-color: var(--glass-bg-hover);
+			box-shadow: var(--btn-primary-shadow-hover);
 			transform: translateY(-2px);
 		}
 	}

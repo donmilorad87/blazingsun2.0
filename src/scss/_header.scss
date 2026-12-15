@@ -19,7 +19,10 @@
 		position: absolute;
 		inset: 0;
 		z-index: 0; // not -1: Chromium ignores backdrop-filter on negative z-index layers
-		border-top-color: rgb(255 255 255 / 10%);
+
+		// A band of glass across the window, not a box: no edge and no shadow.
+		border: 0;
+		box-shadow: none;
 	}
 }
 
@@ -106,7 +109,7 @@
 }
 
 .control {
-	@include glass;
+	@include glass-small;
 
 	display: flex;
 	align-items: center;
@@ -115,12 +118,12 @@
 	height: 34px;
 	padding: 0;
 	border-radius: 9px;
-	background: var(--control-bg);
+	background-color: var(--control-bg); // the colour alone: the weave of the glass stays (_glass.scss)
 	color: var(--text);
 	cursor: pointer;
 
 	&:hover {
-		background: var(--control-hover-bg);
+		background-color: var(--control-hover-bg);
 		border-color: var(--control-hover-border);
 		box-shadow: var(--control-hover-shadow);
 	}
@@ -180,6 +183,7 @@
 		gap: 8px;
 		width: 100%;
 		height: 32px;
+		background-image: var(--glass-pattern-small); // the weave of small things (_glass.scss), hovered or not
 		padding: 0 12px 0 9px;
 		cursor: pointer;
 		border-radius: 5px; // concentric with the menu: 9px - 4px padding

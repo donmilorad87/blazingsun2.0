@@ -27,7 +27,7 @@ The source of truth is the code. Read these before designing; never copy values 
 3. **One glass.** Surfaces use `@include glass` (`--glass-bg`, `--glass-border`, `--glass-shadow`, `--glass-blur`).
    No opaque cards, no second kind of surface, no extra borders or drop shadows of your own.
 4. **Reuse the classes that exist** before writing any: `.chat` (the page column), `.chat__panel` (a section),
-   `.chat__form` (labels above inputs), `.chat__button` (+ `--primary`, `--danger`), `.chat__actions` (a row of
+   `.chat__form` (labels above inputs), `.chat__button` (+ `--primary` yellow, `--danger` red, `--success` green, `--info` blue), `.chat__actions` (a row of
    buttons), `.chat__status` (the one line of feedback). New styles go in the page's own block (BEM:
    `.account__table`), in its own stylesheet, with `@use "tokens" as *;`.
 5. **The site is around every page.** A page is rendered by `server/templates/page.html.twig` with the header and
@@ -61,7 +61,7 @@ The source of truth is the code. Read these before designing; never copy values 
 - **Page column:** `<main class="wrap chat">`: a grid, `max-width: 860px`, that keeps the footer at the bottom.
 - **Panel:** `<section class="chat__panel" aria-labelledby="…">` with an `<h2>`. Panels stack; side by side only
   from `$breakpoint-tablet + 1`.
-- **Buttons:** `.chat__button` is glass; **one** `.chat__button--primary` (golden) per decision. Links that act as
+- **Buttons:** every button has the tweed weave (`--button-pattern`) over a see-through colour: `.chat__button` is glass, `--danger` red (remove), `--success` green, `--info` blue; **one** `.chat__button--primary` (golden) per decision. Links that act as
   buttons take the same class. Destructive: `--danger`.
 - **Forms:** `.chat__form`, each `<label>` wrapping its input; errors in a `<p class="account__error">` tied with
   `aria-describedby` (see `ValidatedForm.js`).
@@ -69,8 +69,8 @@ The source of truth is the code. Read these before designing; never copy values 
   reserved, so a message never moves the page. No toasts, no alerts.
 - **Tables:** `.account__table` inside `.account__scroll` (a wide table scrolls in its panel; the page never
   scrolls sideways). Amounts: `.account__amount--credit` (gold) / `--debit` (pink), with a real sign (+ / −).
-- **Home page cards:** `.panel` (`_glass.scss`): the glass with the hairline edge, the cursor spotlight and the
-  sunrise on hover. For marketing sections, not for app screens.
+- **Home page cards:** `.panel` (`_glass.scss`): the glass with no drawn edge; hovered, it does not move: only a soft
+  light follows the cursor. For marketing sections, not for app screens.
 
 ## Behaviour that is part of the design
 

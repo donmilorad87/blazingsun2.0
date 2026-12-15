@@ -1,8 +1,8 @@
 import { CanvasLayer } from './CanvasLayer.js';
 import { paintCloud, cloudCanvas, seededRandom, CLOUD_KINDS, BLANKET } from './cloudPicture.js';
 
-// A new sky is covered this much (as setCover() takes it; the control on the weather page shows it as 28%).
-const DEFAULT_COVER = 0.28;
+// A new sky is covered this much (as setCover() takes it; the control on the weather page shows it as 32%), until the weather page knows the sky over the visitor.
+const DEFAULT_COVER = 0.32;
 // What setCover( 1 ) gives: so many clouds, one over the other and all the way down the window, that no sky is left.
 const FULL_COVER = 7.9;
 

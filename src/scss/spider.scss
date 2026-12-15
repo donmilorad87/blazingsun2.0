@@ -5,9 +5,7 @@
 .spider__game {
 	--card-face: linear-gradient(165deg, #1d2333 0%, #131826 100%);
 	--card-edge: rgb(255 255 255 / 16%);
-	--card-back:
-		repeating-conic-gradient(from -90deg at 50% 112%, rgb(255 226 99 / 26%) 0 5deg, transparent 5deg 13deg),
-		linear-gradient(160deg, #3b2c6e 0%, #1a1d38 100%);
+	--card-back: var(--card-back-pattern);
 	--suit-0: #dbe4ff;
 	--suit-1: var(--pink);
 	--suit-2: var(--gold);
@@ -21,9 +19,6 @@
 :root.light .spider__game {
 	--card-face: linear-gradient(165deg, #fff 0%, #eef6fc 100%);
 	--card-edge: rgb(16 40 61 / 22%);
-	--card-back:
-		repeating-conic-gradient(from -90deg at 50% 112%, rgb(255 255 255 / 34%) 0 5deg, transparent 5deg 13deg),
-		linear-gradient(160deg, #ffc95c 0%, #d86d0b 100%);
 	--suit-0: #10283d;
 	--suit-1: #b8235a;
 	--suit-2: #a64b06;

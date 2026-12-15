@@ -37,6 +37,11 @@ export class ThemeSwitcher {
 		this.apply( ! darkOnly && this.preferences.read( STORAGE_KEY ) === 'light' );
 	}
 
+	/** Saves a theme as the visitor's without showing it: the next restore() does. */
+	prefer( isLight ) {
+		this.preferences.write( STORAGE_KEY, isLight ? 'light' : 'dark' );
+	}
+
 	get isLight() {
 		return this.root.classList.contains( 'light' );
 	}

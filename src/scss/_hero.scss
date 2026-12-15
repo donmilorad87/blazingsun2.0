@@ -106,7 +106,9 @@
 	}
 
 	&--ghost {
-		@include glass;
+		@include glass-small;
+
+		--glass-pattern: var(--button-pattern); // as every button (chat.scss)
 
 		color: var(--text);
 		transition:

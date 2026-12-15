@@ -51,7 +51,7 @@ const template = ( text ) => `
 	<section class="chat__panel weather__watch" aria-labelledby="weather-sky-title">
 		<h2 id="weather-sky-title">${ text.skyTitle }</h2>
 		<div class="weather__sky-bar">
-			<label class="weather__sky-control">${ text.skyLabel } <input type="range" name="sky" min="0" max="100" step="2" value="28" data-sky> <output data-sky-value>28%</output></label>
+			<label class="weather__sky-control">${ text.skyLabel } <input type="range" name="sky" min="0" max="100" step="2" value="32" data-sky> <output data-sky-value>32%</output></label>
 			<button class="chat__button" type="button" aria-pressed="false" data-watch>${ text.skyWatch }</button>
 		</div>
 		<p class="weather__readout">${ text.skyHint }</p>
@@ -188,7 +188,11 @@ export class WeatherApp {
 		}
 		this.say( this.text.locating );
 		this.geolocation.getCurrentPosition(
-			( position ) => this.load( { lat: position.coords.latitude.toFixed( 4 ), lon: position.coords.longitude.toFixed( 4 ) }, true ),
+			( position ) => {
+				// The site's moon is turned as it stands in the sky there (App.js). Whole degrees are plenty for that.
+				document.dispatchEvent( new CustomEvent( 'weather:place', { detail: { lat: Math.round( position.coords.latitude ), lon: Math.round( position.coords.longitude ) } } ) );
+				this.load( { lat: position.coords.latitude.toFixed( 4 ), lon: position.coords.longitude.toFixed( 4 ) }, true );
+			},
 			( error ) => {
 				console.warn( '[WeatherApp] no location', error.message );
 				this.say( this.text.denied );

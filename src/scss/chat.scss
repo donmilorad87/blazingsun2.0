@@ -33,6 +33,7 @@
 	&__panel {
 		@include glass;
 
+		border-color: transparent; // content has no drawn edge (as .panel, _glass.scss)
 		display: grid;
 		gap: 14px;
 		padding: clamp(16px, 4vw, 28px);
@@ -67,7 +68,7 @@
 			padding: 0 14px;
 			border: 1px solid var(--glass-border);
 			border-radius: 12px;
-			background: var(--control-bg);
+			background: var(--input-pattern), var(--control-bg);
 			color: var(--text);
 			font: inherit;
 			font-size: 1rem; // 16px: iOS does not zoom the page on focus
@@ -118,7 +119,9 @@
 	}
 
 	&__button {
-		@include glass;
+		@include glass-small;
+
+		--glass-pattern: var(--button-pattern); // every button has the weave of the yellow ones (_tokens.scss)
 
 		// Also used on links ("Log in", "Add credits"), which do not centre their text as buttons do.
 		display: inline-flex;
@@ -152,12 +155,33 @@
 
 		&--danger {
 			justify-self: start;
-			color: var(--pink);
+			border-color: transparent;
+			background: var(--btn-danger-bg);
+			color: var(--btn-tint-text);
+		}
+
+		&--success {
+			border-color: transparent;
+			background: var(--btn-success-bg);
+			color: var(--btn-tint-text);
+		}
+
+		&--info {
+			border-color: transparent;
+			background: var(--btn-info-bg);
+			color: var(--btn-tint-text);
 		}
 
 		&[aria-pressed="true"] {
 			border-color: var(--pink);
 			color: var(--pink);
+		}
+
+		// A yellow button that is the chosen one of a row (the CV editor's sections) stays as it is: its dark text
+		// on its background, with no edge.
+		&--primary[aria-pressed="true"] {
+			border-color: transparent;
+			color: var(--btn-primary-text);
 		}
 	}
 

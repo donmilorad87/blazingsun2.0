@@ -52,6 +52,7 @@
 	position: relative;
 	display: inline-flex;
 	flex: none;
+	rotate: var(--moon-tilt, 0deg); // as it stands in the visitor's sky, where their place is known (App.js)
 
 	&__phase {
 		position: absolute;
@@ -123,6 +124,12 @@
 		clip-path: circle(50%); // the soft edge of the shadow stays on the disc
 		fill: $moon-shadow;
 		filter: blur(calc(var(--orb-size) * 0.008));
+	}
+
+	// The moon and its dark part, turned as they stand in the visitor's sky, where their place is known (App.js).
+	&[data-theme-only="dark"] &__image,
+	&__phase {
+		rotate: var(--moon-tilt, 0deg);
 	}
 
 	// Only a full moon glows; the less of it is lit, the nearer the glow is to nothing (--moon-glow, App.js).

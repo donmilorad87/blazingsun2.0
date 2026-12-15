@@ -105,15 +105,13 @@ $landscape: "(orientation: landscape) and (max-height: 500px)";
 	font-weight: 700;
 }
 
-// An opponent's face-down stack: a diagonal weave in the site's pink and gold.
+// An opponent's face-down stack, with the site's card back (_tokens.scss).
 .hearts__deck {
 	width: 1.7rem;
 	aspect-ratio: 5 / 7;
 	border: 1.5px solid var(--gold);
 	border-radius: 4px;
-	background:
-		repeating-linear-gradient(45deg, rgb(255 79 135 / 55%) 0 2px, transparent 2px 6px),
-		linear-gradient(160deg, #1f2744, #0d1120);
+	background: var(--card-back-pattern);
 	box-shadow: 2px 2px 0 -1px var(--line), 4px 4px 0 -2px var(--line);
 }
 

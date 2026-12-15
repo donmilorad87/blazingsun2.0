@@ -9,7 +9,10 @@
 	z-index: 90;
 	margin-right: calc(-1 * var(--gutter, 0px)); // as the header: over the scrollbar's room (_base.scss)
 	padding: 18px calc(24px + var(--gutter, 0px)) 18px 24px;
-	border-bottom-color: rgb(255 255 255 / 10%);
+
+	// A band of glass across the window, as the header: no edge and no shadow.
+	border: 0;
+	box-shadow: none;
 	color: var(--muted);
 	font-size: 0.84rem;
 

@@ -72,7 +72,7 @@
 		padding: 10px 14px;
 		border: 1px solid var(--glass-border);
 		border-radius: 12px;
-		background: var(--control-bg);
+		background: var(--input-pattern), var(--control-bg);
 		color: var(--text);
 		font: inherit;
 		font-size: 1rem; // 16px: iOS does not zoom the page on focus
@@ -151,7 +151,7 @@
 		padding: 0 18px;
 		border: 1px solid var(--glass-border);
 		border-radius: 999px;
-		background: var(--control-bg);
+		background: var(--button-pattern), var(--control-bg); // as every button (chat.scss)
 		color: var(--text);
 		font: inherit;
 		font-weight: 750;
@@ -174,12 +174,15 @@
 
 	.btn--primary,
 	.tabs__tab.is-active {
-		border-color: var(--gold);
-		color: var(--gold);
+		border-color: transparent;
+		background: var(--btn-primary-bg);
+		color: var(--btn-primary-text);
 	}
 
 	.btn--danger {
-		color: var(--account-error);
+		border-color: transparent;
+		background: var(--btn-danger-bg);
+		color: var(--btn-tint-text);
 	}
 }
 
