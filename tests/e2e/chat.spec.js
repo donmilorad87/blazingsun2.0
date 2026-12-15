@@ -67,7 +67,7 @@ test( 'the Products menu on the main page links to the chat pages', async ( { pa
 
 test( 'two people chat in a password room; messages are saved encrypted and can be erased', async ( { browser }, testInfo ) => {
 	// A long scenario: several password derivations, two connection setups and a reload.
-	test.setTimeout( 90_000 );
+	test.setTimeout( 150_000 );
 	const room = `Room ${ testInfo.project.name } ${ Date.now() }`;
 	const ana = await openUser( browser, '/chat/', 'ana-local-password' );
 	const bob = await openUser( browser, '/chat/', 'bob-local-password' );
@@ -112,7 +112,9 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 
 	// After a reload the personal password brings the history back; a wrong one does not.
 	await bob.reload();
-	await expect( ana.getByRole( 'log' ) ).toContainText( 'Bob left.', { timeout: 30_000 } );
+	// The closing page tells the server it left, but the test browser often drops that call when it reloads: then
+	// Ana sees it once the server stops counting Bob (30 s without a sign of life, ChatRooms::PEER_TIMEOUT_SEC).
+	await expect( ana.getByRole( 'log' ) ).toContainText( 'Bob left.', { timeout: 45_000 } );
 	await expect( ana.locator( '[data-peers] li' ) ).toHaveText( [ 'Ana (you)' ] );
 	await expect( ana.getByRole( 'heading', { name: 'People in this room (1)' } ) ).toBeVisible();
 	await unlock( bob, 'not-my-password' );
