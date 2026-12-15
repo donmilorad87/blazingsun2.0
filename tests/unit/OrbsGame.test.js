@@ -104,6 +104,7 @@ test( 'four in a row do not clear', () => {
 		game.board[ cell ] = 1;
 	}
 	game.board[ 80 ] = 1;
+	game.next = [ 2, 2, 2 ]; // another colour: the orbs dropped after the move cannot make the row five
 	const result = game.move( 80, 3 );
 	assert.deepEqual( result.cleared, [] );
 	assert.equal( game.score, 0 );
