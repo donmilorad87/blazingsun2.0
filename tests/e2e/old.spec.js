@@ -14,7 +14,7 @@ function activationPath( email ) {
 }
 
 test( 'the 2019 project runs under /legacy/blazing-sun/ with its own design, accounts and bingo', async ( { page }, testInfo ) => {
-	test.setTimeout( 60_000 );
+	test.setTimeout( 120_000 ); // typed letter by letter, as the 2019 forms check each key
 	const username = `stari${ testInfo.project.name }${ Date.now() % 100000 }`;
 	const email = `${ username }@example.test`;
 	const password = 'lozinka2019';

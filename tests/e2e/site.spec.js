@@ -42,11 +42,12 @@ test( 'Person schema has a photo that is served from the site', async ( { page, 
 
 test( 'every image loads', async ( { page } ) => {
 	await page.waitForLoadState( 'load' );
-	const broken = await page.locator( 'img' ).evaluateAll(
+	const broken = () => page.locator( 'img' ).evaluateAll(
 		// Only displayed images: the other theme's pictures are lazy and intentionally not loaded.
 		( images ) => images.filter( ( img ) => img.checkVisibility() && ( ! img.complete || img.naturalWidth === 0 ) ).map( ( img ) => img.src ),
 	);
-	expect( broken ).toEqual( [] );
+	// Asked until they are there: a lazy image (the moon) can still be on its way after the page's load event.
+	await expect.poll( broken ).toEqual( [] );
 } );
 
 test( 'in-page nav links point at existing sections', async ( { page } ) => {

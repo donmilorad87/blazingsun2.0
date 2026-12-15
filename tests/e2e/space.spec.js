@@ -45,7 +45,8 @@ test( 'visitors see the slot machine; playing sends them to the login page, whic
 	expect( ( await page.request.get( '/api/space/wallet' ) ).status() ).toBe( 401 );
 	expect( ( await page.request.get( '/api/space/page/wallet' ) ).status(), 'the wallet is no document of the product any more' ).toBe( 404 );
 	// A refused action of the game (here: asked for by the page itself) takes the whole window to the login page.
-	await page.evaluate( () => fetch( '/api/space/games/slot-machine', { method: 'POST', body: '{"action":"slot_spin"}' } ) );
+	// The page may already be on its way to the login page when the answer comes back: that ends the call here.
+	await page.evaluate( () => fetch( '/api/space/games/slot-machine', { method: 'POST', body: '{"action":"slot_spin"}' } ) ).catch( () => {} );
 	await expect( page ).toHaveURL( /\/login\/\?next=\/games\/slot\/$/ );
 } );
 

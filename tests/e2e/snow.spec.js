@@ -140,6 +140,7 @@ test( 'the record player: its button turns the record, the needle put on the rec
 	const player = page.getByRole( 'group', { name: 'Record player' } );
 	const power = player.getByRole( 'button', { name: 'Turn the record' } );
 	// Where the arm stands, in degrees, as the script has set it (the picture follows with a short glide).
+	// Asked with patience: without a graphics card the falling snow keeps the page busy, and one answer can take seconds.
 	const armAngle = () => player.evaluate( ( element ) => Math.round( Number( element.style.getPropertyValue( '--arm' ) ) ) );
 	// A point on the arm, 0.6 of the way from its pivot, when the arm stands at an angle; in window px.
 	const onArm = async ( degrees ) => {
@@ -150,7 +151,7 @@ test( 'the record player: its button turns the record, the needle put on the rec
 	const plays = () => page.evaluate( () => window.plays );
 
 	// At rest: no music, the arm off the record. The button turns the record, still without music.
-	await expect.poll( armAngle ).toBe( -10 );
+	await expect.poll( armAngle, { timeout: 30_000 } ).toBe( -10 );
 	// The knob alone does nothing: the master switch is off. With both on, the record turns.
 	const master = player.getByRole( 'button', { name: 'Power' } );
 	await power.click();
@@ -176,7 +177,7 @@ test( 'the record player: its button turns the record, the needle put on the rec
 	await page.mouse.move( ...await onArm( 0 ), { steps: 3 } );
 	await page.mouse.move( ...await onArm( 10.2 ), { steps: 3 } );
 	await page.mouse.up();
-	await expect.poll( armAngle ).toBe( 10 );
+	await expect.poll( armAngle, { timeout: 30_000 } ).toBe( 10 );
 	expect( await plays() ).toBe( 1 );
 	await expect( player.getByRole( 'slider', { name: /Needle/ } ) ).toHaveValue( '0' );
 
@@ -229,9 +230,9 @@ test( 'the record player: its button turns the record, the needle put on the rec
 
 	// Further in: further into the song (the slider is the arm for the keyboard). Off the record: the arm rests.
 	await player.getByRole( 'slider', { name: /Needle/ } ).fill( '50' );
-	await expect.poll( armAngle ).toBe( 23 );
+	await expect.poll( armAngle, { timeout: 30_000 } ).toBe( 23 );
 	await player.getByRole( 'slider', { name: /Needle/ } ).fill( '-1' );
-	await expect.poll( armAngle ).toBe( -10 );
+	await expect.poll( armAngle, { timeout: 30_000 } ).toBe( -10 );
 	// Back on the record, then the master switch off: the music stops and the disco ball goes back up.
 	await player.getByRole( 'slider', { name: /Needle/ } ).fill( '20' );
 	await expect.poll( ballTop, { timeout: 45_000 } ).toBeGreaterThan( -20 );

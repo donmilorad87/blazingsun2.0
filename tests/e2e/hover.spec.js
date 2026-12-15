@@ -19,14 +19,16 @@ const look = ( locator ) => locator.evaluate( ( el ) => {
 } );
 
 // Hover glass: wait until the CSS transition has finished (two identical reads 120ms apart). Hovering can
-// scroll the page smoothly first, so a fixed delay is not enough.
+// scroll the page smoothly first, so a fixed delay is not enough. On a slow machine the transition may not have
+// started yet: two reads of the look before the hover are not the hovered one.
 const hovered = async ( page, locator ) => {
+	const from = await look( locator );
 	await locator.hover();
 	let previous = null;
-	for ( let i = 0; i < 30; i++ ) {
+	for ( let i = 0; i < 60; i++ ) {
 		const current = await look( locator );
 		const isHovered = await locator.evaluate( ( el ) => el.matches( ':hover' ) );
-		if ( isHovered && previous && JSON.stringify( current ) === JSON.stringify( previous ) ) {
+		if ( isHovered && previous && JSON.stringify( current ) === JSON.stringify( previous ) && current.background !== from.background ) {
 			return current;
 		}
 		previous = isHovered ? current : null;
