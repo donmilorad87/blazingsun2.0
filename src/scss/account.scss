@@ -96,6 +96,11 @@
 		flex-wrap: wrap;
 		gap: 18px;
 		align-items: center;
+
+		// The buttons under the picture and the name stand a little apart from them.
+		.chat__actions {
+			margin-top: 1rem;
+		}
 	}
 
 	&__avatar {

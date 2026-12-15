@@ -69,6 +69,11 @@
 
 	&__card {
 		position: relative;
+
+		// The line under a card's text ("Rust · WebAssembly") keeps its distance from that text.
+		.project__tech {
+			margin-top: 1rem;
+		}
 	}
 
 	// /games/: each game's own line icon above its name.

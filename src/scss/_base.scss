@@ -123,6 +123,67 @@ main:focus-visible {
 	}
 }
 
+// The list of a select box. Its options always have the theme's colours; where the browser lets a page style the
+// list itself (appearance: base-select), it is the glass dropdown of the header's menus (_header.scss): the same
+// frosted box, and items with the weave and no edge, lighter under the mouse and on the chosen one.
+option {
+	background: var(--panel);
+	color: var(--text);
+}
+
+@supports (appearance: base-select) {
+	select,
+	::picker(select) {
+		appearance: base-select;
+	}
+
+	// The closed box is a row now: its text in the middle of its height.
+	select {
+		align-items: center;
+	}
+
+	::picker(select) {
+		margin-block: 8px;
+		padding: 4px;
+		border: 1px solid var(--glass-border);
+		border-radius: 9px;
+		background: var(--glass-pattern) var(--control-bg);
+		box-shadow: var(--glass-shadow);
+		backdrop-filter: blur(18px) saturate(140%);
+	}
+
+	select option {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		min-height: 32px;
+		margin-bottom: 3px;
+		padding: 0 12px 0 9px;
+		border-radius: 5px;
+		background: var(--glass-pattern-small) transparent;
+		color: var(--text);
+		font: 600 0.82rem system-ui, sans-serif;
+		cursor: pointer;
+		transition: background-color 0.3s ease;
+
+		&:last-child {
+			margin-bottom: 0;
+		}
+
+		&:hover,
+		&:focus-visible,
+		&:checked {
+			background-color: var(--glass-bg-hover);
+			outline: none; // the lighter background shows where the keyboard is
+		}
+
+		// The lighter background already marks the chosen one.
+		&::checkmark {
+			display: none;
+		}
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	html {
 		scroll-behavior: auto;

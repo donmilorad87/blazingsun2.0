@@ -62,13 +62,14 @@
 		}
 
 		input,
-		select {
+		select,
+		textarea {
 			width: 100%;
 			min-height: 44px;
 			padding: 0 14px;
 			border: 1px solid var(--glass-border);
 			border-radius: 12px;
-			background: var(--input-pattern), var(--control-bg);
+			background: var(--input-pattern), var(--input-bg);
 			color: var(--text);
 			font: inherit;
 			font-size: 1rem; // 16px: iOS does not zoom the page on focus
@@ -348,5 +349,26 @@
 		color: var(--muted);
 		font-size: 0.8rem;
 		text-align: center;
+	}
+}
+
+// Clean content: on the account's pages (login, settings, CV editor) and in the chat rooms nothing has a visible
+// edge of its own. The 1px is still there, so nothing moves when the mouse or the keyboard lights it up.
+main[data-account],
+main[data-kind] {
+	--glass-border: transparent;
+
+	:is(input, select, textarea, button, a.chat__button, .item, .cv-template__card, .chat__peer, .chat__message):is(:hover, :focus-visible) {
+		border-color: var(--control-hover-border);
+	}
+}
+
+// Text fields everywhere else (the games' forms) are as clean.
+.chat__form :is(input, select, textarea),
+.spider__suits select {
+	border-color: transparent;
+
+	&:is(:hover, :focus-visible) {
+		border-color: var(--control-hover-border);
 	}
 }

@@ -6,7 +6,7 @@
 .back-to-top {
 	position: fixed;
 	right: calc(clamp(16px, 3vw, 32px) + var(--gutter, 0px)); // the same place with a scrollbar and without
-	bottom: calc(var(--footer-h) + 20px);
+	bottom: calc(var(--footer-h) + 44px);
 	z-index: 95;
 	display: grid;
 	place-items: center;
@@ -37,7 +37,7 @@
 	}
 
 	&__sky {
-		width: 40px; // the same size as the section labels' sun (.eyebrow__sun)
+		width: 56px; // bigger than the section labels' sun (.eyebrow__sun): it is a button
 		height: auto;
 		overflow: visible;
 		fill: none;
@@ -78,7 +78,7 @@
 
 	// The footer stacks onto three lines (name, position, legal links) on tablets and phones, so sit higher there.
 	@media (max-width: $breakpoint-tablet) {
-		bottom: 142px;
+		bottom: 166px;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

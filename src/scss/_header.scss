@@ -174,10 +174,9 @@
 		display: none;
 	}
 
+	// An item has no edge of its own: only the weave, lighter under the mouse and on the chosen one.
 	a,
 	button {
-		@include glass-hover;
-
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -191,9 +190,13 @@
 		color: var(--text);
 		font: 600 0.82rem system-ui, sans-serif;
 		text-decoration: none;
+		border: 0;
+		transition: background-color 0.3s ease;
 
+		&:hover,
+		&:focus-visible,
 		&.is-active {
-			@include glass-hover-state;
+			background-color: var(--glass-bg-hover);
 		}
 	}
 }

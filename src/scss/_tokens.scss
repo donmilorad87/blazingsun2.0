@@ -62,9 +62,12 @@ $sun-disc-offset-x: -0.0129; // the sun body sits 1.29% (of the image width) lef
 	// Buttons: the same weave, strong enough to be seen on something to press (and on the yellow ones).
 	--button-pattern: url("/images/button-tweed.png");
 
-	// Text fields: "Grey Washed Wall" by Sagive SEO, from Subtle Patterns
-	// (toptal.com/designers/subtlepatterns/grey-washed-wall), as faint as the glass's own.
-	--input-pattern: url("/images/input-wall.png");
+	// Text fields, text areas and select boxes: "Wild Oliva" from Subtle Patterns
+	// (toptal.com/designers/subtlepatterns/wild-oliva), as faint as the glass's own.
+	--input-pattern: url("/images/input-oliva.png");
+
+	// Under that texture: less see-through than the glass around a field, so what is typed stays easy to read.
+	--input-bg: rgb(44 50 68 / 65%);
 
 	// The other colours of a button, the same way: red removes, green confirms, blue informs. White text on each.
 	--btn-danger-bg: var(--button-pattern), rgb(200 40 60 / 82%);
@@ -121,6 +124,7 @@ $sun-disc-offset-x: -0.0129; // the sun body sits 1.29% (of the image width) lef
 	--space-frame-bg: transparent; // Blazing Sun in Space: the site's bright sky shows through its frame
 	--glass-bg: rgb(255 255 255 / 4%);
 	--glass-border: rgb(255 255 255 / 45%);
+	--input-bg: rgb(255 255 255 / 52%);
 	--glass-shadow: inset 0 1px 0 rgb(255 255 255 / 55%), 0 24px 48px -30px rgb(16 40 61 / 35%);
 	--glass-spot: rgb(255 255 255 / 40%);
 	--tick: rgb(216 109 11 / 85%);
