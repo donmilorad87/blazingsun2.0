@@ -69,5 +69,10 @@ if ($path === '/adminportal') {
     header('Location: /adminportal/', true, 301);
     return true;
 }
+// A screen of the admin portal (/adminportal/contact/) is the portal's one page; its script reads the address.
+if (preg_match('~^/adminportal/[a-z]+/?$~', $path) === 1) {
+    readfile(dirname(__DIR__) . '/dist/adminportal/index.html');
+    return true;
+}
 
 return false;

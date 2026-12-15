@@ -11,10 +11,18 @@ use PHPUnit\Framework\TestCase;
 
 final class ValidatorTest extends TestCase
 {
-    /** @return list<array{name: string, label: string, type: string, required: bool, options?: list<string>}> */
+    /**
+     * A button: a translated text, a link and a choice.
+     *
+     * @return list<array{name: string, label: string, type: string, required: bool, options?: list<string>}>
+     */
     private function buttonFields(): array
     {
-        return Definitions::sections()['hero']['groups']['items']['fields'];
+        return [
+            ['name' => 'label', 'label' => 'Label', 'type' => 'text', 'required' => true],
+            ['name' => 'href', 'label' => 'Link', 'type' => 'url', 'required' => true],
+            ['name' => 'style', 'label' => 'Style', 'type' => 'select', 'required' => true, 'options' => ['primary', 'ghost']],
+        ];
     }
 
     public function testValidButtonBecomesWritesForEveryLanguage(): void
@@ -50,10 +58,9 @@ final class ValidatorTest extends TestCase
     public function testRichTextMustBeProperlyNested(): void
     {
         $validator = new Validator(ContentFixture::make());
-        $fields = Definitions::sections()['stack']['groups']['items']['fields'];
-        $validator->fields($fields, ['title' => ['en' => 'T'], 'text' => ['en' => '<b>open']], 'card');
+        $validator->fields(Definitions::sections()['hero']['fields'], ['title' => ['en' => '<b>open']], 'card');
 
-        self::assertSame(['card.text.en' => 'Unclosed <b>'], $validator->errors());
+        self::assertSame(['card.title.en' => 'Unclosed <b>'], $validator->errors());
     }
 
     public function testImagesMustExistAndTextHasLimits(): void

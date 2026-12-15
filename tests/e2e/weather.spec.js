@@ -52,7 +52,7 @@ test( 'the forecast for where the visitor is: asked after the button, drawn as a
 
 	// The chart: a line through all 40 points, a name under each of the five days.
 	const chart = page.locator( '[data-chart]' );
-	expect( await chart.locator( '.weather__line' ).getAttribute( 'd' ) ).toMatch( /^M44,[\d.]+( L[\d.]+,[\d.]+){39}$/ );
+	expect( await chart.locator( '.weather__line' ).getAttribute( 'd' ) ).toMatch( /^M44,[\d.]+( C[\d., ]+){39}$/ ); // a smooth line through the 40 points
 	await expect( chart.locator( 'text' ).filter( { hasText: /day$/ } ) ).toHaveText( [ 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday' ] );
 	// The days, with the same numbers as text.
 	const days = page.locator( '.weather__day' );
@@ -82,17 +82,19 @@ test( 'the forecast for where the visitor is: asked after the button, drawn as a
 
 	// The map: the tiles around the place with a weather layer over them, which the buttons change.
 	const map = page.locator( '[data-map]' );
-	await expect( map.locator( '[data-map-base] img' ) ).toHaveCount( 15 );
-	expect( await map.locator( '[data-map-base] img' ).nth( 7 ).getAttribute( 'src' ) ).toBe( 'https://tile.openstreetmap.org/6/35/23.png' );
-	expect( await map.locator( '[data-map-layer] img' ).nth( 7 ).getAttribute( 'src' ) ).toBe( '/api/weather/map?layer=clouds_new&x=35&y=23' );
+	// As many tiles as the map's box needs; the one of the place (35/23 at zoom 6) is among them, under its layer's.
+	const placeTile = map.locator( '[data-map-base] img[src="https://tile.openstreetmap.org/6/35/23.png"]' );
+	await expect( placeTile ).toHaveCount( 1 );
+	const layerTile = ( layer ) => map.locator( `[data-map-layer] img[src="/api/weather/map?layer=${ layer }&z=6&x=35&y=23"]` );
+	await expect( layerTile( 'clouds_new' ) ).toHaveCount( 1 );
 	await page.getByRole( 'button', { name: 'Wind', exact: true } ).click();
 	await expect( page.getByRole( 'button', { name: 'Wind', exact: true } ) ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( page.getByRole( 'button', { name: 'Clouds', exact: true } ) ).toHaveAttribute( 'aria-pressed', 'false' );
-	expect( await map.locator( '[data-map-layer] img' ).nth( 7 ).getAttribute( 'src' ) ).toBe( '/api/weather/map?layer=wind_new&x=35&y=23' );
-	// The place is under the pin: the middle tile holds the middle of the map.
-	expect( await map.evaluate( ( element ) => {
-		const box = element.getBoundingClientRect();
-		const tile = element.querySelectorAll( '[data-map-base] img' )[ 7 ].getBoundingClientRect();
+	await expect( layerTile( 'wind_new' ) ).toHaveCount( 1 );
+	// The place is under the pin: its tile holds the middle of the map.
+	expect( await placeTile.evaluate( ( image ) => {
+		const box = image.closest( '[data-map]' ).getBoundingClientRect();
+		const tile = image.getBoundingClientRect();
 		const [ x, y ] = [ box.left + ( box.width / 2 ), box.top + ( box.height / 2 ) ];
 		return x >= tile.left && x <= tile.right && y >= tile.top && y <= tile.bottom;
 	} ) ).toBe( true );

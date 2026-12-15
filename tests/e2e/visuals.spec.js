@@ -75,11 +75,11 @@ test( 'the hero glow spot has no background blob or blur any more', async ( { pa
 	expect( after.background ).toBe( 'rgba(0, 0, 0, 0)' );
 } );
 
-test( 'moon glows pure white, sun glows the palest yellow', async ( { page } ) => {
+test( 'moon glows white, sun glows the palest yellow', async ( { page } ) => {
 	await page.goto( '/' );
 	// box-shadow halo on a disc-sized circle behind the image (drawn once), not a per-frame drop-shadow filter.
 	const glow = () => page.locator( '.theme-orb:visible' ).evaluate( ( orb ) => getComputedStyle( orb, '::before' ).boxShadow );
-	await expect.poll( glow ).toMatch( /^rgb\(255, 255, 255\)/ );
+	await expect.poll( glow ).toMatch( /^rgba?\(255, 255, 255[,)]/ ); // white, soft at its edge
 
 	await page.getByRole( 'button', { name: 'Toggle between Blazing Sun and White Moon' } ).click();
 	await expect.poll( glow ).toMatch( /^rgb\(255, 254, 240\)/ );
@@ -88,7 +88,7 @@ test( 'moon glows pure white, sun glows the palest yellow', async ( { page } ) =
 test( 'cards, header and footer share the same light glass; a dropdown frosts the page under it more', async ( { page } ) => {
 	await page.goto( '/' );
 	await page.locator( '.lang-picker__current' ).click();
-	const glass = await page.evaluate( () => [ '.site-header::before', '.site-footer', '#products .card', '#games .card' ]
+	const glass = await page.evaluate( () => [ '.site-header::before', '.site-footer', '#products .card', '#games .card', '.contact__box' ]
 		.map( ( selector ) => {
 			const [ element, pseudo ] = selector.split( '::' );
 			const style = getComputedStyle( document.querySelector( element ), pseudo ? `::${ pseudo }` : null );

@@ -170,11 +170,11 @@ final class CvTest extends TestCase
 
     public function testACvHasItsOwnSectionsAndTheHomePageKeepsIts(): void
     {
-        self::assertSame(['hero', 'about', 'stack', 'experience', 'projects', 'cv', 'contact'], array_keys(Definitions::sections()));
+        self::assertSame(['hero', 'contact'], array_keys(Definitions::sections()), 'the home page is a showcase: only its banner and its contact box are written in the admin');
+        self::assertSame([], Definitions::sections()['hero']['groups'], 'the banner\'s buttons lead to the products and the games');
         $cv = Definitions::cvSections();
         self::assertSame(['experience', 'skills', 'portfolio', 'education', 'projects', 'cv', 'stack', 'about', 'hero', 'contact', 'letter'], array_keys($cv));
         self::assertContains('points', array_column($cv['experience']['groups']['items']['fields'], 'name'));
-        self::assertNotContains('points', array_column(Definitions::sections()['experience']['groups']['items']['fields'], 'name'));
         foreach ($cv as $section) {
             self::assertSame([], array_filter($section['fields'], static fn (array $field): bool => $field['required']), 'a CV section has no required heading');
         }

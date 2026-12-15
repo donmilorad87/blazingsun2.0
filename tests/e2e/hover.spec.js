@@ -66,7 +66,7 @@ test( 'ghost button hover keeps its border colour', async ( { page } ) => {
 test( 'the ghost button and a menu item hover with the same glass', async ( { page } ) => {
 	const ghost = await hovered( page, page.locator( '.hero .btn--ghost' ) );
 	await page.locator( '.lang-picker__current' ).click();
-	const item = await hovered( page, page.getByRole( 'link', { name: 'Srpski' } ) );
+	const item = await hovered( page, page.getByRole( 'link', { name: 'Français' } ) );
 
 	expect( item.background ).toBe( ghost.background );
 	expect( item.blur ).toBe( ghost.blur );

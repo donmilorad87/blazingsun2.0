@@ -68,26 +68,27 @@ final class ContentTest extends DatabaseTestCase
     public function testSavingASectionCreatesUpdatesDeletesAndReordersItems(): void
     {
         $before = $this->repository->snapshot();
-        [$first, $second] = $before->itemIds('hero', 'items');
+        [$first, $second] = $before->itemIds('contact', 'items');
 
-        $this->editor()->saveSection('hero', [
+        $this->editor()->saveSection('contact', [
             'values' => [
-                'title' => ['en' => 'New <em>title</em>', 'sr' => ''],
+                'before_title' => ['en' => 'Contact'], 'nav_label' => ['en' => 'Contact'],
+                'title' => ['en' => 'New title', 'sr' => ''],
             ],
             'groups' => ['items' => [
-                ['values' => ['label' => ['en' => 'Brand new'], 'href' => 'https://example.com', 'style' => 'ghost']],
-                ['id' => $second, 'values' => ['label' => ['en' => 'Projects'], 'href' => '#projects', 'style' => 'ghost']],
+                ['values' => ['type' => 'link', 'value' => 'https://example.com', 'label' => ['en' => 'Brand new']]],
+                ['id' => $second, 'values' => ['type' => 'email', 'value' => 'me@example.com', 'label' => ['en' => 'Write']]],
             ]],
         ]);
 
         $after = $this->repository->snapshot();
-        $ids = $after->itemIds('hero', 'items');
+        $ids = $after->itemIds('contact', 'items');
         self::assertCount(2, $ids);
         self::assertSame($second, $ids[1]);
         self::assertNotContains($first, $ids);
         self::assertSame('Brand new', $after->text(Content::itemScope($ids[0]), 'label', 'fr'), 'falls back to English');
-        self::assertSame('New <em>title</em>', $after->text('section:hero', 'title', 'en'));
-        self::assertFalse($after->isTranslated('section:hero', 'title', 'sr'), 'an emptied translation is deleted');
+        self::assertSame('New title', $after->text('section:contact', 'title', 'en'));
+        self::assertFalse($after->isTranslated('section:contact', 'title', 'sr'), 'an emptied translation is deleted');
         self::assertSame(1, $this->changes);
     }
 
@@ -95,8 +96,8 @@ final class ContentTest extends DatabaseTestCase
     {
         $before = $this->repository->snapshot();
         try {
-            $this->editor()->saveSection('stack', [
-                'values' => ['before_title' => ['en' => 'x'], 'title' => ['en' => ''], 'nav_label' => ['en' => 'Stack']],
+            $this->editor()->saveSection('contact', [
+                'values' => ['before_title' => ['en' => 'x'], 'title' => ['en' => ''], 'nav_label' => ['en' => 'Contact']],
                 'groups' => ['items' => []],
             ]);
             self::fail('expected a validation error');
@@ -112,7 +113,7 @@ final class ContentTest extends DatabaseTestCase
         $foreign = $this->repository->snapshot()->itemIds('stack', 'items')[0];
 
         $this->expectException(ValidationException::class);
-        $this->editor()->saveSection('cv', ['values' => [], 'groups' => ['items' => [['id' => $foreign, 'values' => []]]]]);
+        $this->editor()->saveSection('contact', ['values' => [], 'groups' => ['items' => [['id' => $foreign, 'values' => []]]]]);
     }
 
     public function testLanguagesCanBeAddedMadeMainAndDeleted(): void
@@ -161,14 +162,16 @@ final class ContentTest extends DatabaseTestCase
     public function testMenuShowsHidesAndRenamesSections(): void
     {
         $this->editor()->saveMenu(['items' => [
-            'cv' => ['in_nav' => true, 'label' => ['en' => 'CV', 'sr' => 'Biografija']],
-            'stack' => ['in_nav' => false, 'label' => ['en' => 'Stack']],
+            'contact' => ['in_nav' => false, 'label' => ['en' => 'Write', 'sr' => 'Pišite']],
         ]]);
 
         $content = $this->repository->snapshot();
-        self::assertTrue($content->nav['cv']);
-        self::assertFalse($content->nav['stack']);
-        self::assertSame('Biografija', $content->text('section:cv', 'nav_label', 'sr'));
+        self::assertFalse($content->nav['contact']);
+        self::assertSame('Pišite', $content->text('section:contact', 'nav_label', 'sr'));
+
+        // A section the home page had while it was a CV is no section of the site any more.
+        $this->expectException(ValidationException::class);
+        $this->editor()->saveMenu(['items' => ['stack' => ['in_nav' => false, 'label' => ['en' => 'Stack']]]]);
     }
 
     public function testSettingsAreValidatedPerScope(): void

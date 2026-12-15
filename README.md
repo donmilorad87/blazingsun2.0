@@ -6,7 +6,7 @@ Portfolio site of **Milorad Đuković**, Senior Full Stack Web Engineer.
 |---|---|
 | Frontend | One page, **Vite**, **SCSS**, vanilla JavaScript as **ES6 classes**. Two themes (White Moon / Blazing Sun), one URL per language (`/`, `/sr/`, `/fr/`, …), offline PWA |
 | Backend | **PHP 8.5** (no framework; **Twig** is the only runtime Composer dependency) with **MySQL**; the SQL lives in the model classes as prepared statements. PHP renders the page from the CMS content with Twig templates and caches it on disk |
-| Admin | **`/adminportal`**: a CMS for every section, the header, footer, languages and labels (vanilla ES6 classes, its own Vite entry) |
+| Admin | **`/adminportal`**: a CMS for the home banner, the contact box, the header, footer, languages and labels; every screen has its own address (`/adminportal/contact/`) (vanilla ES6 classes, its own Vite entry) |
 | Local dev | **Docker Compose**: nginx 1.31, PHP-FPM 8.5, MySQL 26.10 |
 | CI/CD | **GitHub Actions**: lint → unit → PHP API → build → E2E on every PR and push; deploy to Hostinger over SSH (rsync, changed files only, maintenance page while it runs) only for release tags (`vX.Y.Z`) |
 
@@ -401,11 +401,10 @@ Every account has a CV built on the home page's CMS: the same tables, validator,
 
 | Screen | What you edit |
 |---|---|
-| Header & menu | Site name, logo and icon for each theme (the icon is also the theme switch and the hero sun/moon); which sections are in the main menu and their labels |
-| Home banner | Before title, title (italic = gold accent), description, buttons, small info line. Not in the menu |
-| Profile | Head, stats, quote, company description and company details |
-| Capabilities, Experience, Selected work, Expanded CV, Contact | Head (before title, title, description) and their items |
-| Footer | Name, company, position, base country (`© {year} {name} · {company}`) |
+| Header | Site name, logo and icon for each theme (the icon is also the theme switch and the hero sun/moon) |
+| Home banner | The home page's title (italic = gold accent). Its buttons lead to the products and the games |
+| Contact | The box under the products and the games: before title, title, description and its links |
+| Footer | Name, company, position, country, all optional (empty: `© 2015 - {year} {site name}` on one line) |
 | Languages & labels | Add (ISO 639-1, ISO 639-2, name, SVG flag), edit, delete, make main; page title, meta description and screen-reader labels |
 | Schema graph | Read-only diagram of the page's JSON-LD and the raw JSON |
 | Users | Read-only list of the registered accounts, with a link to each public CV |

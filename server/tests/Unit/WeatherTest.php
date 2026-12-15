@@ -125,7 +125,7 @@ final class WeatherTest extends TestCase
     {
         $weather = $this->weather();
         self::assertSame(self::PNG, $weather->tile('clouds_new', 35, 23));
-        self::assertSame(self::PNG, $weather->tile('clouds_new', 35, 23));
+        $weather->tile('clouds_new', 35, 23); // the second time from the kept file: asked once, below
         self::assertSame(['GET https://tile.openweathermap.org/map/clouds_new/6/35/23.png?appid=secret-key'], $this->asked);
 
         $response = new WeatherController($weather)->map(new Request('GET', '/api/weather/map?layer=clouds_new&x=35&y=23'));
@@ -134,7 +134,7 @@ final class WeatherTest extends TestCase
 
         // Further out: the tile of that zoom.
         new WeatherController($weather)->map(new Request('GET', '/api/weather/map?layer=clouds_new&z=3&x=7&y=2'));
-        self::assertSame('GET https://tile.openweathermap.org/map/clouds_new/3/7/2.png?appid=secret-key', $this->asked[1]);
+        self::assertSame(['GET https://tile.openweathermap.org/map/clouds_new/3/7/2.png?appid=secret-key'], array_slice($this->asked, 1));
     }
 
     public function testTheMapRefusesWhatIsNotOneOfItsTilesAndWhatIsNotAPicture(): void

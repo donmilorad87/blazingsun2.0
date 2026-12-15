@@ -575,7 +575,7 @@
 		</section>
 		<section id="products">
 			<div class="wrap">
-				{{ _self.head(view, 0, 2, 'Made here', 'Products', products_intro) }}
+				{{ _self.head(view, 0, 3, 'Made here', 'Products', products_intro) }}
 
 				<div class="grid grid--3">
 {{ _self.product_cards(view, apps) }}{{ _self.site_cards(product_sites) }}				</div>
@@ -583,10 +583,26 @@
 		</section>
 		<section id="games">
 			<div class="wrap">
-				{{ _self.head(view, 1, 2, 'Play', 'Games', games_intro) }}
+				{{ _self.head(view, 1, 3, 'Play', 'Games', games_intro) }}
 
 				<div class="grid grid--3">
 {{ _self.game_cards(view, game_list, game_icons) }}				</div>
+			</div>
+		</section>
+		<!-- The contact box: its texts and links are written in the admin portal. -->
+		<section id="contact" class="contact">
+			<div class="wrap">
+				<div class="panel contact__box">
+					<div class="eyebrow">{{ view.sun(2, 3) }}{{ view.text('section:contact', 'before_title') }}</div>
+					<h2>{{ view.text('section:contact', 'title') }}</h2>
+					<p>{{ view.text('section:contact', 'description') }}</p>
+					<div class="contact__links">
+{% for item in view.items('contact') %}
+						{{ view.contactLink(item) }}
+
+{% endfor %}
+					</div>
+				</div>
 			</div>
 		</section>
 	</main>
@@ -606,7 +622,15 @@
 				<span>{{ cv.job_title }}</span>
 {% endif %}
 {% else %}
-				<span>© 2015 - {{ view.year }} {{ view.text('header', 'name_light') }}</span>
+{# The site's line, and what the admin's Footer has: a name instead of the site's, a company after it, and a second
+   line (position, country). Every one of them is optional: left empty in the admin, it is not shown. #}
+{% set footer_name = view.content.value('footer', 'name') %}
+{% set footer_company = view.content.value('footer', 'company') %}
+{% set footer_line = [view.content.text('footer', 'position', view.lang), view.content.text('footer', 'country', view.lang)]|filter(part => part != '') %}
+				<span>© 2015 - {{ view.year }} {{ footer_name ?: view.text('header', 'name_light') }}{% if footer_company %} · {{ footer_company }}{% endif %}</span>
+{% if footer_line %}
+				<span>{{ footer_line|join(' · ') }}</span>
+{% endif %}
 {% endif %}
 			</div>
 			<nav class="site-footer__legal" aria-label="Footer" data-region="legal">

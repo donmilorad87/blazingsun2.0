@@ -23,9 +23,12 @@ test( 'renders the hero and every section', async ( { page } ) => {
 	// A showcase of the products and the games, not a CV.
 	await expect( page.locator( '#products .products__card' ).first() ).toContainText( 'Chat' );
 	await expect( page.locator( '#games .products__card' ) ).toHaveCount( 12 );
-	await expect( page.locator( '#about, #stack, #experience, #projects, #cv-highlights, #contact, .site-nav__links' ) ).toHaveCount( 0 );
-	await expect( page.locator( '.site-footer__owner' ) ).toContainText( `© 2015 - ${ new Date().getFullYear() } Blazing Sun` );
-	await expect( page.locator( '.site-footer' ).getByRole( 'link' ) ).toHaveText( [ 'Products', 'Games', 'Terms and Conditions', 'Privacy Policy' ] );
+	await expect( page.locator( '#about, #stack, #experience, #projects, #cv-highlights, .site-nav__links' ) ).toHaveCount( 0 );
+	// The contact box is the last section, under the products and the games.
+	await expect( page.locator( 'main > section' ).last() ).toHaveAttribute( 'id', 'contact' );
+	await expect( page.locator( '#contact .contact__link' ).first() ).toBeAttached();
+	await expect( page.locator( '.site-footer__owner' ) ).toContainText( `© 2015 - ${ new Date().getFullYear() }` );
+	await expect( page.locator( '.site-footer' ).getByRole( 'link' ) ).toHaveText( [ 'Terms and Conditions', 'Privacy Policy' ] );
 } );
 
 test( 'Person schema has a photo that is served from the site', async ( { page, request } ) => {
@@ -56,12 +59,12 @@ test( 'in-page nav links point at existing sections', async ( { page } ) => {
 
 test( 'theme toggle switches to Blazing Sun and remembers it', async ( { page } ) => {
 	const toggle = page.getByRole( 'button', { name: 'Toggle between Blazing Sun and White Moon' } );
-	await expect( page.locator( '.brand__name:visible' ) ).toHaveText( 'White Moon' );
+	await expect( page.locator( 'img.brand__logo:visible' ) ).toHaveAttribute( 'alt', 'White Moon logo' ); // the name beside it is hidden on a phone
 	await expect( toggle ).toHaveAttribute( 'aria-pressed', 'false' );
 
 	await toggle.click();
 	await expect( page.locator( 'html' ) ).toHaveClass( /\blight\b/ );
-	await expect( page.locator( '.brand__name:visible' ) ).toHaveText( 'Blazing Sun' );
+	await expect( page.locator( 'img.brand__logo:visible' ) ).toHaveAttribute( 'alt', 'Blazing Sun logo' ); // the name beside it is hidden on a phone
 	await expect.poll( () => page.locator( '.theme-orb:visible img' ).evaluate( ( img ) => img.currentSrc ) ).toMatch( /\/sun-\d+\.webp$/ );
 	await expect( page.locator( '.sky--clouds' ) ).toBeVisible();
 	await expect( page.locator( '.sky--stars' ) ).toBeHidden();

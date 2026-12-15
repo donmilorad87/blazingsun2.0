@@ -1,16 +1,11 @@
 import { h, uid } from './dom.js';
 import { Api, ApiError } from './Api.js';
-import { languagesScreen, menuScreen, schemaScreen, sectionScreen, settingsScreen, usersScreen } from './screens.js';
+import { languagesScreen, schemaScreen, sectionScreen, settingsScreen, usersScreen } from './screens.js';
 
-/** Sidebar entries, in page order. The id is also the URL hash (#experience), so a reload keeps the screen. */
+/** Sidebar entries, in page order. The id is also the screen's address (/adminportal/contact/), so a reload keeps the screen. */
 const SCREENS = [
-	{ id: 'header', label: 'Header & menu' },
+	{ id: 'header', label: 'Header' },
 	{ id: 'hero', label: 'Home banner', section: 'hero' },
-	{ id: 'about', label: 'Profile', section: 'about' },
-	{ id: 'stack', label: 'Capabilities', section: 'stack' },
-	{ id: 'experience', label: 'Experience', section: 'experience' },
-	{ id: 'projects', label: 'Selected work', section: 'projects' },
-	{ id: 'cv', label: 'Expanded CV', section: 'cv' },
 	{ id: 'contact', label: 'Contact', section: 'contact' },
 	{ id: 'footer', label: 'Footer' },
 	{ id: 'legal', label: 'Terms & privacy' },
@@ -18,6 +13,8 @@ const SCREENS = [
 	{ id: 'schema', label: 'Schema graph' },
 	{ id: 'users', label: 'Users' },
 ];
+
+const BASE = '/adminportal/';
 
 /** The admin portal: login, then a sidebar of screens. Every save returns the full content, and the screen re-renders from it. */
 export class AdminApp {
@@ -34,7 +31,16 @@ export class AdminApp {
 
 	async start() {
 		this.logoutButton.addEventListener( 'click', () => this.logout() );
-		this.doc.defaultView.addEventListener( 'hashchange', () => this.data && this.render() );
+		// Back and Forward walk the screens; a link of the sidebar opens its screen without loading the page again.
+		this.doc.defaultView.addEventListener( 'popstate', () => this.data && this.render() );
+		this.nav.addEventListener( 'click', ( event ) => {
+			const link = event.target.closest( 'a.admin__link' );
+			if ( link && ! event.ctrlKey && ! event.metaKey && ! event.shiftKey ) {
+				event.preventDefault();
+				this.doc.defaultView.history.pushState( null, '', link.href );
+				this.render();
+			}
+		} );
 		this.doc.defaultView.addEventListener( 'beforeunload', ( event ) => {
 			if ( this.dirty ) {
 				event.preventDefault();
@@ -90,19 +96,24 @@ export class AdminApp {
 	}
 
 	current() {
-		const id = this.doc.defaultView.location.hash.slice( 1 );
+		const { location, history } = this.doc.defaultView;
+		// An address from before the screens had their own (/adminportal/#contact) is moved to the new one.
+		if ( SCREENS.some( ( screen ) => `#${ screen.id }` === location.hash ) ) {
+			history.replaceState( null, '', `${ BASE }${ location.hash.slice( 1 ) }/` );
+		}
+		const id = location.pathname.slice( BASE.length ).replace( /\/$/, '' );
 		return SCREENS.find( ( screen ) => screen.id === id ) ?? SCREENS[ 0 ];
 	}
 
 	renderNav() {
 		this.nav.hidden = false;
-		this.nav.querySelector( 'ul' ).replaceChildren( ...SCREENS.map( ( screen ) => h( 'li', {}, h( 'a', { href: `#${ screen.id }`, class: 'admin__link', text: screen.label } ) ) ) );
+		this.nav.querySelector( 'ul' ).replaceChildren( ...SCREENS.map( ( screen ) => h( 'li', {}, h( 'a', { href: `${ BASE }${ screen.id }/`, class: 'admin__link', text: screen.label } ) ) ) );
 	}
 
 	render() {
 		const screen = this.current();
 		for ( const link of this.nav.querySelectorAll( 'a' ) ) {
-			const active = link.hash === `#${ screen.id }`;
+			const active = link.getAttribute( 'href' ) === `${ BASE }${ screen.id }/`;
 			link.classList.toggle( 'is-active', active );
 			link.toggleAttribute( 'aria-current', active );
 			if ( active ) {
@@ -119,11 +130,9 @@ export class AdminApp {
 		}
 		switch ( screen.id ) {
 			case 'header':
-				return h( 'div', { class: 'stack' },
-					settingsScreen( this, 'header', 'Header', 'Site names and images for both themes. The icon is also the theme switch and the sun/moon in the home banner.' ),
-					menuScreen( this ) );
+				return settingsScreen( this, 'header', 'Header', 'Site names and images for both themes. The icon is also the theme switch and the sun/moon in the home banner.' );
 			case 'footer':
-				return settingsScreen( this, 'footer', 'Footer', 'Shown as “© {year} {name} · {company}” and “{position} · {country}”.' );
+				return settingsScreen( this, 'footer', 'Footer', 'Shown as “© 2015 - {year} {name} · {company}” and, on a second line, “{position} · {country}”. Every field is optional: an empty footer is one line with the site’s name.' );
 			case 'legal':
 				return settingsScreen( this, 'legal', 'Terms & privacy', 'The pages /terms/ and /privacy/, linked from the footer. Leave an empty line between blocks. A block starting with “## ” is a heading, lines starting with “- ” make a list, **text** is bold.' );
 			case 'languages':

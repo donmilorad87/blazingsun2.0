@@ -80,7 +80,7 @@ final class PageControllerTest extends TestCase
     {
         $html = $this->controller($this->content())->handle('/')['body'];
 
-        foreach (['about', 'stack', 'experience', 'projects', 'cv-highlights', 'contact'] as $gone) {
+        foreach (['about', 'stack', 'experience', 'projects', 'cv-highlights'] as $gone) {
             self::assertStringNotContainsString('id="' . $gone . '"', $html, 'the home page is not a CV');
         }
         $products = substr($html, (int) strpos($html, '<section id="products">'), (int) strpos($html, '<section id="games">') - (int) strpos($html, '<section id="products">'));
@@ -88,7 +88,8 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<h3><a href="/weather/">Vremenska prognoza</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="https://talkila.blazingsun.space/" target="_blank" rel="noopener">Talkila</a></h3>', $products);
         self::assertStringNotContainsString('href="/login/">Log in</a></h3>', $products, 'only the pages of the Products menu');
-        $games = substr($html, (int) strpos($html, '<section id="games">'), (int) strpos($html, '</main>') - (int) strpos($html, '<section id="games">'));
+        $games = substr($html, (int) strpos($html, '<section id="games">'), (int) strpos($html, '<section id="contact"') - (int) strpos($html, '<section id="games">'));
+        self::assertStringContainsString('class="panel contact__box"', substr($html, (int) strpos($html, '<section id="contact"')), 'the contact box is under the products and the games');
         self::assertSame(12, substr_count($games, 'products__card--game'));
         self::assertStringContainsString('<h3><a href="/games/chess/">Chess</a></h3>', $games);
 
@@ -97,7 +98,14 @@ final class PageControllerTest extends TestCase
         // Products and Games are in the main menu, not here.
         self::assertStringNotContainsString('/products/', $footer);
         self::assertStringNotContainsString('/games/', $footer);
-        self::assertStringNotContainsString('Milorad', $footer, 'not the footer of a CV');
+        self::assertSame(1, substr_count(substr($footer, 0, (int) strpos($footer, '</div>')), '<span>'), 'nothing written in the admin\'s Footer: one line');
+
+        // What the admin's Footer has is shown: a name and a company on the first line, a second line under it.
+        $written = ContentFixture::make(['footer' => ['name' => ['' => 'Ana <b>'], 'company' => ['' => 'Acme'], 'position' => ['en' => 'Engineer']]]);
+        $serbian = $this->controller($written)->handle('/sr/')['body']; // a page that is not in the cache yet
+        $footer = substr($serbian, (int) strpos($serbian, '<footer'));
+        self::assertStringContainsString('<span>© 2015 - 2026 Ana &lt;b&gt; · Acme</span>', $footer);
+        self::assertStringContainsString('<span>Engineer</span>', $footer);
     }
 
     public function testALoggedInAccountGetsItsNameInTheHeaderFromTheServerAndNeverInTheSharedCache(): void
@@ -129,11 +137,11 @@ final class PageControllerTest extends TestCase
         $html = $this->controller($this->content())->handle('/')['body'];
 
         self::assertStringNotContainsString('01 / ', $html);
-        self::assertSame(2, substr_count($html, '<svg class="eyebrow__sun"'), 'one sun per section after the banner');
-        // Products: the sun has just risen on the left; Games: it is setting on the right.
+        self::assertSame(3, substr_count($html, '<svg class="eyebrow__sun"'), 'one sun per section after the banner');
+        // Products: the sun has just risen on the left; Contact: it is setting on the right.
         preg_match_all('/<svg class="eyebrow__sun".*?<circle cx="([\d.]+)"/s', $html, $suns);
         self::assertLessThan(10, (float) $suns[1][0]);
-        self::assertGreaterThan(30, (float) $suns[1][1]);
+        self::assertGreaterThan(30, (float) $suns[1][2]);
     }
 
     public function testOtherLanguagesHaveTheirOwnPathAndFallBackToMain(): void

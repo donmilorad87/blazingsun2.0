@@ -69,27 +69,22 @@ Every other secret is listed in the [README](../README.md#github-repository-secr
 
 ## 2. Using the portal
 
-Log in, then pick a screen in the sidebar. The URL keeps the screen (`/adminportal/#experience`), so reloading stays on it.
+Log in, then pick a screen in the sidebar. Every screen has its own address (`/adminportal/contact/`), so reloading stays on it and Back returns to the screen before.
 
 | Screen | What you edit |
 |---|---|
-| **Header & menu** | Site name for the dark and the light theme · logo for each theme · icon for each theme (the same icon is the theme switch button **and** the big sun/moon in the home banner) · **Main menu**: which sections appear in the menu, and each one's label in every language |
-| **Home banner** | Before title, title, description, buttons (label, link, primary/ghost style) and the small info line under them. It is not in the main menu |
-| **Profile** | Section heading · stats (value + label) · profile description (the quote) · company description · company details (the tags) |
-| **Capabilities** | Section heading · cards (title + text) |
+| **Header** | Site name for the dark and the light theme · logo for each theme · icon for each theme (the same icon is the theme switch button **and** the big sun/moon in the home banner) |
+| **Home banner** | The title of the home page. Its two buttons lead to the products and the games, which are the site's own pages and are not written here |
 | **Terms & privacy** | Title and text of the pages `/terms/` and `/privacy/` (linked from the footer, and from the registration form on `/login/`). Write the text in blocks separated by an empty line: `## ` starts a heading, lines starting with `- ` make a list, `**text**` is bold |
-| **Experience** | Section heading · jobs (period, role, company, description) |
-| **Selected work** | Section heading · projects (category, name, description, technologies, optional link) |
-| **Expanded CV** | Section heading · cards (title + text) |
-| **Contact** | Section heading · links (type phone / e-mail / link, the value, optional shown text, an icon character) |
-| **Footer** | Your name, company, position, base country. Shown as `© {year} {name} · {company}` and `{position} · {country}`; the year updates by itself |
+| **Contact** | The box at the end of the home page, under the products and the games: its heading · links (type phone / e-mail / link, the value, optional shown text, an icon character) |
+| **Footer** | Name, company, position, country: all optional. Empty, the footer is one line, `© 2015 - {year} {site name}`. A name replaces the site's, a company follows it (`· {company}`), and position and country make a second line (`{position} · {country}`); the year updates by itself |
 | **Languages & labels** | Add, edit, delete languages and choose the main one · **Labels**: page title, meta description and screen-reader texts, per language |
 | **Schema graph** | A read-only picture of the structured data (JSON-LD) in the page |
 | **Users** | Read only: everybody who registered (username, e-mail, activated, date, credits), newest first, with a link to their CV once it is public |
 
-**Section heading.** Every section except the home banner has *before title*, *title* and *description*. The number in front of the before title (`03 / Experience`) is added automatically from the section's position, so you only write `Experience`.
+**Contact heading.** The contact box has *before title* (the word next to the little sun), *title* and *description*.
 
-**Sections are fixed.** You can edit them, their items and their menu labels, but you can't add or remove sections.
+**The home page is a showcase.** Under the banner it lists the products and the games of the site; they are not content. What the home page showed while it was a CV (profile, capabilities, experience, selected work, expanded CV) now belongs to an account's CV (`/settings/cv/`).
 
 **Items.** Each repeatable entry is a card with **↑ / ↓** (move) and **Remove**, plus **+ Add to …** at the end of the list. Nothing changes on the site until you press **Save**: then the order you see becomes the order on the page, removed cards are deleted and new ones are created.
 

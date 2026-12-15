@@ -46,6 +46,22 @@ function phpHotFile() {
 	};
 }
 
+/** In dev, a screen of the admin portal (/adminportal/contact/) is the portal's one page, as on the server. */
+function adminScreens() {
+	return {
+		name: 'admin-screens',
+		apply: 'serve',
+		configureServer( server ) {
+			server.middlewares.use( ( request, _response, next ) => {
+				if ( /^\/adminportal\/[a-z]+\/?$/.test( request.url ) ) {
+					request.url = '/adminportal/index.html';
+				}
+				next();
+			} );
+		},
+	};
+}
+
 // The page HTML comes from PHP (server/templates/page.php); in dev, Vite forwards it and the API to Docker nginx.
 const backend = `http://127.0.0.1:${ process.env.BLAZINGSUN_HTTP_PORT || 80 }`;
 
@@ -61,7 +77,7 @@ export default defineConfig( {
 			input: { main: 'src/main.js', admin: 'adminportal/index.html', chat: 'src/chat/main.js', bingo: 'src/bingo/main.js', dominoes: 'src/dominoes/main.js', lines: 'src/lines/main.js', solitaire: 'src/solitaire/main.js', mines: 'src/mines/main.js', freecell: 'src/freecell/main.js', spider: 'src/spider/main.js', hearts: 'src/hearts/main.js', chess: 'src/chess/main.js', jamb: 'src/jamb/main.js', account: 'src/account/main.js', 'account-cv': 'src/account/cv.js', space: 'src/space/shell.js', snow: 'src/snow/main.js', weather: 'src/weather/main.js', 'space-home': 'src/space/home.js', 'space-slot-machine': 'src/space/slot-machine.js', 'space-roulette': 'src/space/roulette.js', 'space-roulette-admin': 'src/space/roulette-admin.js' },
 		},
 	},
-	plugins: [ stampServiceWorkerVersion(), phpHotFile() ],
+	plugins: [ stampServiceWorkerVersion(), phpHotFile(), adminScreens() ],
 	server: {
 		// `npm run docker:up` serves the PHP API and the rendered page through nginx.
 		proxy: {

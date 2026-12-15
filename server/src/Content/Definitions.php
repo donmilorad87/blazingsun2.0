@@ -32,32 +32,29 @@ final class Definitions
 
     public const array SETTING_SCOPES = ['header', 'footer', 'labels', 'legal'];
 
-    /** @return array<string, Section> slug => section, in page order */
+    /**
+     * The sections of the home page the admin edits, in page order: the banner's title and the contact box. The rest
+     * of the home page (the products and the games) is not content: it is the site's own pages.
+     *
+     * @return array<string, Section> slug => section
+     */
     public static function sections(): array
     {
         return [
-            'hero' => self::section('Home banner', '', false, [
-                self::field('title', 'Title', 'rich', true),
-            ], [
-                'items' => self::group('Buttons', [
-                    self::field('label', 'Label', 'text', true),
-                    self::field('href', 'Link (#section or URL)', 'url', true),
-                    self::field('style', 'Style', 'select', true, ['primary', 'ghost']),
-                ], 4),
-            ]),
-            'about' => self::section('Profile', 'about', true, [
-                ...self::head(),
-                self::field('quote', 'Profile description (quote)', 'text'),
-                self::field('company_description', 'Company description', 'text'),
-            ], [
-                'items' => self::group('Stats', [
-                    self::field('value', 'Value (e.g. 15+)', 'plain', true),
-                    self::field('label', 'Label', 'text', true),
-                ]),
-                'company_items' => self::group('Company details', [
-                    self::field('text', 'Text', 'text', true),
-                ]),
-            ]),
+            'hero' => self::section('Home banner', '', false, [self::field('title', 'Title', 'rich', true)], []),
+            'contact' => self::shared()['contact'],
+        ];
+    }
+
+    /**
+     * Sections whose item groups a CV has too (cvSections): the contact box of the home page, and what the home page
+     * showed while it was a CV itself.
+     *
+     * @return array<string, Section>
+     */
+    private static function shared(): array
+    {
+        return [
             'stack' => self::section('Capabilities', 'stack', true, self::head(), [
                 'items' => self::group('Capabilities', [
                     self::field('title', 'Title', 'text', true),
@@ -112,7 +109,7 @@ final class Definitions
     public static function cvSections(): array
     {
         $head = [self::field('title', 'Title (empty: the name of the section)', 'text'), self::field('description', 'Description', 'text')];
-        $home = self::sections();
+        $home = self::shared();
         $jobs = $home['experience']['groups']['items'];
         $projects = $home['projects']['groups']['items'];
 
@@ -175,10 +172,11 @@ final class Definitions
                 self::field('icon_light', 'Icon (light theme): theme switch and hero banner', 'image', true),
             ],
             'footer' => [
-                self::field('name', 'Your name', 'plain', true),
-                self::field('company', 'Company', 'plain', true),
-                self::field('position', 'Position', 'text', true),
-                self::field('country', 'Base country', 'text', true),
+                // All optional: an empty footer is "© 2015 - {year} {the site's name}" on one line.
+                self::field('name', 'Name (empty: the site\'s name)', 'plain'),
+                self::field('company', 'Company (after the name)', 'plain'),
+                self::field('position', 'Second line: position', 'text'),
+                self::field('country', 'Second line: country', 'text'),
             ],
             // The pages /terms/ and /privacy/, linked from the footer.
             'legal' => [

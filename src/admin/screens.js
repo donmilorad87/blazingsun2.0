@@ -1,6 +1,5 @@
 import { h, uid } from './dom.js';
 import { ContentForm } from './ContentForm.js';
-import { ApiError } from './Api.js';
 import { schemaGraph } from './model.js';
 
 /** Editor for one page section: its own fields plus its item groups. */
@@ -9,7 +8,7 @@ export function sectionScreen( app, slug ) {
 	const section = app.data.sections[ slug ];
 	return new ContentForm( {
 		title: definition.label,
-		intro: definition.nav ? 'The section number in “before title” is added automatically from the page order.' : 'The home banner is not in the main menu.',
+		intro: definition.nav ? 'A box at the end of the home page, under the products and the games.' : 'The title of the home page, over its buttons to the products and the games.',
 		fields: definition.fields.filter( ( field ) => field.name !== 'nav_label' ),
 		values: section.values,
 		groups: Object.entries( definition.groups ).map( ( [ name, group ] ) => ( { name, ...group, items: section.groups[ name ] } ) ),
@@ -31,41 +30,6 @@ export function settingsScreen( app, scope, title, intro ) {
 		values: app.data.settings[ scope ],
 		context: app.context(),
 		onSubmit: ( payload ) => app.save( () => app.api.saveSettings( scope, payload.values ) ),
-	} ).element;
-}
-
-/** Main menu: which sections are shown, and each one's label in every language. */
-export function menuScreen( app ) {
-	const sections = Object.entries( app.data.definitions.sections ).filter( ( [ , section ] ) => section.nav );
-	const checkboxes = new Map( sections.map( ( [ slug, section ] ) => {
-		const id = uid();
-		const box = h( 'input', { id, type: 'checkbox', checked: app.data.sections[ slug ].in_nav } );
-		return [ slug, { box, row: h( 'div', { class: 'check' }, box, h( 'label', { for: id, text: section.label } ) ) } ];
-	} ) );
-	const visibility = h( 'fieldset', { class: 'group' },
-		h( 'legend', { class: 'group__title', text: 'Shown in the main menu' } ),
-		[ ...checkboxes.values() ].map( ( { row } ) => row ) );
-
-	return new ContentForm( {
-		title: 'Main menu',
-		intro: 'Menu labels for every language. Unchecked sections stay on the page but are not linked from the menu.',
-		fields: sections.map( ( [ slug, section ] ) => ( { name: slug, label: section.label, type: 'text', required: true } ) ),
-		values: Object.fromEntries( sections.map( ( [ slug ] ) => [ slug, app.data.sections[ slug ].values.nav_label ] ) ),
-		context: app.context(),
-		extra: visibility,
-		submitLabel: 'Save menu',
-		onSubmit: async ( payload ) => {
-			const items = Object.fromEntries( sections.map( ( [ slug ] ) => [ slug, { in_nav: checkboxes.get( slug ).box.checked, label: payload.values[ slug ] } ] ) );
-			try {
-				await app.save( () => app.api.saveMenu( items ) );
-			} catch ( error ) {
-				// The API reports "items.{slug}.nav_label.{iso2}"; the form's fields are "values.{slug}.{iso2}".
-				if ( error instanceof ApiError ) {
-					error.fields = Object.fromEntries( Object.entries( error.fields ).map( ( [ path, message ] ) => [ path.replace( /^items\.([a-z-]+)\.nav_label/, 'values.$1' ), message ] ) );
-				}
-				throw error;
-			}
-		},
 	} ).element;
 }
 

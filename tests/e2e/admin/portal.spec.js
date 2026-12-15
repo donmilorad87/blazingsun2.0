@@ -76,7 +76,7 @@ test( 'the terms and the privacy policy are written in the portal and linked fro
 
 test( 'required fields are checked and marked', async ( { page } ) => {
 	await login( page );
-	await open( page, 'Experience' );
+	await open( page, 'Contact' );
 	await page.getByRole( 'textbox', { name: 'Title · English (main)', exact: true } ).fill( '' );
 	await page.getByRole( 'button', { name: 'Save' } ).click();
 
@@ -84,45 +84,77 @@ test( 'required fields are checked and marked', async ( { page } ) => {
 	await expect( title ).toHaveAttribute( 'aria-invalid', '' );
 	await expect( page.locator( '.field__error:visible' ).first() ).toHaveText( 'Required in the main language' );
 	await page.goto( '/' );
-	await expect( page.locator( '#experience h2' ) ).toHaveText( 'A decade-plus of shipping.' );
+	await expect( page.locator( '#contact h2' ) ).toHaveText( 'Let’s build something sharp.' );
 } );
 
 test( 'items can be added, reordered and removed', async ( { page } ) => {
 	await login( page );
-	await open( page, 'Capabilities' );
-	await page.getByRole( 'button', { name: '+ Add to Capabilities' } ).click();
+	await open( page, 'Contact' );
+	await expect( page ).toHaveURL( /\/adminportal\/contact\/$/ );
+	const links = page.locator( '#contact .contact__link' );
+	await page.goto( '/' );
+	const before = await links.count();
+
+	await page.goto( '/adminportal/contact/' ); // a screen has an address of its own: opened directly, it is that screen
+	await page.getByRole( 'button', { name: '+ Add to Contact links' } ).click();
 	const card = page.locator( '.item' ).last();
-	await card.getByRole( 'textbox', { name: 'Title · English (main)', exact: true } ).fill( 'Testing' );
-	await card.getByRole( 'textbox', { name: 'Text · English (main)', exact: true } ).fill( '<b>Playwright</b> end to end' );
+	await card.getByLabel( 'Type' ).selectOption( 'link' );
+	await card.getByRole( 'textbox', { name: 'Phone, e-mail or URL', exact: true } ).fill( 'https://example.com/testing' );
+	await card.getByRole( 'textbox', { name: 'Shown text (empty: the value) · English (main)', exact: true } ).fill( 'Testing' );
 	await card.getByRole( 'button', { name: 'Move up' } ).click();
 	await page.getByRole( 'button', { name: 'Save' } ).click();
 	await saved( page );
 
 	await page.goto( '/' );
-	const titles = page.locator( '#stack .card h3' );
-	await expect( titles ).toHaveCount( 7 );
-	await expect( titles.nth( 5 ) ).toHaveText( 'Testing' );
-	await expect( page.locator( '#stack .card b', { hasText: 'Playwright' } ) ).toBeAttached();
+	await expect( links ).toHaveCount( before + 1 );
+	await expect( links.nth( before - 1 ) ).toHaveText( 'Testing' );
+	await expect( links.nth( before - 1 ) ).toHaveAttribute( 'href', 'https://example.com/testing' );
 
-	await page.goto( '/adminportal/#stack' );
-	await page.locator( '.item', { hasText: '6 · Testing' } ).getByRole( 'button', { name: 'Remove' } ).click();
+	await page.goto( '/adminportal/contact/' );
+	await page.locator( '.item', { hasText: 'Testing' } ).getByRole( 'button', { name: 'Remove' } ).click();
 	await page.getByRole( 'button', { name: 'Save' } ).click();
 	await saved( page );
 	await page.goto( '/' );
-	await expect( titles ).toHaveCount( 6 );
+	await expect( links ).toHaveCount( before );
 } );
 
-test( 'the main menu can hide a section and rename another', async ( { page } ) => {
+test( 'the portal has no screens for the CV the home page was, and an old #address opens the same screen', async ( { page } ) => {
 	await login( page );
-	await page.getByRole( 'checkbox', { name: 'Capabilities', exact: true } ).uncheck();
-	await page.getByRole( 'textbox', { name: 'Profile · English (main)', exact: true } ).fill( 'Me' );
-	await page.getByRole( 'button', { name: 'Save menu' } ).click();
-	await saved( page );
+	await expect( page.getByRole( 'navigation', { name: 'Sections' } ).getByRole( 'link' ) ).toHaveText( [ 'Header', 'Home banner', 'Contact', 'Footer', 'Terms & privacy', 'Languages & labels', 'Schema graph', 'Users' ] );
+	await expect( page.getByRole( 'heading', { name: 'Main menu' } ) ).toHaveCount( 0 );
+	await page.goto( '/adminportal/#languages' );
+	await expect( page ).toHaveURL( /\/adminportal\/languages\/$/ );
+	await expect( page.getByLabel( 'ISO 639-1 code' ) ).toBeVisible();
+	await open( page, 'Footer' );
+	await expect( page ).toHaveURL( /\/adminportal\/footer\/$/ );
+	await page.goBack();
+	await expect( page.getByLabel( 'ISO 639-1 code' ) ).toBeVisible();
+} );
 
+test( 'the footer shows what is written for it, and one line when nothing is', async ( { page } ) => {
+	await login( page );
+	await open( page, 'Footer' );
+	const owner = page.locator( '.site-footer__owner span' );
+	for ( const name of [ 'Name (empty: the site\'s name)', 'Company (after the name)', 'Second line: position · English (main)', 'Second line: country · English (main)' ] ) {
+		await page.getByRole( 'textbox', { name, exact: true } ).fill( '' );
+	}
+	for ( const tab of [ 'Srpski', 'Français' ] ) {
+		await page.getByRole( 'tab', { name: new RegExp( tab ) } ).click();
+		await page.getByRole( 'textbox', { name: `Second line: position · ${ tab }`, exact: true } ).fill( '' );
+		await page.getByRole( 'textbox', { name: `Second line: country · ${ tab }`, exact: true } ).fill( '' );
+	}
+	await page.getByRole( 'button', { name: 'Save' } ).click();
+	await saved( page );
 	await page.goto( '/' );
-	await expect( page.locator( '.site-nav__links a[href="#stack"]' ) ).toHaveCount( 0 );
-	await expect( page.locator( '.site-nav__links a[href="#about"]' ) ).toHaveText( 'Me' );
-	await expect( page.locator( '#stack' ) ).toBeAttached();
+	await expect( owner ).toHaveText( [ `© 2015 - ${ new Date().getFullYear() } Blazing Sun` ] );
+
+	await page.goto( '/adminportal/footer/' );
+	await page.getByRole( 'textbox', { name: 'Company (after the name)', exact: true } ).fill( 'Acme' );
+	await page.getByRole( 'textbox', { name: 'Second line: position · English (main)', exact: true } ).fill( 'Made by hand' );
+	await page.getByRole( 'button', { name: 'Save' } ).click();
+	await saved( page );
+	await page.goto( '/' );
+	await expect( owner ).toHaveText( [ `© 2015 - ${ new Date().getFullYear() } Blazing Sun · Acme`, 'Made by hand' ] );
 } );
 
 test( 'an uploaded logo replaces the dark-theme logo', async ( { page } ) => {
@@ -157,7 +189,7 @@ test( 'a new language gets its own page and disappears when deleted', async ( { 
 	await expect( page.locator( 'link[hreflang="de"]' ) ).toHaveCount( 1 );
 	await expect( page.locator( '#contact h2' ) ).toHaveText( 'Let’s build something sharp.' );
 
-	await page.goto( '/adminportal/#languages' );
+	await page.goto( '/adminportal/languages/' );
 	page.once( 'dialog', ( dialog ) => dialog.accept() );
 	await page.locator( '.language', { hasText: 'Deutsch' } ).getByRole( 'button', { name: 'Delete' } ).click();
 	await saved( page );

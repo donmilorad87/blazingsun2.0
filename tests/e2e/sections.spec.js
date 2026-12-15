@@ -14,22 +14,22 @@ const chooseLanguage = async ( page, name ) => {
 };
 
 test( 'the sun crosses the sky from the first section to the last, with no numbers', async ( { page } ) => {
-	const suns = await page.locator( 'main section .section-head .eyebrow' )
+	const suns = await page.locator( 'main section .section-head .eyebrow, #contact .eyebrow' )
 		.evaluateAll( ( eyebrows ) => eyebrows.map( ( el ) => ( {
 			x: Number( el.querySelector( '.eyebrow__sun circle' ).getAttribute( 'cx' ) ),
 			numbered: /^\d/.test( el.textContent.trim() ),
 		} ) ) );
-	expect( suns ).toHaveLength( 2 );
+	expect( suns ).toHaveLength( 3 );
 	expect( suns.every( ( sun ) => ! sun.numbered ) ).toBe( true );
 	expect( suns.map( ( sun ) => sun.x ) ).toEqual( [ ...suns.map( ( sun ) => sun.x ) ].sort( ( a, b ) => a - b ) );
 } );
 
 test( 'section links scroll smoothly to their section', async ( { page } ) => {
 	await page.locator( '.hero .btn--ghost' ).click(); // Games
-	await page.waitForTimeout( 120 );
+	// Read as soon as the page has left the top (a busy machine starts the glide late).
+	await expect.poll( () => page.evaluate( () => window.scrollY ), { intervals: [ 20 ] } ).toBeGreaterThan( 0 );
 	const midway = await page.evaluate( () => window.scrollY );
 	const target = await page.locator( '#games' ).evaluate( ( el ) => el.getBoundingClientRect().top + window.scrollY );
-	expect( midway ).toBeGreaterThan( 0 );
 	expect( midway ).toBeLessThan( target - 50 ); // still on its way, not jumped
 	await expect( page ).toHaveURL( /#games$/ );
 	await expect.poll( () => page.locator( '#games' ).evaluate( ( el ) => Math.round( el.getBoundingClientRect().top ) ) ).toBeLessThan( 120 );

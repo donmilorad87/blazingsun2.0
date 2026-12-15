@@ -45,7 +45,7 @@ test( 'light theme: the moon is never shown, and not downloaded before the sun h
 	await settled( page );
 
 	await expect( visibleOrb( page ) ).toHaveAttribute( 'data-theme-only', 'light' );
-	await expect( page.locator( '.brand__name:visible' ) ).toHaveText( 'Blazing Sun' );
+	await expect( page.locator( 'img.brand__logo:visible' ) ).toHaveAttribute( 'alt', 'Blazing Sun logo' ); // the name beside it is hidden on a phone
 	expect( await fetchedEarly( page, '/moon-' ), 'moon files requested during the entrance in light mode' ).toEqual( [] );
 	// The brand name was correct from the first parse: no JS text swap (no element ever had "White Moon" visible).
 	expect( await page.evaluate( () => window.__htmlClasses[ 0 ] ?? document.documentElement.className ) ).toContain( 'light' );
