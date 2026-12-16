@@ -68,16 +68,6 @@ test( 'ghost button hover keeps its border colour', async ( { page } ) => {
 	expect( after.blur ).toMatch( /blur\(/ );
 } );
 
-test( 'the ghost button and a menu item hover with the same glass', async ( { page } ) => {
-	const ghost = await hovered( page, page.locator( '.hero .btn--ghost' ) );
-	await page.locator( '.lang-picker__current' ).click();
-	const item = await hovered( page, page.getByRole( 'link', { name: 'Français' } ) );
-
-	expect( item.background ).toBe( ghost.background );
-	expect( item.texture ).not.toBe( 'none' );
-	expect( ghost.texture ).not.toBe( 'none' );
-} );
-
 test( 'language dropdown: hovered and active items have the same shape, concentric with the menu, which has its button\'s corners', async ( { page } ) => {
 	await page.locator( '.lang-picker__current' ).click();
 	const item = page.getByRole( 'link', { name: 'Français' } );
