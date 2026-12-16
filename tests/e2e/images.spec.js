@@ -14,18 +14,20 @@ test.beforeEach( async ( { page } ) => {
 
 const orbFile = ( page ) => page.locator( '.theme-orb:visible img' ).evaluate( ( img ) => new URL( img.currentSrc ).pathname );
 
-// The orb is lazy: the page's load event does not wait for it, so wait for the image itself before reading what it chose.
-const chosen = ( page, selector ) => page.locator( selector ).evaluate( async ( img ) => {
-	await img.decode();
-	return {
+// The orb is lazy: the page's load event does not wait for it, so wait until the image itself has loaded before reading
+// what it chose. Polled, not img.decode(): that rejects (EncodingError) when the picture switches candidates meanwhile.
+const chosen = async ( page, selector ) => {
+	const image = page.locator( selector );
+	await expect.poll( () => image.evaluate( ( img ) => img.complete && img.naturalWidth > 0 && img.currentSrc !== '' ) ).toBe( true );
+	return image.evaluate( ( img ) => ( {
 		inPicture: img.parentElement.tagName === 'PICTURE',
 		hasWebpSource: Boolean( img.parentElement.querySelector( 'source[type="image/webp"]' ) ),
 		currentSrc: img.currentSrc,
 		width: Number( img.currentSrc.match( /-(\d+)\.\w+$/ )?.[ 1 ] ),
 		cssWidth: img.getBoundingClientRect().width,
 		dpr: window.devicePixelRatio,
-	};
-} );
+	} ) );
+};
 
 for ( const [ name, selector ] of [
 	[ 'sun/moon orb', '.theme-orb:visible img' ],
