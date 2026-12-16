@@ -14,14 +14,18 @@ test.beforeEach( async ( { page } ) => {
 
 const orbFile = ( page ) => page.locator( '.theme-orb:visible img' ).evaluate( ( img ) => new URL( img.currentSrc ).pathname );
 
-const chosen = ( page, selector ) => page.locator( selector ).evaluate( ( img ) => ( {
-	inPicture: img.parentElement.tagName === 'PICTURE',
-	hasWebpSource: Boolean( img.parentElement.querySelector( 'source[type="image/webp"]' ) ),
-	currentSrc: img.currentSrc,
-	width: Number( img.currentSrc.match( /-(\d+)\.\w+$/ )?.[ 1 ] ),
-	cssWidth: img.getBoundingClientRect().width,
-	dpr: window.devicePixelRatio,
-} ) );
+// The orb is lazy: the page's load event does not wait for it, so wait for the image itself before reading what it chose.
+const chosen = ( page, selector ) => page.locator( selector ).evaluate( async ( img ) => {
+	await img.decode();
+	return {
+		inPicture: img.parentElement.tagName === 'PICTURE',
+		hasWebpSource: Boolean( img.parentElement.querySelector( 'source[type="image/webp"]' ) ),
+		currentSrc: img.currentSrc,
+		width: Number( img.currentSrc.match( /-(\d+)\.\w+$/ )?.[ 1 ] ),
+		cssWidth: img.getBoundingClientRect().width,
+		dpr: window.devicePixelRatio,
+	};
+} );
 
 for ( const [ name, selector ] of [
 	[ 'sun/moon orb', '.theme-orb:visible img' ],

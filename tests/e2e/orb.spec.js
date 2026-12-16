@@ -155,24 +155,29 @@ test( 'reduced motion: no drop-in animation, the orb simply appears in place', a
 test( 'desktop: the orb rises from the east to its final spot: target fixed before it starts, no overshoot, no correction', async ( { page, isMobile } ) => {
 	test.skip( isMobile, 'centring on the hero spot is desktop only' );
 	await watch( page );
-	// Sample the orb's centre every frame from the moment it starts animating.
+	// The moment the rise starts (<html class="orb-arrived">), step its animation through the whole path and read the
+	// orb's centre at each step. Seeking, not sampling frames or waiting for animation events: a busy runner draws
+	// only a few frames in its 1.4s.
 	await page.addInitScript( () => {
 		window.__orbPath = [];
-		document.addEventListener( 'animationstart', ( event ) => {
-			if ( event.animationName !== 'orb-arrive' ) {
+		new MutationObserver( () => {
+			if ( window.__orbTargetAtStart || ! document.documentElement.classList.contains( 'orb-arrived' ) ) {
 				return;
 			}
-			const target = { x: document.documentElement.style.getPropertyValue( '--orb-x' ), y: document.documentElement.style.getPropertyValue( '--orb-y' ) };
-			window.__orbTargetAtStart = target;
-			const sample = () => {
-				const rect = event.target.getBoundingClientRect();
+			const orb = [ ...document.querySelectorAll( '.theme-orb' ) ].find( ( element ) => element.checkVisibility() );
+			const animation = orb?.getAnimations().find( ( running ) => running.animationName === 'orb-arrive' );
+			if ( ! animation ) {
+				return;
+			}
+			window.__orbTargetAtStart = { x: document.documentElement.style.getPropertyValue( '--orb-x' ), y: document.documentElement.style.getPropertyValue( '--orb-y' ) };
+			const duration = animation.effect.getComputedTiming().duration;
+			for ( let step = 0; step < 20; step++ ) {
+				animation.currentTime = ( duration * step ) / 20;
+				const rect = orb.getBoundingClientRect();
 				window.__orbPath.push( { x: rect.left + ( rect.width / 2 ), y: rect.top + ( rect.height / 2 ), w: rect.width } );
-				if ( event.target.getAnimations().length ) {
-					requestAnimationFrame( sample );
-				}
-			};
-			requestAnimationFrame( sample );
-		}, true );
+			}
+			animation.currentTime = 0;
+		} ).observe( document, { attributes: true, attributeFilter: [ 'class' ], subtree: true } );
 	} );
 	await page.goto( '/' );
 	await settled( page );

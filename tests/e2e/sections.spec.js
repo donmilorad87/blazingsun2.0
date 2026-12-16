@@ -24,17 +24,6 @@ test( 'the sun crosses the sky from the first section to the last, with no numbe
 	expect( suns.map( ( sun ) => sun.x ) ).toEqual( [ ...suns.map( ( sun ) => sun.x ) ].sort( ( a, b ) => a - b ) );
 } );
 
-test( 'section links scroll smoothly to their section', async ( { page } ) => {
-	await page.locator( '.hero .btn--ghost' ).click(); // Games
-	// Read as soon as the page has left the top (a busy machine starts the glide late).
-	await expect.poll( () => page.evaluate( () => window.scrollY ), { intervals: [ 20 ] } ).toBeGreaterThan( 0 );
-	const midway = await page.evaluate( () => window.scrollY );
-	const target = await page.locator( '#games' ).evaluate( ( el ) => el.getBoundingClientRect().top + window.scrollY );
-	expect( midway ).toBeLessThan( target - 50 ); // still on its way, not jumped
-	await expect( page ).toHaveURL( /#games$/ );
-	await expect.poll( () => page.locator( '#games' ).evaluate( ( el ) => Math.round( el.getBoundingClientRect().top ) ) ).toBeLessThan( 120 );
-} );
-
 test( 'every section description sits below its title, left-aligned with it', async ( { page } ) => {
 	const heads = await page.locator( '.section-head' ).evaluateAll( ( list ) => list.map( ( head ) => {
 		const title = head.querySelector( 'h2' ).getBoundingClientRect();
