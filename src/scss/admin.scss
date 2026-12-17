@@ -681,3 +681,101 @@ body.admin {
 		}
 	}
 }
+
+// The GDPR zone (src/admin/gdpr): facts as a two-column list, repeatable rows, timelines and the banner preview.
+.gdpr-facts {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 6px 16px;
+	margin: 0;
+
+	dt {
+		color: var(--a-muted);
+	}
+
+	dd {
+		margin: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+}
+
+.gdpr-list {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding-left: 1.25rem;
+
+	summary {
+		cursor: pointer;
+		overflow-wrap: anywhere;
+	}
+
+	details[open] summary {
+		margin-bottom: 8px;
+	}
+}
+
+.gdpr-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.gdpr-rows {
+	display: grid;
+	gap: 12px;
+	margin: 0 0 12px;
+	padding: 0;
+	list-style: none;
+
+	&__set {
+		display: grid;
+		gap: 8px;
+		margin: 0;
+		padding: 12px;
+		border: 1px solid var(--a-line);
+		border-radius: var(--a-radius);
+	}
+
+	&__row {
+		display: grid;
+		gap: 8px;
+		justify-items: start;
+		padding: 12px;
+		border-radius: 8px;
+		background: var(--a-panel-2);
+	}
+
+	&__fields {
+		display: grid;
+		gap: 10px;
+		width: 100%;
+
+		@media (min-width: $breakpoint-wide) {
+			grid-template-columns: repeat(3, 1fr);
+		}
+	}
+}
+
+// A static copy of the cookie banner's look (the site's _cookie-consent.scss draws the real one).
+.gdpr-preview {
+	display: grid;
+	gap: 12px;
+	padding: 16px;
+	border: 1px solid var(--a-line);
+	border-radius: 8px;
+	background: var(--a-bg);
+	box-shadow: 0 -4px 20px rgb(0 0 0 / 12%);
+
+	p {
+		margin: 0;
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 8px;
+	}
+}

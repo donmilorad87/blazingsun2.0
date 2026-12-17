@@ -13,6 +13,8 @@ import { AccountLink } from './AccountLink.js';
 import { Page } from './Page.js';
 import { PageRouter } from './PageRouter.js';
 import { PreferenceStore } from './PreferenceStore.js';
+import { CookieConsent } from './gdpr/CookieConsent.js';
+import { ReconsentNotice } from './gdpr/ReconsentNotice.js';
 
 // The sky of this visit (the clouds: CloudLayer.remember()), kept for the tab: pages that are whole documents of
 // their own (the roulette, the old projects) lead back to the same sky, not to a new one.
@@ -31,6 +33,10 @@ const OWN_THEME_KEY = 'blazing-theme-own';
 export class App {
 	constructor( doc = document ) {
 		this.doc = doc;
+		// First: window.gdprConsent answers the components below (the theme is remembered only with consent).
+		this.consent = new CookieConsent( doc );
+		this.consent.start();
+		this.reconsent = new ReconsentNotice( doc );
 		this.stars = new StarField( doc.querySelector( '.sky--stars' ) );
 		// sessionStorage is reached only inside the store's try: touching it can throw.
 		this.skyStore = new PreferenceStore( {
@@ -58,7 +64,7 @@ export class App {
 		}, MOON_TURN_MS );
 		this.orb = new ThemeOrb( doc.documentElement, doc.querySelector( '.hero__glow' ) );
 		// Switching theme: the sun/moon rises out, the theme changes, the other one drops in.
-		this.theme = new ThemeSwitcher( doc.documentElement, undefined, {
+		this.theme = new ThemeSwitcher( doc.documentElement, new PreferenceStore( null, () => this.consent.has( 'theme' ) ), {
 			beforeChange: () => {
 				this.clouds.rush(); // a time lapse: the clouds run while the sun and the moon change places
 				return this.orb.leave();
@@ -107,6 +113,7 @@ export class App {
 		this.spy.init();
 		this.visits.record();
 		this.router.init();
+		this.reconsent.start();
 		this.doc.addEventListener( Page.SHOWN, () => this.onPageShown() );
 		this.registerServiceWorker();
 	}

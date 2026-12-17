@@ -18,7 +18,8 @@ final class RecordingMailer implements Mailer
     public function send(string $to, string $subject, string $html): void
     {
         if ($this->fails) {
-            throw new RuntimeException('mail server down');
+            // Like a real SMTP refusal, the message names the recipient.
+            throw new RuntimeException("mail server down: 550 <$to> refused");
         }
         $this->sent[] = ['to' => $to, 'subject' => $subject, 'html' => $html];
     }

@@ -34,8 +34,8 @@
         "lint": "find public src routes config migrations tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null && echo 'php -l: no syntax errors'",
         "analyse": "phpstan analyse --no-progress",
         "test:unit": "phpunit --testsuite unit",
-        "test:integration": "phpunit --testsuite integration",
-        "test": "phpunit"
+        "test:integration": ["Composer\\Config::disableProcessTimeout", "phpunit --testsuite integration"],
+        "test": ["Composer\\Config::disableProcessTimeout", "phpunit"]
     },
     "config": {
         "sort-packages": true

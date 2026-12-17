@@ -1,0 +1,372 @@
+@use "tokens" as *;
+
+// GDPR cookie consent: the banner, its options dialog and the button that opens it again (templates/gdpr/banner.html.twig,
+// src/js/gdpr/CookieConsent.js). The WordPress theme's design, ported: a solid panel in either theme (the page shows
+// through glass, and the notice must stay readable over anything), "Reject all" and "Accept all" alike.
+
+.cookie-consent,
+.reconsent {
+	--ck-bg: #111520;
+	--ck-fg: var(--text);
+	--ck-line: #2c3344;
+	--ck-accent: var(--gold);
+	--ck-accent-text: #1d1405; // 13:1 on the gold
+	--ck-switch-off: #8a8f98;
+}
+
+html.light .cookie-consent,
+html.light .reconsent {
+	--ck-bg: #fff;
+	--ck-line: #d9dce3;
+	--ck-accent: #a34f00; // the light theme's gold, darkened: white text on it is 5.6:1
+	--ck-accent-text: #fff;
+	--ck-switch-off: #767b85;
+}
+
+.cookie-consent [hidden],
+.cookie-consent__fab[hidden] {
+	display: none !important;
+}
+
+.cookie-consent__bar {
+	position: fixed;
+	inset: auto 0 0;
+	z-index: 1300;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 16px 20px;
+	background: var(--ck-bg);
+	color: var(--ck-fg);
+	border-top: 1px solid var(--ck-line);
+	box-shadow: 0 -4px 20px rgb(0 0 0 / 12%);
+}
+
+.cookie-consent__text {
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.5;
+
+	a {
+		color: inherit;
+		text-decoration: underline;
+	}
+}
+
+.cookie-consent__actions,
+.cookie-consent__foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: flex-end;
+}
+
+.cookie-consent__btn {
+	min-height: 44px;
+	padding: 10px 18px;
+	border: 1px solid var(--ck-accent);
+	border-radius: 4px;
+	background: var(--ck-accent);
+	color: var(--ck-accent-text);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.cookie-consent__btn--outline {
+	background: transparent;
+	color: var(--ck-fg);
+	border-color: var(--ck-line);
+}
+
+.cookie-consent__btn:focus-visible,
+.cookie-consent__help:focus-visible,
+.cookie-consent__close:focus-visible,
+.cookie-consent__switch:focus-visible,
+.cookie-consent__text a:focus-visible {
+	outline: 2px solid var(--ck-accent);
+	outline-offset: 2px;
+}
+
+.cookie-consent__fab {
+	--ck-bg: transparent;
+
+	position: absolute;
+	inset-inline-start: 8px;
+	top: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: 50%;
+	background: var(--ck-bg);
+	color: var(--muted);
+	transform: translateY(-50%);
+	cursor: pointer;
+
+	&:hover {
+		color: var(--text);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+}
+
+// Room for it at the start of the footer, so it never lies over the footer's text.
+.site-footer:has(.cookie-consent__fab:not([hidden])) {
+	padding-inline-start: 48px;
+}
+
+.cookie-consent__dialog {
+	width: min(480px, calc(100vw - 32px));
+	max-height: calc(100vh - 32px);
+	margin: auto; // a modal dialog is centred by its auto margin
+	padding: 24px;
+	border: none;
+	border-radius: 12px;
+	background: var(--ck-bg);
+	color: var(--ck-fg);
+	overflow-y: auto;
+
+	&::backdrop {
+		background: rgb(0 0 0 / 50%);
+	}
+}
+
+.cookie-consent__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.cookie-consent__title {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 700;
+	outline: none;
+}
+
+.cookie-consent__close,
+.cookie-consent__help {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0;
+	border: none;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.cookie-consent__close {
+	font-size: 26px;
+	line-height: 1;
+}
+
+.cookie-consent__intro {
+	margin: 8px 0 16px;
+	font-size: 14px;
+	line-height: 1.5;
+
+	&:empty {
+		display: none;
+	}
+}
+
+.cookie-consent__error {
+	margin: 8px 0 0;
+	font-size: 14px;
+	font-weight: 600;
+	color: inherit;
+
+	&[hidden] {
+		display: none;
+	}
+}
+
+.cookie-consent__list {
+	margin: 0 0 24px;
+	padding: 0;
+	list-style: none;
+}
+
+.cookie-consent__row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 52px;
+	border-bottom: 1px solid var(--ck-line);
+}
+
+.cookie-consent__row--empty {
+	font-size: 14px;
+	opacity: 0.85;
+}
+
+.cookie-consent__row--policy {
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	padding: 8px 0;
+
+	a {
+		color: inherit;
+		font-weight: 600;
+	}
+}
+
+.cookie-consent__label {
+	flex: 1;
+	font-size: 15px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.cookie-consent__purpose {
+	display: block;
+	font-size: 12px;
+	font-weight: 400;
+	opacity: 0.85;
+}
+
+// The switch is the native checkbox, drawn: it stays keyboard and screen-reader friendly (role="switch").
+.cookie-consent__switch {
+	appearance: none;
+	position: relative;
+	flex: none;
+	width: 44px;
+	height: 24px;
+	margin: 0;
+	border-radius: 12px;
+	background: var(--ck-switch-off);
+	cursor: pointer;
+	transition: background 0.2s;
+
+	&::after {
+		content: "";
+		position: absolute;
+		top: 3px;
+		left: 3px;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		background: #fff;
+		transition: transform 0.2s;
+	}
+
+	&:checked {
+		background: var(--ck-accent);
+	}
+
+	&:checked::after {
+		transform: translateX(20px);
+	}
+
+	&:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+}
+
+@media (width >= 768px) {
+	.cookie-consent__bar {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.cookie-consent__actions {
+		flex: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cookie-consent__switch,
+	.cookie-consent__switch::after {
+		transition: none;
+	}
+}
+
+// The other places of the banner than the bottom bar.
+.cookie-consent--center .cookie-consent__bar,
+.cookie-consent--corner .cookie-consent__bar {
+	flex-direction: column;
+	align-items: stretch;
+	padding: 16px;
+	border: 1px solid var(--ck-line);
+	border-radius: 8px;
+	box-shadow: 0 8px 30px rgb(0 0 0 / 20%);
+}
+
+.cookie-consent--center .cookie-consent__bar {
+	inset: 50% auto auto 50%;
+	width: min(92vw, 520px);
+	transform: translate(-50%, -50%);
+}
+
+.cookie-consent--corner .cookie-consent__bar {
+	inset: auto auto 16px 16px;
+	width: min(calc(100vw - 32px), 380px);
+}
+
+// An embed held back until its service is allowed (in place of the iframe).
+.cookie-consent__embed {
+	display: grid;
+	gap: 12px;
+	justify-items: start;
+	min-height: 120px;
+	padding: 16px;
+	border: 1px dashed var(--line);
+	border-radius: 4px;
+	font-size: 14px;
+
+	p {
+		margin: 0;
+	}
+}
+
+// The cookie declaration on the privacy policy page (templates/gdpr/declaration.html.twig).
+.cookie-declaration {
+	margin-top: 32px;
+
+	.cookie-consent__btn {
+		--ck-accent: var(--gold);
+		--ck-accent-text: #1d1405;
+	}
+}
+
+html.light .cookie-declaration .cookie-consent__btn {
+	--ck-accent: #a34f00;
+	--ck-accent-text: #fff;
+}
+
+.cookie-declaration__scroll {
+	overflow-x: auto;
+}
+
+.cookie-declaration__table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 14px;
+	text-align: left;
+
+	th,
+	td {
+		padding: 6px 8px;
+		border-bottom: 1px solid var(--line);
+		vertical-align: top;
+	}
+
+	@media (width < $breakpoint-phone) {
+		font-size: 13px;
+	}
+}

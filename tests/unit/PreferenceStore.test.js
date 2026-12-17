@@ -50,3 +50,14 @@ test( 'blocked storage: write does not throw and logs a warning', ( t ) => {
 	assert.doesNotThrow( () => store.write( 'blazing-theme', 'dark' ) );
 	assert.equal( warn.mock.callCount(), 1 );
 } );
+
+test( 'a preference the visitor did not consent to keeping is not written (GDPR: preferences)', () => {
+	const storage = new MemoryStorage();
+	let consented = false;
+	const store = new PreferenceStore( storage, () => consented );
+	store.write( 'blazing-theme', 'light' );
+	assert.equal( storage.getItem( 'blazing-theme' ), null );
+	consented = true;
+	store.write( 'blazing-theme', 'light' );
+	assert.equal( store.read( 'blazing-theme' ), 'light' );
+} );

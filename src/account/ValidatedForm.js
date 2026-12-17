@@ -48,6 +48,7 @@ export class ValidatedForm {
 			password,
 			repeat: this.#value( 'repeat' ) ?? password,
 			agree: this.#value( 'agree' ) ?? true,
+			age: this.#value( 'age' ) ?? true,
 			current: this.#value( 'current' ) ?? 'x',
 			orEmail: this.form.elements.username?.hasAttribute( 'data-or-email' ) ?? false,
 		} );

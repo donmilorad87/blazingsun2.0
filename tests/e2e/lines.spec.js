@@ -37,7 +37,7 @@ test( 'lines: the options show where the next orbs land and change the colours',
 	const previews = page.locator( '.orbs__cell[data-colour="0"]:not([data-preview="0"])' );
 	await expect( previews ).toHaveCount( 3 );
 
-	await page.getByText( 'Options' ).click();
+	await page.locator( 'main' ).getByText( 'Options' ).click();
 	const toggle = page.getByLabel( 'Show where the next three orbs will land (small orbs)' );
 	await expect( toggle ).toBeChecked();
 	await toggle.uncheck();
@@ -51,7 +51,7 @@ test( 'lines: the options show where the next orbs land and change the colours',
 	await page.reload();
 	await expect( previews ).toHaveCount( 0 );
 	expect( await colourOne() ).toBe( '#123456' );
-	await page.getByText( 'Options' ).click();
+	await page.locator( 'main' ).getByText( 'Options' ).click();
 	await page.getByRole( 'button', { name: 'Default colours' } ).click();
 	expect( await colourOne() ).toBe( '#ffb020' );
 } );
@@ -95,7 +95,7 @@ test( 'lines: the clock runs from the first move, and a game saved in IndexedDB 
 
 test( 'lines: the covered-orb choices show only with the small orbs and are remembered', async ( { page } ) => {
 	await page.goto( '/games/lines/' );
-	await page.getByText( 'Options', { exact: true } ).click();
+	await page.locator( 'main' ).getByText( 'Options', { exact: true } ).click();
 	const choices = page.getByRole( 'group', { name: /When an orb is moved onto a small orb/ } );
 	await expect( choices ).toBeVisible();
 	await expect( choices.getByLabel( 'appears where the moved orb came from' ) ).toBeChecked();
@@ -105,7 +105,7 @@ test( 'lines: the covered-orb choices show only with the small orbs and are reme
 	await expect( choices ).toBeHidden();
 	await page.getByLabel( 'Show where the next three orbs will land (small orbs)' ).check();
 	await page.reload();
-	await page.getByText( 'Options', { exact: true } ).click();
+	await page.locator( 'main' ).getByText( 'Options', { exact: true } ).click();
 	await expect( page.getByLabel( 'does not appear at all' ) ).toBeChecked();
 } );
 

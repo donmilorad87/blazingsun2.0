@@ -53,7 +53,7 @@ function adminScreens() {
 		apply: 'serve',
 		configureServer( server ) {
 			server.middlewares.use( ( request, _response, next ) => {
-				if ( /^\/adminportal\/[a-z]+\/?$/.test( request.url ) ) {
+				if ( /^\/adminportal\/[a-z-]+\/?$/.test( request.url ) ) {
 					request.url = '/adminportal/index.html';
 				}
 				next();
@@ -83,7 +83,7 @@ export default defineConfig( {
 		proxy: {
 			'/api': backend,
 			'/uploads': backend,
-			'^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|settings|settings/wallet|settings/cv|cv/[A-Za-z0-9_-]+|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow|weather)/?)?$': backend,
+			'^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|cv/[A-Za-z0-9_-]+|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow|weather)/?)?$': backend,
 		},
 	},
 } );

@@ -17,7 +17,7 @@ const GIFT = 100_000;
 async function logIn( page, username ) {
 	const email = `${ username }@example.test`;
 	const post = async ( action, data ) => expect( ( await page.request.post( `/api/account/${ action }`, { data } ) ).ok(), action ).toBe( true );
-	await post( 'register', { username, email, password: PASSWORD, agree: true } );
+	await post( 'register', { username, email, password: PASSWORD, agree: true, age: true } );
 	const prefix = createHash( 'sha256' ).update( email ).digest( 'hex' );
 	const mail = readdirSync( MAIL_DIR ).filter( ( name ) => name.startsWith( prefix ) ).sort().at( -1 );
 	const token = readFileSync( `${ MAIL_DIR }/${ mail }`, 'utf8' ).match( /activate=([0-9a-f]{64})/ )[ 1 ];

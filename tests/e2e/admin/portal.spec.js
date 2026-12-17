@@ -120,7 +120,7 @@ test( 'items can be added, reordered and removed', async ( { page } ) => {
 
 test( 'the portal has no screens for the CV the home page was, and an old #address opens the same screen', async ( { page } ) => {
 	await login( page );
-	await expect( page.getByRole( 'navigation', { name: 'Sections' } ).getByRole( 'link' ) ).toHaveText( [ 'Header', 'Home banner', 'Contact', 'Footer', 'Terms & privacy', 'Languages & labels', 'Schema graph', 'Users' ] );
+	await expect( page.getByRole( 'navigation', { name: 'Sections' } ).getByRole( 'link' ) ).toHaveText( [ 'Header', 'Home banner', 'Contact', 'Footer', 'Terms & privacy', 'Languages & labels', 'Schema graph', 'Users', 'GDPR: Dashboard', 'GDPR: Requests', 'GDPR: Consent log', 'GDPR: Cookie banner', 'GDPR: Compliance', 'GDPR: Policies', 'GDPR: Processing register', 'GDPR: Breaches', 'GDPR: Contacts', 'GDPR: Retention' ] );
 	await expect( page.getByRole( 'heading', { name: 'Main menu' } ) ).toHaveCount( 0 );
 	await page.goto( '/adminportal/#languages' );
 	await expect( page ).toHaveURL( /\/adminportal\/languages\/$/ );

@@ -1,0 +1,6 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}Your privacy request {{ reference }} needs more time{% endblock %}
+{% block body %}
+<p>We need more time to answer your privacy request {{ reference }} ({{ type }}). We will answer by {{ until }}.</p>
+<p>The reason: {{ reason }}</p>
+{% endblock %}

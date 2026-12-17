@@ -1,0 +1,8 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}{{ title }}{% endblock %}
+{% block body %}
+<p style="white-space: pre-line">{{ message }}</p>
+{% if contact %}
+<p>Questions: {{ contact }}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}Your Blazing Sun account will be deleted on {{ date }}{% endblock %}
+{% block body %}
+<p>You have not logged in to Blazing Sun for a long time. We keep personal data only while it is used, so your account will be deleted on {{ date }}.</p>
+<p>To keep it, log in before then:</p>
+<p><a href="{{ link }}">{{ link }}</a></p>
+{% endblock %}

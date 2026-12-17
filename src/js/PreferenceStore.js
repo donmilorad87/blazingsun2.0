@@ -4,8 +4,10 @@
  */
 export class PreferenceStore {
 	// `storage` is injectable for tests; window.localStorage is resolved lazily because touching it can throw.
-	constructor( storage = null ) {
+	// `allowed`: whether the visitor consented to keeping it (GDPR: the theme is a "preferences" service).
+	constructor( storage = null, allowed = () => true ) {
 		this.storage = storage;
+		this.allowed = allowed;
 	}
 
 	get backend() {
@@ -22,6 +24,9 @@ export class PreferenceStore {
 	}
 
 	write( key, value ) {
+		if ( ! this.allowed() ) {
+			return;
+		}
 		try {
 			this.backend.setItem( key, value );
 		} catch ( error ) {

@@ -1,0 +1,6 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}Your privacy request {{ reference }} was received{% endblock %}
+{% block body %}
+<p>We received your privacy request ({{ type }}). Its reference is <strong>{{ reference }}</strong>.</p>
+<p>We answer by {{ due }} at the latest (one month, GDPR Art. 12(3)). If we need more time we tell you why before that date.</p>
+{% endblock %}

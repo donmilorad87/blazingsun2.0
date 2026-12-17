@@ -31,6 +31,7 @@ test( 'the password needs 8 characters with an upper-case and a lower-case lette
 
 test( 'the terms must be agreed to and the current password given', () => {
 	assert.deepEqual( errors( { agree: false } ), [ 'agree' ] );
+	assert.deepEqual( errors( { age: false } ), [ 'age' ] );
 	assert.deepEqual( errors( { current: '' } ), [ 'current' ] );
 } );
 

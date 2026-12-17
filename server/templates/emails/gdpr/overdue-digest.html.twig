@@ -1,0 +1,21 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}Privacy: {{ requests|length }} overdue requests, {{ breaches|length }} breach deadlines{% endblock %}
+{% block body %}
+{% if requests %}
+<p>These privacy requests are past their deadline:</p>
+<ul>
+{% for request in requests %}
+	<li>{{ request.reference }} ({{ request.type }}), due {{ request.due }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if breaches %}
+<p>These breaches must be reported to the supervisory authority within 72 hours of their detection:</p>
+<ul>
+{% for breach in breaches %}
+	<li>{{ breach.title }}: deadline {{ breach.deadline }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<p>Admin portal: <a href="{{ link }}">{{ link }}</a></p>
+{% endblock %}

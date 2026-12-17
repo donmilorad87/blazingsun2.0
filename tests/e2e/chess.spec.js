@@ -9,7 +9,7 @@ async function player( browser, username ) {
 	const context = await browser.newContext();
 	const email = `${ username }@example.test`;
 	const post = async ( path, data ) => expect( ( await context.request.post( `/api/account/${ path }`, { data } ) ).ok(), path ).toBe( true );
-	await post( 'register', { username, email, password: PASSWORD, agree: true } );
+	await post( 'register', { username, email, password: PASSWORD, agree: true, age: true } );
 	await post( 'activate', { token: new URLSearchParams( mailedLink( email, 'activate' ).split( '?' )[ 1 ] ).get( 'activate' ) } );
 	await post( 'login', { username, password: PASSWORD } );
 	const page = await context.newPage();

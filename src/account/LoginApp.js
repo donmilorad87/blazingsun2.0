@@ -40,8 +40,11 @@ const TEMPLATE = `
 			<p class="account__error" id="register-error-password" data-error="password"></p>
 			<label>Repeat password <input type="password" name="repeat" required maxlength="128" autocomplete="new-password" placeholder="The same password again" aria-describedby="register-error-repeat"></label>
 			<p class="account__error" id="register-error-repeat" data-error="repeat"></p>
-			<label class="account__agree"><input type="checkbox" name="agree" required aria-describedby="register-error-agree"> <span>I agree to the <a href="/terms/" target="_blank" rel="noopener">Terms and Conditions</a> and the <a href="/privacy/" target="_blank" rel="noopener">Privacy Policy</a> of Blazing Sun</span></label>
+			<label class="account__agree"><input type="checkbox" name="agree" required aria-describedby="register-error-agree"> <span>I agree to the <a href="/terms/" target="_blank" rel="noopener">Terms and Conditions</a><span data-version="terms"></span> and the <a href="/privacy/" target="_blank" rel="noopener">Privacy Policy</a><span data-version="privacy"></span> of Blazing Sun</span></label>
 			<p class="account__error" id="register-error-agree" data-error="agree"></p>
+			<label class="account__agree"><input type="checkbox" name="age" required aria-describedby="register-error-age"> <span>I am at least <span data-minimum-age>16</span> years old</span></label>
+			<p class="account__error" id="register-error-age" data-error="age"></p>
+			<label class="account__agree"><input type="checkbox" name="marketing"> <span>Send me news about Blazing Sun (optional, you can change this any time)</span></label>
 			<button class="chat__button chat__button--primary" type="submit">Register</button>
 		</form>
 		<p class="account__links"><a class="chat__button" href="/login/" data-keep-next>I already have an account</a></p>
@@ -115,12 +118,29 @@ export class LoginApp {
 			return;
 		}
 		this.root.querySelector( '[data-gift]' ).textContent = gift.toLocaleString( 'en-US' );
+		if ( this.root.dataset.account === 'register' ) {
+			await this.#showPolicies();
+		}
 		this.#show( this.root.dataset.account );
 		if ( activate ) {
 			// The link from the activation e-mail; drop the token from the address bar either way.
 			window.history.replaceState( null, '', this.location.pathname );
 			await this.api.activate( activate );
 			this.#status( 'Your account is activated. You can log in now.' );
+		}
+	}
+
+	/** The versions the registration accepts (" (v2)") and the minimum age; without them the form still works. */
+	async #showPolicies() {
+		try {
+			const { policies, minimum_age: age } = await this.api.policies();
+			this.root.querySelectorAll( '[data-version]' ).forEach( ( span ) => {
+				const policy = policies[ span.dataset.version ];
+				span.textContent = policy ? ` (v${ policy.version })` : '';
+			} );
+			this.root.querySelector( '[data-minimum-age]' ).textContent = String( age );
+		} catch ( error ) {
+			console.warn( '[LoginApp] could not load the policy versions', error );
 		}
 	}
 
@@ -131,7 +151,7 @@ export class LoginApp {
 
 	async #register( form ) {
 		const email = form.email.value.trim();
-		await this.api.register( form.username.value.trim(), email, form.password.value, form.agree.checked );
+		await this.api.register( form.username.value.trim(), email, form.password.value, form.agree.checked, form.age.checked, form.marketing.checked );
 		this.forms.register.reset();
 		this.#status( `Almost done: we sent an e-mail to ${ email }. Open the link in it to activate your account, then log in. If it does not arrive in a few minutes, check your spam folder.` );
 	}

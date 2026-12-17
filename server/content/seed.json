@@ -332,6 +332,11 @@
 				"en": "Back to top",
 				"sr": "Nazad na vrh",
 				"fr": "Retour en haut"
+			},
+			"cv_download_pdf": {
+				"en": "Download PDF",
+				"sr": "Preuzmi PDF",
+				"fr": "Télécharger le PDF"
 			}
 		},
 		"legal": {
@@ -350,6 +355,243 @@
 			},
 			"privacy_text": {
 				"en": "Last updated: 3 December 2026\n\nThis page explains what blazingsun.space stores about you and why. In short: as little as possible, and nothing is sold or used for advertising.\n\n## Who is responsible\n\nThe owner of Blazing Sun, reachable through the contact details on the home page.\n\n## What we store\n\n- **Blazing Sun account:** your username, your e-mail address, a one-way hash of your password (never the password itself), your play credit balance and the dates the account was created and confirmed.\n- **Login and registration protection:** failed logins and registrations are counted against a hashed form of the network address for a short time, to stop abuse.\n- **Visit counter:** one number per day for the whole site. It is not connected to any visitor.\n- **Chat and video rooms:** while a room is open, the server keeps its name, the display names in it and the short technical messages browsers need to find each other. They are deleted shortly after the room empties. Messages, audio and video never pass through or stay on our server.\n\n## What stays in your browser\n\n- Your theme choice.\n- Chat messages, if you chose to save them: encrypted with your personal password, on your device only. The \"Erase all messages\" button deletes them.\n- Session cookies that keep you logged in to Bingo or in a chat room. They are needed for the products to work and are not used for tracking.\n\n## What we do not do\n\nNo advertising, no analytics trackers, no selling or sharing of your data for marketing.\n\n## Who else is involved\n\n- **Hosting and e-mail:** the site and its mailbox run at our hosting provider, which processes the data on our behalf. The confirmation e-mail is sent through it.\n- **Connecting browsers:** to connect two browsers directly, your browser asks a public address-discovery (STUN) server, operated by Google, for your public network address. The people you connect to can see that address, as with any direct connection.\n\n## How long we keep it\n\nAn account is kept until you ask us to delete it. Unconfirmed accounts are removed after a day. Abuse counters expire within hours.\n\n## Your rights\n\nYou can ask what we store about you, have it corrected or have your account and its data deleted. Write to us through the contact details on the home page. You can also complain to the data protection authority of your country.\n\n## Changes\n\nWe may update this policy. The date at the top shows the latest version."
+			}
+		},
+		"gdpr": {
+			"banner_text": {
+				"en": "We use cookies to make this site work and, with your permission, to remember your preferences and measure how the site is used.",
+				"sr": "Koristimo kolačiće da bi sajt radio i, uz vašu dozvolu, da zapamtimo vaša podešavanja i merimo kako se sajt koristi.",
+				"fr": "Nous utilisons des cookies pour faire fonctionner ce site et, avec votre accord, pour mémoriser vos préférences et mesurer l'utilisation du site."
+			},
+			"notice_label": {
+				"en": "Cookie notice",
+				"sr": "Obaveštenje o kolačićima",
+				"fr": "Avis sur les cookies"
+			},
+			"privacy_link": {
+				"en": "Privacy policy",
+				"sr": "Politika privatnosti",
+				"fr": "Politique de confidentialité"
+			},
+			"options": {
+				"en": "Options",
+				"sr": "Opcije",
+				"fr": "Options"
+			},
+			"reject_all": {
+				"en": "Reject all",
+				"sr": "Odbij sve",
+				"fr": "Tout refuser"
+			},
+			"reject_optout": {
+				"en": "Do not sell or share my personal information",
+				"sr": "Ne prodaj i ne deli moje lične podatke",
+				"fr": "Ne pas vendre ni partager mes informations personnelles"
+			},
+			"accept_all": {
+				"en": "Accept all",
+				"sr": "Prihvati sve",
+				"fr": "Tout accepter"
+			},
+			"save": {
+				"en": "Save choices",
+				"sr": "Sačuvaj izbor",
+				"fr": "Enregistrer mes choix"
+			},
+			"back": {
+				"en": "Back",
+				"sr": "Nazad",
+				"fr": "Retour"
+			},
+			"close": {
+				"en": "Close",
+				"sr": "Zatvori",
+				"fr": "Fermer"
+			},
+			"about": {
+				"en": "About",
+				"sr": "O kategoriji",
+				"fr": "À propos de"
+			},
+			"dialog_title": {
+				"en": "Cookie options",
+				"sr": "Podešavanja kolačića",
+				"fr": "Options des cookies"
+			},
+			"dialog_intro": {
+				"en": "Choose which cookies and scripts you allow. You can change this at any time.",
+				"sr": "Izaberite koje kolačiće i skripte dozvoljavate. Izbor možete promeniti u svakom trenutku.",
+				"fr": "Choisissez les cookies et les scripts que vous autorisez. Vous pouvez changer cela à tout moment."
+			},
+			"empty_category": {
+				"en": "Nothing in this category is in use right now.",
+				"sr": "Ništa iz ove kategorije se trenutno ne koristi.",
+				"fr": "Rien dans cette catégorie n'est utilisé pour le moment."
+			},
+			"fab_label": {
+				"en": "Cookie settings",
+				"sr": "Podešavanja kolačića",
+				"fr": "Paramètres des cookies"
+			},
+			"embed_text": {
+				"en": "This content comes from another site, which may set cookies.",
+				"sr": "Ovaj sadržaj dolazi sa drugog sajta, koji može postaviti kolačiće.",
+				"fr": "Ce contenu provient d’un autre site, qui peut déposer des cookies."
+			},
+			"allow": {
+				"en": "Allow",
+				"sr": "Dozvoli",
+				"fr": "Autoriser"
+			},
+			"save_error": {
+				"en": "Your choice could not be saved. Please try again.",
+				"sr": "Vaš izbor nije sačuvan. Pokušajte ponovo.",
+				"fr": "Votre choix n’a pas pu être enregistré. Veuillez réessayer."
+			},
+			"change_choices": {
+				"en": "Change your cookie choices",
+				"sr": "Promeni izbor kolačića",
+				"fr": "Modifier vos choix de cookies"
+			},
+			"decl_title": {
+				"en": "Cookies on this site",
+				"sr": "Kolačići na ovom sajtu",
+				"fr": "Les cookies de ce site"
+			},
+			"decl_name": {
+				"en": "Name",
+				"sr": "Naziv",
+				"fr": "Nom"
+			},
+			"decl_provider": {
+				"en": "Provider",
+				"sr": "Pružalac",
+				"fr": "Fournisseur"
+			},
+			"decl_purpose": {
+				"en": "Purpose",
+				"sr": "Svrha",
+				"fr": "Finalité"
+			},
+			"decl_cookies": {
+				"en": "Cookies",
+				"sr": "Kolačići",
+				"fr": "Cookies"
+			},
+			"decl_duration": {
+				"en": "Kept for",
+				"sr": "Čuva se",
+				"fr": "Conservé"
+			},
+			"dur_session": {
+				"en": "Until you log out or close the browser",
+				"sr": "Dok se ne odjavite ili zatvorite pregledač",
+				"fr": "Jusqu’à la déconnexion ou la fermeture du navigateur"
+			},
+			"dur_days": {
+				"en": "{days} days",
+				"sr": "{days} dana",
+				"fr": "{days} jours"
+			},
+			"dur_removed": {
+				"en": "Until you change it",
+				"sr": "Dok ga ne promenite",
+				"fr": "Jusqu’à ce que vous le changiez"
+			},
+			"cat_necessary": {
+				"en": "Necessary",
+				"sr": "Neophodni",
+				"fr": "Nécessaires"
+			},
+			"cat_necessary_text": {
+				"en": "Needed for the site to work: logging in, security and remembering your cookie choices. They cannot be switched off.",
+				"sr": "Potrebni da bi sajt radio: prijava, bezbednost i pamćenje vašeg izbora kolačića. Ne mogu se isključiti.",
+				"fr": "Indispensables au fonctionnement du site : connexion, sécurité et mémorisation de vos choix de cookies. Ils ne peuvent pas être désactivés."
+			},
+			"cat_preferences": {
+				"en": "Preferences",
+				"sr": "Podešavanja",
+				"fr": "Préférences"
+			},
+			"cat_preferences_text": {
+				"en": "Remember choices such as the light or dark theme between visits.",
+				"sr": "Pamte izbore poput svetle ili tamne teme između poseta.",
+				"fr": "Mémorisent des choix comme le thème clair ou sombre d'une visite à l'autre."
+			},
+			"cat_statistics": {
+				"en": "Statistics",
+				"sr": "Statistika",
+				"fr": "Statistiques"
+			},
+			"cat_statistics_text": {
+				"en": "Help us understand how the site is used, so we can improve it.",
+				"sr": "Pomažu nam da razumemo kako se sajt koristi, da bismo ga poboljšali.",
+				"fr": "Nous aident à comprendre comment le site est utilisé, pour l'améliorer."
+			},
+			"cat_marketing": {
+				"en": "Marketing",
+				"sr": "Marketing",
+				"fr": "Marketing"
+			},
+			"cat_marketing_text": {
+				"en": "Used to show you relevant advertising and to measure advertising campaigns.",
+				"sr": "Koriste se za prikaz relevantnih reklama i merenje reklamnih kampanja.",
+				"fr": "Servent à afficher des publicités pertinentes et à mesurer les campagnes publicitaires."
+			},
+			"cat_third_party": {
+				"en": "Third-party content",
+				"sr": "Sadržaj trećih strana",
+				"fr": "Contenus tiers"
+			},
+			"cat_third_party_text": {
+				"en": "Videos, maps and tools loaded from other companies, which may set their own cookies.",
+				"sr": "Video snimci, mape i alati drugih kompanija, koje mogu postaviti svoje kolačiće.",
+				"fr": "Vidéos, cartes et outils d'autres entreprises, qui peuvent déposer leurs propres cookies."
+			},
+			"svc_gdpr_consent": {
+				"en": "Cookie consent",
+				"sr": "Saglasnost za kolačiće",
+				"fr": "Consentement aux cookies"
+			},
+			"svc_gdpr_consent_text": {
+				"en": "Stores your cookie choices.",
+				"sr": "Čuva vaš izbor kolačića.",
+				"fr": "Mémorise vos choix de cookies."
+			},
+			"svc_session": {
+				"en": "Login session",
+				"sr": "Sesija prijave",
+				"fr": "Session de connexion"
+			},
+			"svc_session_text": {
+				"en": "Keeps you logged in. Set only when you log in.",
+				"sr": "Drži vas prijavljenim. Postavlja se samo kad se prijavite.",
+				"fr": "Vous garde connecté. Déposé seulement quand vous vous connectez."
+			},
+			"svc_theme": {
+				"en": "Light / dark theme",
+				"sr": "Svetla / tamna tema",
+				"fr": "Thème clair / sombre"
+			},
+			"svc_theme_text": {
+				"en": "Remembers the theme you chose (stored in your browser).",
+				"sr": "Pamti temu koju ste izabrali (čuva se u vašem pregledaču).",
+				"fr": "Mémorise le thème choisi (stocké dans votre navigateur)."
+			},
+			"svc_language": {
+				"en": "Language",
+				"sr": "Jezik",
+				"fr": "Langue"
+			},
+			"svc_language_text": {
+				"en": "Your language is part of the page address: nothing is stored.",
+				"sr": "Jezik je deo adrese stranice: ništa se ne čuva.",
+				"fr": "La langue fait partie de l'adresse de la page : rien n'est stocké."
+			},
+			"request_link": {
+				"en": "Make a privacy request",
+				"sr": "Podnesi zahtev u vezi sa privatnošću",
+				"fr": "Faire une demande relative à vos données"
 			}
 		}
 	},

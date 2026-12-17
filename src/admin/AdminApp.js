@@ -1,6 +1,7 @@
 import { h, uid } from './dom.js';
 import { Api, ApiError } from './Api.js';
 import { languagesScreen, schemaScreen, sectionScreen, settingsScreen, usersScreen } from './screens.js';
+import { GDPR_SCREENS, gdprScreen } from './gdpr/screens.js';
 
 /** Sidebar entries, in page order. The id is also the screen's address (/adminportal/contact/), so a reload keeps the screen. */
 const SCREENS = [
@@ -12,6 +13,7 @@ const SCREENS = [
 	{ id: 'languages', label: 'Languages & labels' },
 	{ id: 'schema', label: 'Schema graph' },
 	{ id: 'users', label: 'Users' },
+	...GDPR_SCREENS,
 ];
 
 const BASE = '/adminportal/';
@@ -127,6 +129,9 @@ export class AdminApp {
 	screen( screen ) {
 		if ( screen.section ) {
 			return sectionScreen( this, screen.section );
+		}
+		if ( screen.id.startsWith( 'gdpr' ) ) {
+			return gdprScreen( this, screen.id );
 		}
 		switch ( screen.id ) {
 			case 'header':

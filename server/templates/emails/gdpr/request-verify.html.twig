@@ -1,0 +1,7 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}Confirm your privacy request to Blazing Sun{% endblock %}
+{% block body %}
+<p>We received a privacy request ({{ type }}) for this e-mail address. To make sure it comes from you, please confirm it by opening this link within 48 hours:</p>
+<p><a href="{{ link }}">{{ link }}</a></p>
+<p>If you did not make this request, ignore this e-mail: nothing happens without the confirmation, and the request is deleted after 7 days.</p>
+{% endblock %}

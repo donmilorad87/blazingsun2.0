@@ -29,13 +29,22 @@
 	'settings': {label: 'Settings', title: 'Your settings', intro: 'Your account: your picture, username and password.', menu: false},
 	'settings/cv': {label: 'CV', title: 'Your CV', intro: 'Build your CV: a page of your own with your experience, skills and portfolio in every language of the site, a PDF of it in eight templates, and a cover letter to match.', menu: true, tech: 'Your own page · PDF · needs an account'},
 	'settings/wallet': {label: 'Wallet', title: 'Your wallet', intro: 'Your play credits: add more, your saved cards and the history of every change.', menu: false},
+	'settings/privacy': {label: 'Privacy', title: 'Your privacy', intro: 'Your data: see it, correct it, download it, your cookie choices and privacy requests, or delete your account.', menu: false},
+	'privacy-request': {label: 'Privacy request', title: 'Privacy request', intro: 'Ask for a copy of your data, its correction or erasure, or object to how it is used.', menu: false},
 } %}
 {# Products that live on their own subdomain. #}
 {% set product_sites = {
 	'Talkila': 'https://talkila.blazingsun.space/',
 	'Takovoberry': 'https://takovoberry.blazingsun.space/',
 	'Fotobook': 'https://fotobook.blazingsun.space/',
+	'Geo Galerija': 'https://geogalleries.blazingsun.space/',
+	'Medical': 'https://medical.blazingsun.space/',
+	'WordPress Blazing Sun theme': 'https://wordpress.blazingsun.space/',
 } %}
+{# The local stack (site_url https://local.…) links the local copies: https://x.blazingsun.space/ -> https://local.x.com/ (reverse-proxy hosts). #}
+{% if view.siteUrl starts with 'https://local.' %}
+{% set product_sites = product_sites|map(url => url|replace({'https://': 'https://local.', '.blazingsun.space/': '.com/'})) %}
+{% endif %}
 {% set products_intro = 'Everything built under the Blazing Sun name: the apps on this site, and the products that run on their own address.' %}
 {% set page = view.product %}
 {# The text pages written in the admin ("Terms & privacy"); every language has them. #}
@@ -160,6 +169,10 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
+{% if gdpr and gdpr.consent_script %}
+	<!-- Google Consent Mode v2: the default state, before any other script (GdprPage::consentModeScript). -->
+	<script>{{ gdpr.consent_script }}</script>
+{% endif %}
 {% if page is null %}
 	<title>{{ view.text('labels', 'meta_title') }}</title>
 	<meta name="description" content="{{ view.text('labels', 'meta_description') }}">
@@ -331,6 +344,11 @@
 		<article class="panel legal__text">
 			<h1>{{ view.text('legal', legal ~ '_title') }}</h1>
 			{{ view.long('legal', legal ~ '_text') }}
+{% if legal == 'privacy' and gdpr %}
+			<p><a class="btn" href="{{ view.pagePath(view.lang, 'privacy-request') }}">{{ gdpr.texts.request_link }}</a></p>
+{% import 'gdpr/declaration.html.twig' as declaration %}
+			{{ declaration.gdpr_cookie_declaration(gdpr) }}
+{% endif %}
 		</article>
 	</main>
 {% elseif page == 'space' %}
@@ -499,7 +517,7 @@
 {% if not strip %}
 {{ cv_contact }}{% endif %}
 					<p class="cv__actions">
-						<a class="btn btn--primary" href="/api/cv/pdf?user={{ cv.username|url_encode }}&amp;lang={{ view.lang }}" target="_blank" rel="noopener">Download PDF</a>
+						<a class="btn btn--primary" href="/api/cv/pdf?user={{ cv.username|url_encode }}&amp;lang={{ view.lang }}" target="_blank" rel="noopener">{{ view.text('labels', 'cv_download_pdf') ?: 'Download PDF' }}</a>
 					</p>
 {% if not cv.published %}
 					<p class="cv__note" role="note">Only you can see this page. Publish it in your <a href="{{ view.pagePath(view.lang, 'settings/cv') }}">CV settings</a>.</p>
@@ -532,8 +550,8 @@
 	</main>
 {% elseif app %}
 	<!-- The page's app (src/chat, src/bingo, src/dominoes, src/lines, the other games in src/ or src/account) renders below the intro. -->
-	<main id="top" class="wrap chat" data-region="main" {% if page == 'games/bingo' %}data-bingo{% elseif page == 'games/dominoes' %}data-dominoes{% elseif page in ['games/lines', 'games/solitaire', 'games/mines', 'games/freecell', 'games/spider', 'games/hearts', 'games/chess', 'games/jamb'] %}data-{{ page[6:] }}{% elseif page in ['login', 'register', 'forgot-password', 'settings', 'settings/wallet', 'settings/cv'] %}data-account="{{ {'settings': 'profile', 'settings/wallet': 'wallet', 'settings/cv': 'cv'}[page] ?? page }}"{% elseif page == 'weather' %}data-weather{% else %}data-kind="{{ page == 'chat' ? 'chat' : 'video' }}"{% endif %}>
-{% if page in ['login', 'register', 'forgot-password', 'settings', 'settings/wallet', 'settings/cv', 'games/bingo', 'games/dominoes', 'games/lines', 'games/solitaire', 'games/mines', 'games/freecell', 'games/spider', 'games/hearts', 'games/chess', 'games/jamb'] %}
+	<main id="top" class="wrap chat" data-region="main" {% if page == 'games/bingo' %}data-bingo{% elseif page == 'games/dominoes' %}data-dominoes{% elseif page in ['games/lines', 'games/solitaire', 'games/mines', 'games/freecell', 'games/spider', 'games/hearts', 'games/chess', 'games/jamb'] %}data-{{ page[6:] }}{% elseif page in ['login', 'register', 'forgot-password', 'settings', 'settings/wallet', 'settings/cv', 'settings/privacy', 'privacy-request'] %}data-account="{{ {'settings': 'profile', 'settings/wallet': 'wallet', 'settings/cv': 'cv', 'settings/privacy': 'privacy'}[page] ?? page }}"{% elseif page == 'weather' %}data-weather{% else %}data-kind="{{ page == 'chat' ? 'chat' : 'video' }}"{% endif %}>
+{% if page in ['login', 'register', 'forgot-password', 'settings', 'settings/wallet', 'settings/cv', 'settings/privacy', 'privacy-request', 'games/bingo', 'games/dominoes', 'games/lines', 'games/solitaire', 'games/mines', 'games/freecell', 'games/spider', 'games/hearts', 'games/chess', 'games/jamb'] %}
 		<!-- These pages start with their app: the heading is for screen readers and search only. -->
 		<h1 class="chat__title chat__title--hidden">{{ app.title }}</h1>
 {% else %}
@@ -638,6 +656,12 @@
 				<a href="{{ view.pagePath(view.lang, slug) }}"{% if slug == legal %} aria-current="page"{% endif %}>{{ view.text('legal', slug ~ '_title') }}</a>
 {% endfor %}
 			</nav>
+{% if gdpr %}
+			<!-- Cookie settings, after the first choice (GDPR §3.2): in the sticky footer, so it is on every page and never covers a game. -->
+			<button type="button" class="cookie-consent__fab" data-gdpr-consent-open hidden aria-label="{{ gdpr.texts.fab_label }}">
+				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5"/><path d="M8.5 8.5v.01M16 15.5v.01M12 12v.01M11 17v.01M7 14v.01"/></svg>
+			</button>
+{% endif %}
 			<!-- All-time page visits from /api/visits. Hidden on purpose: check it in DevTools. -->
 			<span class="site-footer__visits" data-visit-counter hidden></span>
 		</div>
@@ -646,5 +670,8 @@
 	<button class="back-to-top" type="button" aria-label="{{ view.text('labels', 'back_to_top') }}">
 		<svg class="back-to-top__sky" viewBox="0 0 40 18" aria-hidden="true" focusable="false"><path class="back-to-top__track" d="M2 17a18 16 0 0 1 36 0"/><line class="back-to-top__horizon" x1="2" y1="17" x2="38" y2="17"/><path class="back-to-top__arrow" d="M17 9.5 20 6.5 23 9.5"/><path class="back-to-top__arrow back-to-top__arrow--faint" d="M17 13 20 10 23 13"/><circle class="back-to-top__sun" r="3"/></svg>
 	</button>
+{% if gdpr %}
+{% include 'gdpr/banner.html.twig' %}
+{% endif %}
 </body>
 </html>

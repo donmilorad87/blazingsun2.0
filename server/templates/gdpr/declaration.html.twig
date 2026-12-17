@@ -1,0 +1,32 @@
+{#
+  The cookie declaration (GDPR §3.10): every category with its services and cookies, and a button that opens the
+  cookie options. Used on the privacy policy page:
+    {% import 'gdpr/declaration.html.twig' as declaration %}{{ declaration.gdpr_cookie_declaration(gdpr) }}
+#}
+{% macro gdpr_cookie_declaration(gdpr) %}
+{% set t = gdpr.texts %}
+<section class="cookie-declaration" aria-labelledby="cookie-declaration-title">
+	<h2 id="cookie-declaration-title">{{ t.decl_title }}</h2>
+	<p><button type="button" class="cookie-consent__btn" data-gdpr-consent-open>{{ t.change_choices }}</button></p>
+{% for category in gdpr.categories %}
+	<h3>{{ category.label }}</h3>
+	<p>{{ category.description }}</p>
+{% if category.services %}
+	<div class="cookie-declaration__scroll">
+		<table class="cookie-declaration__table">
+			<thead>
+				<tr><th scope="col">{{ t.decl_name }}</th><th scope="col">{{ t.decl_provider }}</th><th scope="col">{{ t.decl_purpose }}</th><th scope="col">{{ t.decl_cookies }}</th><th scope="col">{{ t.decl_duration }}</th></tr>
+			</thead>
+			<tbody>
+{% for service in category.services %}
+				<tr><th scope="row">{{ service.name }}</th><td>{{ service.provider }}</td><td>{{ service.purpose }}</td><td>{{ service.cookies|replace({',': ', '}) }}</td><td>{{ service.duration }}</td></tr>
+{% endfor %}
+			</tbody>
+		</table>
+	</div>
+{% else %}
+	<p>{{ t.empty_category }}</p>
+{% endif %}
+{% endfor %}
+</section>
+{% endmacro %}

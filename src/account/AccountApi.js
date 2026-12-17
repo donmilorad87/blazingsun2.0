@@ -1,6 +1,6 @@
 /**
  * Calls the PHP API of the Blazing Sun account (/api/account) and of the games that use it (/api/bingo, /api/dominoes).
- * Errors carry the server's message and HTTP status.
+ * Errors carry the server's message, HTTP status and, for 422, the invalid fields ({ phone: 'message' }).
  */
 export class AccountApi {
 	/** Where the header remembers that someone is logged in (src/js/AccountLink.js): the username, nothing secret. */
@@ -21,7 +21,7 @@ export class AccountApi {
 		} );
 		const payload = await response.json().catch( () => ( {} ) );
 		if ( ! response.ok ) {
-			throw Object.assign( new Error( payload.error || `Request failed (${ response.status })` ), { status: response.status } );
+			throw Object.assign( new Error( payload.error || `Request failed (${ response.status })` ), { status: response.status, fields: payload.fields || {} } );
 		}
 		return payload;
 	}
@@ -47,8 +47,45 @@ export class AccountApi {
 		return session;
 	}
 
-	register( username, email, password, agree ) {
-		return this.#call( 'POST', '/account/register', { username, email, password, agree } );
+	/** age: the visitor confirmed the minimum age; marketing: the optional opt-in (GDPR §8). */
+	register( username, email, password, agree, age = false, marketing = false ) {
+		return this.#call( 'POST', '/account/register', { username, email, password, agree, age, marketing } );
+	}
+
+	/** { policies: { privacy: { version, title, url }, terms: … }, minimum_age } — what a registration accepts. */
+	policies() {
+		return this.#call( 'GET', '/gdpr/policies' );
+	}
+
+	/** Everything the privacy page shows (GdprController::privacy). */
+	privacy() {
+		return this.#call( 'GET', '/account/privacy' );
+	}
+
+	/** { full_name, phone, address, info, marketing_opt_in } → { details } */
+	saveDetails( details ) {
+		return this.#call( 'POST', '/account/privacy/details', details );
+	}
+
+	/** A restriction, objection, rectification or other request → { request } */
+	accountRequest( type, details ) {
+		return this.#call( 'POST', '/account/privacy/request', { type, details } );
+	}
+
+	/** Erases the account; the session ends with it. */
+	async deleteAccount( password ) {
+		await this.#call( 'POST', '/account/privacy/delete', { password, confirm: true } );
+		AccountApi.#remember( null );
+	}
+
+	/** A visitor's privacy request, confirmed by the link e-mailed to it. */
+	guestRequest( request ) {
+		return this.#call( 'POST', '/gdpr/requests', request );
+	}
+
+	/** Opens the e-mailed link: { reference, due_at } */
+	verifyRequest( token ) {
+		return this.#call( 'POST', '/gdpr/requests/verify', { token } );
 	}
 
 	activate( token ) {

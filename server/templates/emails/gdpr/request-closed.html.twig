@@ -1,0 +1,9 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}Your privacy request {{ reference }} was {{ completed ? 'completed' : 'rejected' }}{% endblock %}
+{% block body %}
+<p>Your privacy request {{ reference }} ({{ type }}) was {{ completed ? 'completed' : 'rejected' }}.</p>
+<p style="white-space: pre-line">{{ response }}</p>
+{% if not completed %}
+<p>You can lodge a complaint with a data protection supervisory authority{% if authority %}: {{ authority }}{% endif %}.</p>
+{% endif %}
+{% endblock %}

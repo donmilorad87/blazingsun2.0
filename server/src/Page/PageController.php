@@ -45,7 +45,7 @@ final readonly class PageController
     }
 
     /** Pages with their own script (page => Vite entry); terms/ and privacy/ are plain text pages. */
-    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/dominoes' => 'src/dominoes/main.js', 'games/lines' => 'src/lines/main.js', 'games/solitaire' => 'src/solitaire/main.js', 'games/mines' => 'src/mines/main.js', 'games/freecell' => 'src/freecell/main.js', 'games/spider' => 'src/spider/main.js', 'games/hearts' => 'src/hearts/main.js', 'games/chess' => 'src/chess/main.js', 'games/jamb' => 'src/jamb/main.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'settings' => 'src/account/main.js', 'settings/wallet' => 'src/account/main.js', 'settings/cv' => 'src/account/cv.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js', 'weather' => 'src/weather/main.js'];
+    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/dominoes' => 'src/dominoes/main.js', 'games/lines' => 'src/lines/main.js', 'games/solitaire' => 'src/solitaire/main.js', 'games/mines' => 'src/mines/main.js', 'games/freecell' => 'src/freecell/main.js', 'games/spider' => 'src/spider/main.js', 'games/hearts' => 'src/hearts/main.js', 'games/chess' => 'src/chess/main.js', 'games/jamb' => 'src/jamb/main.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'settings' => 'src/account/main.js', 'settings/wallet' => 'src/account/main.js', 'settings/cv' => 'src/account/cv.js', 'settings/privacy' => 'src/account/main.js', 'privacy-request' => 'src/account/main.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js', 'weather' => 'src/weather/main.js'];
 
     public const string VISIT_HEADER = 'X-Blazing-Visit';
 
@@ -60,7 +60,7 @@ final readonly class PageController
         if (preg_match('~^/(?:([a-z]{2})/)?cv/([A-Za-z0-9_-]{1,32})/?$~', $path, $cv) === 1) {
             return $this->cvPage($cv[1], $cv[2], $visit, $account);
         }
-        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|settings|settings/wallet|settings/cv|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(?:/[^/]+)?|games/jamb(?:/[^/]+)?|terms|privacy|space|snow|weather)/?)?$~', $path, $match) !== 1) {
+        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(?:/[^/]+)?|games/jamb(?:/[^/]+)?|terms|privacy|space|snow|weather)/?)?$~', $path, $match) !== 1) {
             return self::notFound();
         }
         $key = ($match[1] ?? '') === '' ? 'main' : $match[1];

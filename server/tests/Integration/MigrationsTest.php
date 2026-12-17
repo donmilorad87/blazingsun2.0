@@ -10,8 +10,12 @@ final class MigrationsTest extends DatabaseTestCase
     {
         $applied = $this->migrator()->run();
 
-        self::assertSame(['001_create_page_visits.sql', '002_create_content.sql', '003_create_users.sql', '004_drop_stored_procedures.sql', '005_create_old_blazing_sun.sql', '006_create_space.sql', '007_create_roulette.sql', '008_drop_hero_description_and_info.sql', '009_create_cv.sql'], $applied);
+        self::assertSame(['001_create_page_visits.sql', '002_create_content.sql', '003_create_users.sql', '004_drop_stored_procedures.sql', '005_create_old_blazing_sun.sql', '006_create_space.sql', '007_create_roulette.sql', '008_drop_hero_description_and_info.sql', '009_create_cv.sql', '010_create_gdpr.sql'], $applied);
         self::assertSame($applied, $this->migrator()->run());
+        // The seeded GDPR rows come once, however often the migrations run.
+        self::assertSame(7, (int) $this->connection->scalar('SELECT COUNT(*) FROM gdpr_processing_activities'));
+        self::assertSame(2, (int) $this->connection->scalar('SELECT COUNT(*) FROM gdpr_policies'));
+        self::assertSame(64, strlen((string) $this->connection->scalar("SELECT value FROM gdpr_settings WHERE name = 'secret'")));
     }
 
     public function testCreatesTheTablesAndRemovesTheStoredProceduresOfEarlierVersions(): void

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BlazingSun\Api\Content;
 
+use BlazingSun\Api\Gdpr\GdprPage;
+
 /**
  * What can be edited: the fixed page sections with their fields and item groups, plus header, footer and UI labels.
  * One source of truth: the API validates against it and the admin portal builds its forms from it.
@@ -30,7 +32,7 @@ final class Definitions
 
     public const int MAX_CV_PROJECTS = 60;
 
-    public const array SETTING_SCOPES = ['header', 'footer', 'labels', 'legal'];
+    public const array SETTING_SCOPES = ['header', 'footer', 'labels', 'legal', 'gdpr'];
 
     /**
      * The sections of the home page the admin edits, in page order: the banner's title and the contact box. The rest
@@ -191,7 +193,10 @@ final class Definitions
                 self::field('nav_label', 'Main menu (screen readers)', 'text', true),
                 self::field('theme_toggle', 'Theme switch button (screen readers)', 'text', true),
                 self::field('back_to_top', 'Back-to-top button (screen readers)', 'text', true),
+                self::field('cv_download_pdf', 'CV page: Download PDF button', 'text'),
             ],
+            // The cookie banner, its dialog and the cookie declaration (GDPR): empty is the English text of GdprPage.
+            'gdpr' => array_map(static fn (string $name, array $text): array => self::field($name, $text[0], 'text'), array_keys(GdprPage::TEXTS), GdprPage::TEXTS),
         ];
     }
 

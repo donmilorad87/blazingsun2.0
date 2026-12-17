@@ -7,7 +7,9 @@ use BlazingSun\Api\Account\Accounts;
 use BlazingSun\Api\Auth\NativeSession;
 use BlazingSun\Api\Config\Config;
 use BlazingSun\Api\Database\Connection;
+use BlazingSun\Api\Gdpr\GdprPage;
 use BlazingSun\Api\Mail\NoMailer;
+use BlazingSun\Api\Models\GdprSettingsStore;
 use BlazingSun\Api\Models\LoginFailures;
 use BlazingSun\Api\Models\Profiles;
 use BlazingSun\Api\Models\Users;
@@ -58,7 +60,8 @@ try {
         static fn () => (new ContentRepository(new Connection($config)))->snapshot(),
         static fn (string $entry) => Assets::load($dist . '/asset-manifest.json', $config->path('hot', $root . '/storage/hot'), $entry),
         new PageCache($config->path('cache', $root . '/storage/cache')),
-        new PageRenderer(new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig')),
+        // The cookie banner and the blocking of what needs consent (GDPR); its settings are read only to render a page.
+        new PageRenderer(new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig'), new GdprPage(static fn (): array => (new GdprSettingsStore(new Connection($config)))->settings(), $config->siteUrl())),
         $config->siteUrl(),
         (int) gmdate('Y'),
         // An account's CV (/cv/{username}/): the account, its profile and its own content.

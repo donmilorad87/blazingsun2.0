@@ -19,7 +19,7 @@ use BlazingSun\Api\Database\Connection;
 final readonly class ContentRepository
 {
     /** The site's own scopes an account's page shows too (never written by an account). */
-    private const string SITE_SCOPES = "'header', 'footer', 'labels', 'legal'";
+    private const string SITE_SCOPES = "'header', 'footer', 'labels', 'legal', 'gdpr'";
 
     public function __construct(private Connection $connection, private int $owner = 0)
     {

@@ -6,10 +6,10 @@ export class AccountRules {
 	static MAX_USERNAME_SPECIALS = 4;
 
 	/**
-	 * @param {{ username: string, email: string, password: string, repeat: string, agree: boolean, current: string, orEmail?: boolean }} input orEmail: the username may be an e-mail address instead (login)
+	 * @param {{ username: string, email: string, password: string, repeat: string, agree: boolean, age?: boolean, current: string, orEmail?: boolean }} input orEmail: the username may be an e-mail address instead (login)
 	 * @return {Object<string, string>} one message per field that is not acceptable (empty: all good)
 	 */
-	static errors( { username, email, password, repeat, agree, current, orEmail = false } ) {
+	static errors( { username, email, password, repeat, agree, age = true, current, orEmail = false } ) {
 		const errors = {};
 		const isEmail = ( text ) => text.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test( text );
 		if ( orEmail && isEmail( username ) ) {
@@ -40,6 +40,9 @@ export class AccountRules {
 		}
 		if ( ! agree ) {
 			errors.agree = 'You need to agree to the Terms and Conditions and the Privacy Policy.';
+		}
+		if ( ! age ) {
+			errors.age = 'You need to be old enough to register.';
 		}
 		return errors;
 	}

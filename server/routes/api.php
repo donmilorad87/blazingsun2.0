@@ -14,6 +14,7 @@ use BlazingSun\Api\Content\ContentEditor;
 use BlazingSun\Api\Content\ContentSeeder;
 use BlazingSun\Api\Controllers\Admin\AuthController;
 use BlazingSun\Api\Controllers\Admin\ContentController;
+use BlazingSun\Api\Controllers\Admin\GdprAdminController;
 use BlazingSun\Api\Controllers\Admin\MediaController;
 use BlazingSun\Api\Controllers\AccountController;
 use BlazingSun\Api\Controllers\BingoController;
@@ -22,6 +23,7 @@ use BlazingSun\Api\Controllers\ChessController;
 use BlazingSun\Api\Controllers\CvController;
 use BlazingSun\Api\Cv\CvImages;
 use BlazingSun\Api\Controllers\DominoesController;
+use BlazingSun\Api\Controllers\GdprController;
 use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
 use BlazingSun\Api\Controllers\RouletteController;
@@ -32,6 +34,11 @@ use BlazingSun\Api\Controllers\VisitController;
 use BlazingSun\Api\Controllers\WeatherController;
 use BlazingSun\Api\Database\Connection;
 use BlazingSun\Api\Dominoes\DominoRooms;
+use BlazingSun\Api\Gdpr\ConsentRecorder;
+use BlazingSun\Api\Gdpr\GdprMails;
+use BlazingSun\Api\Gdpr\PersonalData;
+use BlazingSun\Api\Gdpr\Requests;
+use BlazingSun\Api\Gdpr\Retention;
 use BlazingSun\Api\Database\SqlMigrationRunner;
 use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
@@ -46,6 +53,11 @@ use BlazingSun\Api\Media\MediaStore;
 use BlazingSun\Api\Models\Users;
 use BlazingSun\Api\View\Templates;
 use BlazingSun\Api\Models\ContentRepository;
+use BlazingSun\Api\Models\GdprConsents;
+use BlazingSun\Api\Models\GdprRecords;
+use BlazingSun\Api\Models\GdprRequests;
+use BlazingSun\Api\Models\GdprSettingsStore;
+use BlazingSun\Api\Models\GdprSubjects;
 use BlazingSun\Api\Models\LoginFailures;
 use BlazingSun\Api\Models\PageVisit;
 use BlazingSun\Api\Models\Profiles;
@@ -195,6 +207,44 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('POST', '/account/cv/copy', [$cv, 'copyLanguage']);
     $router->add('GET', '/cv/pdf', [$cv, 'pdf']);
     $router->add('GET', '/admin/users', $admin(static fn (Request $request): JsonResponse => new JsonResponse(200, ['users' => $profiles->accounts()])));
+
+    // GDPR (docs/ADMIN_PORTAL.md, "GDPR"): the consent endpoint, the guest's privacy requests, the account's privacy page, and the
+    // admin portal's GDPR zone. Registered after the account's routes: its register and login go through here.
+    $clock = static fn (): int => time();
+    $throttle = new LoginFailures($connection);
+    $gdprSettings = new GdprSettingsStore($connection);
+    $gdprRequests = new GdprRequests($connection);
+    $gdprConsents = new GdprConsents($connection);
+    $gdprRecords = new GdprRecords($connection);
+    $gdprMails = new GdprMails($mailer, $templates, $config->siteUrl());
+    $personalData = new PersonalData(new GdprSubjects($connection), $gdprConsents, $gdprRequests, $gdprRecords, new Avatars($config->path('uploads', $dist . '/uploads') . '/avatars'), $clock);
+    $desk = new Requests($gdprRequests, $gdprSettings, $gdprMails, $throttle, $clock);
+    $gdpr = new GdprController($accounts, $account, $users, $profiles, $gdprSettings, new ConsentRecorder($gdprSettings, $gdprConsents, $gdprRecords, $throttle, $clock), $desk, $gdprRequests, $gdprConsents, $gdprRecords, $personalData, $gdprMails, $throttle, $clock);
+    foreach (GdprController::ROUTES as [$method, $path, $action]) {
+        $router->add($method, $path, [$gdpr, $action]);
+    }
+    $gdprAdmin = new GdprAdminController(
+        $auth,
+        $gdprSettings,
+        $gdprRequests,
+        $desk,
+        $gdprConsents,
+        $gdprRecords,
+        $personalData,
+        $users,
+        new Retention($gdprSettings, $gdprConsents, $gdprRequests, $gdprRecords, $personalData, $desk, $gdprMails, $clock),
+        $gdprMails,
+        $pages->clear(...),
+        static function () use ($content): bool {
+            $snapshot = $content->snapshot();
+
+            return trim($snapshot->text('legal', 'privacy_text', $snapshot->mainLanguage())) !== '';
+        },
+        $clock,
+    );
+    foreach (GdprAdminController::ROUTES as [$method, $path, $action]) {
+        $router->add($method, $path, $admin([$gdprAdmin, $action]));
+    }
 
     // Bingo (/bingo/): the game for the logged-in account.
     $bingo = new BingoController($accounts, $users, random_int(...));

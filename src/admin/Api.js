@@ -85,6 +85,11 @@ export class Api {
 		return this.request( 'POST', '/languages/main', { iso2 } );
 	}
 
+	/** The GDPR zone (/api/admin/gdpr…): `path` after /gdpr, with its query string for a GET. */
+	gdpr( method, path = '', body = undefined ) {
+		return this.request( method, `/gdpr${ path }`, body );
+	}
+
 	upload( file, purpose ) {
 		const form = new FormData();
 		form.append( 'file', file );

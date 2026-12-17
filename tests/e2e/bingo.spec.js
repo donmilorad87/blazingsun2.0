@@ -37,12 +37,12 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	const register = page.getByRole( 'region', { name: 'Create an account' } );
 	await expect( register.getByLabel( 'Password', { exact: true } ) ).toHaveAttribute( 'placeholder', /capital, small letter, number, special character/ );
 	await register.getByRole( 'button', { name: 'Register' } ).click();
-	await expect( register.locator( '[data-error]:not(:empty)' ) ).toHaveCount( 5 );
+	await expect( register.locator( '[data-error]:not(:empty)' ) ).toHaveCount( 6 );
 	// A field emptied again loses its message until the form is sent.
 	await register.getByLabel( 'Username' ).fill( 'x' );
 	await expect( register.locator( '[data-error="username"]' ) ).toHaveText( 'Use 3 to 32 letters, digits, "-" or "_".' );
 	await register.getByLabel( 'Username' ).fill( '' );
-	await expect( register.locator( '[data-error]:not(:empty)' ) ).toHaveCount( 4 );
+	await expect( register.locator( '[data-error]:not(:empty)' ) ).toHaveCount( 5 );
 	await expect( register.getByLabel( 'Username' ) ).not.toHaveAttribute( 'aria-invalid' );
 	await register.getByLabel( 'Username' ).fill( 'a-b_c-d_e-f' );
 	await expect( register.locator( '[data-error="username"]' ) ).toHaveText( 'Use at most 4 of "-" and "_" together.' );
@@ -64,6 +64,10 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	await expect( register.getByRole( 'link', { name: 'Terms and Conditions' } ) ).toHaveAttribute( 'href', '/terms/' );
 	await expect( register.getByRole( 'link', { name: 'Privacy Policy' } ) ).toHaveAttribute( 'href', '/privacy/' );
 	await register.getByLabel( 'I agree to the' ).check();
+	// GDPR §8: the minimum age is confirmed too; the marketing opt-in is optional and starts unticked.
+	await expect( register.locator( '[data-error="age"]' ) ).toHaveText( 'You need to be old enough to register.' );
+	await expect( register.getByLabel( /Send me news/ ) ).not.toBeChecked();
+	await register.getByLabel( /I am at least 16 years old/ ).check();
 	await expect( register.locator( '[data-error]:not(:empty)' ) ).toHaveCount( 0 );
 	await register.getByRole( 'button', { name: 'Register' } ).click();
 	await expect( status ).toContainText( `we sent an e-mail to ${ email }` );

@@ -1,0 +1,6 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}New privacy request {{ reference }} ({{ type }}){% endblock %}
+{% block body %}
+<p>A new privacy request ({{ type }}) arrived. It must be answered by {{ due }}.</p>
+<p>Open it in the admin portal: <a href="{{ link }}">{{ link }}</a></p>
+{% endblock %}

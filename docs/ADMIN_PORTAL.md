@@ -10,6 +10,7 @@ Everything on blazingsun.space is edited at **`/adminportal`**. There is no stat
 6. [How it works](#6-how-it-works)
 7. [Security](#7-security)
 8. [Developer notes](#8-developer-notes)
+9. [GDPR](#9-gdpr)
 
 ---
 
@@ -228,3 +229,55 @@ Admin ── POST /api/admin/section ──▶ api/index.php ──▶ login + C
 - **Tests**: `npm run test:e2e` runs the public page tests (desktop + mobile) and then the admin tests (`tests/e2e/admin/`), which log in as `e2e-admin` / `e2e-password` against a throwaway database (`blazingsun_e2e`). PHP: `npm run test:php`.
 - **Local page while developing**: with `npm run dev` running, the PHP-rendered page loads the CSS/JS from Vite (hot reload) through `server/storage/hot`.
 - **Reset local content** to the original: `docker compose exec mysql mysql -uroot -proot blazingsun -e "SET FOREIGN_KEY_CHECKS=0; TRUNCATE site_meta; TRUNCATE content_values; TRUNCATE items; TRUNCATE languages; TRUNCATE media;"`, then `npm run db:migrate`.
+
+---
+
+## 9. GDPR
+
+The site follows the GDPR module specification shared with the WordPress theme and the Laravel package (one spec, three independent implementations, the WordPress theme's banner design). The code: `server/src/Gdpr/` (rules and services), `server/src/Models/Gdpr*.php` (SQL), `server/src/Controllers/GdprController.php` (visitors and accounts), `server/src/Controllers/Admin/GdprAdminController.php` (this portal), `server/templates/gdpr/` and `server/templates/emails/gdpr/`, `src/js/gdpr/` (the banner), `src/account/PrivacyApp.js` and `GuestRequestApp.js`, `src/admin/gdpr/`. Tables: migration `010_create_gdpr.sql`.
+
+### What visitors and accounts get
+
+| Where | What |
+|---|---|
+| Every page | The cookie banner (**Options / Reject all / Accept all**, equally prominent), the options dialog (a switch per category, a "?" panel per category with a switch per service) and, after the first choice, a cookie button at the bottom left that opens it again. Opt-in by default: nothing optional runs before a choice. Every choice is logged on the server as proof (anonymised IP, consent id and time signed by the server; a cookie older than its lifetime counts as no choice). If the choice cannot be recorded, a refusal still applies to the page, but a grant does not: the banner stays open with a short error |
+| `/privacy/` | Under the policy text: a link to the privacy request form and the cookie declaration (every category, service and cookie) with **Change your cookie choices** |
+| `/privacy-request/` | A visitor's request (access, copy, correction, erasure, restriction, objection, other), confirmed by an e-mailed link (48 hours, single use) |
+| `/settings/privacy/` | The logged-in account's data (as text), its profile fields (full name, phone, address, info, marketing opt-in), **Download my data** (ZIP: JSON + a readable HTML page), its cookie choices, consent history and accepted policy versions, its requests, and **Delete my account** (password + confirmation) |
+| `/register/` | Required: the terms and privacy policy (current versions) and the minimum age. Optional, unticked: the marketing opt-in. All stored |
+| After login | When a policy version that asks everybody again was published, a blocking notice until it is accepted |
+
+The banner's texts are labels like the others: **GDPR: Cookie banner** shows them per language (an empty text is the English one).
+
+### The GDPR screens
+
+| Screen | What you do there |
+|---|---|
+| **Dashboard** | Open, overdue and soon-due requests; breaches inside their 72 hours; the last retention run; warnings (no privacy policy text, no controller or DPO contact, opt-out mode) |
+| **Requests** | Filter by status, type, overdue. A request's timeline; start, note, extend (reason, at most 60 days, never past 90 days from receipt: the subject is e-mailed), export the subject's data (ZIP), erase the subject's account, complete or reject (the answer is e-mailed) |
+| **Consent log** | Search by consent id, account or e-mail, dates; the stored proof; CSV export (formula-safe) |
+| **Cookie banner** | Categories and services (name, provider, purpose, duration, cookie names with `prefix*`, URL fragments to block, a script snippet), the banner's place, its texts |
+| **Compliance** | Opt-in/opt-out, Global Privacy Control, Google Consent Mode v2, blocking other sites' scripts, frames, media, embeds and objects, what happens if the blocker fails (off by default: other sites' scripts and frames stay held back; on: the page is served unblocked), cookie lifetime (at most 30 days per month consent records are kept), minimum age, **Ask every visitor again** |
+| **Policies** | Versions of the privacy policy, terms and cookie policy; a new version can ask every account to accept it again (and every visitor about cookies) |
+| **Processing register** | The records of processing activities (Art. 30), seeded with the site's own; CSV export |
+| **Breaches** | Breaches with the 72-hour countdown, risk, the authority's and the people's notification dates (a reason is required when late; a high risk needs the people told before closing), and the "notify subjects" e-mail |
+| **Contacts** | Controller, data protection officer, supervisory authority, the addresses that get new and overdue requests |
+| **Retention** | How long consent records (at least as long as the cookie lifetime: months × 30 ≥ days) and closed requests are kept, inactive accounts (off by default), **Run now** and the last run |
+
+Changing the banner's categories or services asks every visitor again (the consent version goes up).
+
+The consent endpoint and the privacy request form are rate-limited per IP address; an IPv6 /64 counts as one address.
+
+### The daily task (cron)
+
+`server/bin/gdpr-retention.php` (deployed as `public_html/api/bin/gdpr-retention.php`) deletes consent records and closed requests past their retention, unconfirmed guest requests after 7 days, warns and then erases inactive accounts when that is switched on (an erased account's consent records stay, anonymised), and e-mails a digest of overdue requests and of breaches whose 72 hours end within a day. Run it once a day:
+
+```bash
+# Hostinger: hPanel → Advanced → Cron Jobs, or crontab -e on a server
+15 3 * * * php /home/USER/public_html/api/bin/gdpr-retention.php
+# Locally (Docker)
+docker compose exec php php bin/gdpr-retention.php
+```
+
+It prints what it did as JSON; the Retention screen shows the same summary and has **Run now**. A warning e-mail that cannot be sent does not stop the run: the account is not marked as warned (so it is not erased yet) and the next run tries again. Its log lines name accounts by id only, never an e-mail address or an SQL error's text.
+

@@ -33,7 +33,7 @@ final class PageControllerTest extends TestCase
         rmdir($this->directory);
     }
 
-    private function controller(Content $content): PageController
+    private function controller(Content $content, string $siteUrl = 'https://example.test'): PageController
     {
         return new PageController(
             function () use ($content): Content {
@@ -43,7 +43,7 @@ final class PageControllerTest extends TestCase
             fn (string $entry): Assets => Assets::load("$this->directory/asset-manifest.json", "$this->directory/hot", $entry),
             new PageCache("$this->directory/cache"),
             new PageRenderer(new Templates(dirname(__DIR__, 2) . '/templates')),
-            'https://example.test',
+            $siteUrl,
             2026,
         );
     }
@@ -74,6 +74,16 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<link rel="stylesheet" href="/assets/main-abc.css">', $html);
         self::assertStringContainsString('/images/responsive/flag-gb-24.webp 24w', $html);
         self::assertStringNotContainsString('<script>alert', $html);
+    }
+
+    public function testOnTheLocalSiteTheProductSitesLinkToTheirLocalHosts(): void
+    {
+        $html = $this->controller($this->content(), 'https://local.blazingsun.com')->handle('/')['body'];
+
+        self::assertStringContainsString('<a href="https://local.talkila.com/" target="_blank" rel="noopener">Talkila</a>', $html);
+        self::assertStringContainsString('<a href="https://local.geogalleries.com/" target="_blank" rel="noopener">Geo Galerija</a>', $html);
+        self::assertStringContainsString('<a href="https://local.wordpress.com/" target="_blank" rel="noopener">WordPress Blazing Sun theme</a>', $html);
+        self::assertStringNotContainsString('.blazingsun.space/" target="_blank"', $html);
     }
 
     public function testTheHomePageShowsTheProductsAndTheGamesAndTheFooterIsTheSites(): void
@@ -404,6 +414,7 @@ final class PageControllerTest extends TestCase
             [['id' => 9, 'section' => 'experience', 'group' => 'items']],
             [
                 'header' => ['name_light' => ['en' => 'Blazing Sun']],
+                'labels' => ['cv_download_pdf' => ['sr' => 'Preuzmi <PDF>']],
                 'item:9' => ['period' => ['en' => '2020'], 'title' => ['en' => 'Developer <script>'], 'company' => ['' => 'Acme'], 'points' => ['en' => "Built APIs\n- in PHP"]],
             ],
             ContentFixture::make()->media,
@@ -439,6 +450,15 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<html lang="sr">', $controller->handle('/sr/cv/ana_dev/')['body']);
         self::assertSame('/cv/ana_dev/', $controller->handle('/en/cv/ana_dev/')['headers']['Location']);
         self::assertSame('/cv/ana_dev/', json_decode($controller->handle('/cv/ana_dev/', true)['body'], true)['url']);
+    }
+
+    public function testTheCvPdfButtonIsALabelOfTheSiteInEveryLanguageWithAnEnglishFallback(): void
+    {
+        $controller = $this->cvController(['full_name' => 'Ana', 'cv_published' => true]);
+
+        self::assertStringContainsString('target="_blank" rel="noopener">Preuzmi &lt;PDF&gt;</a>', $controller->handle('/sr/cv/ana_dev/')['body']);
+        self::assertStringContainsString('target="_blank" rel="noopener">Download PDF</a>', $controller->handle('/cv/ana_dev/')['body'], 'no label written yet: the button still has its text');
+        self::assertContains('cv_download_pdf', array_column(\BlazingSun\Api\Content\Definitions::settings()['labels'], 'name'), 'editable in the admin portal');
     }
 
     public function testACvThatIsNotPublishedIsShownToItsOwnerOnly(): void
