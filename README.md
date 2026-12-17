@@ -440,6 +440,24 @@ npm run test:php                               # PHP unit + integration (Docker)
 docker compose exec php composer analyse       # PHPStan
 ```
 
+### Test groups
+
+`tests/groups.json` splits the tests by part of the site (site, admin, account, gdpr, card-games, puzzle-games,
+multiplayer-games, chat, space, snow, weather, legacy); each group lists its `php`, `unit` and `e2e` files (globs
+allowed). `scripts/test-groups.mjs` runs them with the usual commands (PHPUnit in the php container, `node --test`,
+Playwright — build `dist/` first for E2E):
+
+```bash
+npm run test:groups -- --list                  # groups, descriptions, file counts
+npm run test:groups -- --check                 # fails if a test file is in no group (CI lint job runs it)
+npm run test:groups -- gdpr,snow               # those groups, every kind
+npm run test:groups -- all --kind=unit         # one kind only
+npm run test:groups -- chat --print=e2e        # just the file list (CI uses this)
+```
+
+In CI, a manual run (Actions → CI/CD → Run workflow) takes **Test groups** (`all` or comma-separated); push, PR and
+release runs always run all of them. A test job whose groups have no files of its kind skips its test step.
+
 ---
 
 ## CI/CD pipeline

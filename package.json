@@ -21,7 +21,8 @@
     "docker:logs": "docker compose logs -f",
     "db:migrate": "curl -fsS -X POST -H 'Authorization: Bearer local-dev-token' http://local.blazingsun.com/api/migrations && echo",
     "test:php": "docker compose exec php composer test",
-    "images": "node scripts/build-images.mjs"
+    "images": "node scripts/build-images.mjs",
+    "test:groups": "node scripts/test-groups.mjs"
   },
   "engines": {
     "node": ">=20"

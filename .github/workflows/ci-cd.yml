@@ -5,6 +5,7 @@ name: CI/CD
 #   (rsync over SSH: only changed files are sent; maintenance page while it runs).
 #   Release check: tag == "v" + package.json version, higher than every earlier release, commit already on master.
 # Manual run (Actions → Run workflow): on a branch = tests only; on a tag = tests + redeploy of that release.
+#   "Test groups" (tests/groups.json) runs only those groups' tests; push / PR / tag runs always run all.
 # Deploy-only flag: `[deploy-only]` in the release commit's message, or the "Deploy only" box of a manual run on a tag,
 #   skips every test job: the release is only checked (🏷️), built and deployed.
 run-name: >-
@@ -29,6 +30,10 @@ on:
         description: 'Deploy only: skip the tests (same as [deploy-only] in the release commit message)'
         type: boolean
         default: false
+      test_groups:
+        description: 'Test groups: all, or comma-separated, see tests/groups.json'
+        type: string
+        default: all
 
 concurrency:
   group: ci-cd-${{ github.ref }}
@@ -44,6 +49,9 @@ defaults:
 
 env:
   NODE_VERSION: 22
+  # Read by scripts/test-groups.mjs in every test job; only a manual run on a branch can choose fewer than all
+  # (a release is always tested in full).
+  TEST_GROUPS: ${{ !startsWith(github.ref, 'refs/tags/') && inputs.test_groups || 'all' }}
   FORCE_COLOR: 1
 
 jobs:
@@ -59,6 +67,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+
+      - name: Test groups cover every test file
+        run: node scripts/test-groups.mjs --check
 
       - name: Install dependencies
         id: install
@@ -101,13 +112,22 @@ jobs:
 
       - run: npm ci
 
+      - name: Select the test groups' files
+        id: select
+        run: |
+          files="$(node scripts/test-groups.mjs "$TEST_GROUPS" --print=unit)"
+          echo "files=$(xargs <<< "$files")" >> "$GITHUB_OUTPUT"
+
       - name: Run unit tests (with coverage)
         id: unit
-        run: node --test --test-reporter=spec --experimental-test-coverage "tests/unit/**/*.test.js" | tee unit.ci.log
+        if: ${{ steps.select.outputs.files != '' }}
+        env:
+          FILES: ${{ steps.select.outputs.files }}
+        run: node --test --test-reporter=spec --experimental-test-coverage $FILES | tee unit.ci.log
 
       - name: Release-rules tests (check-release.sh)
         id: release-rules
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.TEST_GROUPS == 'all' }}
         run: tests/ci/check-release.test.sh | tee release-rules.ci.log
 
       - name: Summary
@@ -166,6 +186,15 @@ jobs:
         id: install
         run: composer install --no-interaction --no-progress
 
+      # PHPUnit runs in server/, so the paths lose their server/ prefix.
+      - name: Select the test groups' files
+        id: select
+        working-directory: .
+        run: |
+          files="$(node scripts/test-groups.mjs "$TEST_GROUPS" --print=php | sed 's#^server/##')"
+          echo "unit=$(grep '^tests/Unit/' <<< "$files" | xargs)" >> "$GITHUB_OUTPUT"
+          echo "integration=$(grep '^tests/Integration/' <<< "$files" | xargs)" >> "$GITHUB_OUTPUT"
+
       - name: php -l (syntax)
         id: syntax
         run: composer lint | tee ../php-syntax.ci.log
@@ -177,20 +206,24 @@ jobs:
 
       - name: PHPUnit — unit
         id: unit
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: vendor/bin/phpunit --testsuite unit --colors=never | tee ../php-unit.ci.log
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.select.outputs.unit != '' }}
+        env:
+          FILES: ${{ steps.select.outputs.unit }}
+        run: vendor/bin/phpunit --colors=never $FILES | tee ../php-unit.ci.log
 
       # Runs first, on the fresh database: it expects the counter to start at 0.
       - name: API smoke test (php -S + MySQL over HTTP)
         id: smoke
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.TEST_GROUPS == 'all' }}
         working-directory: .
         run: scripts/ci/api-smoke-test.sh | tee php-smoke.ci.log
 
       - name: PHPUnit — integration (MySQL)
         id: integration
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: vendor/bin/phpunit --testsuite integration --colors=never | tee ../php-integration.ci.log
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.select.outputs.integration != '' }}
+        env:
+          FILES: ${{ steps.select.outputs.integration }}
+        run: vendor/bin/phpunit --colors=never $FILES | tee ../php-integration.ci.log
 
       - name: Validate docker-compose.yml
         id: compose
@@ -327,9 +360,18 @@ jobs:
         if: steps.browser-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
+      - name: Select the test groups' files
+        id: select
+        run: |
+          files="$(node scripts/test-groups.mjs "$TEST_GROUPS" --print=e2e)"
+          echo "files=$(xargs <<< "$files")" >> "$GITHUB_OUTPUT"
+
       - name: Run E2E tests (desktop + mobile, then the admin portal)
         id: e2e
-        run: npx playwright test | tee e2e.ci.log
+        if: ${{ steps.select.outputs.files != '' }}
+        env:
+          FILES: ${{ steps.select.outputs.files }}
+        run: npx playwright test $FILES | tee e2e.ci.log
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
