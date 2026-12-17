@@ -4,7 +4,7 @@
 #   2. maintenance mode on (.maintenance)   5. checks /api/health
 #   3. rsync: only changed files are sent   6. maintenance mode off
 #   7. the live hub (scripts/start-hub.sh): started if it does not run, started again if its code changed
-# Nothing on the server is ever deleted: public_html also holds other sites (talkila/) and files outside dist/ (PDFs).
+# Nothing on the server is ever deleted: public_html also holds other sites (talkila/, fotobook/, geogallery/, medical/, takovoberry/, wordpress/) and files outside dist/ (PDFs).
 # If a step after 2 fails, the site STAYS in maintenance (never half-deployed). Recover: rm <DEPLOY_PATH>/.maintenance
 # Credentials come from environment variables (GitHub Actions vars/secrets) or, locally, from .env (see .env.example).
 set -euo pipefail
@@ -66,9 +66,11 @@ fi
 echo "▶ Uploading changed files (rsync)"
 started=$SECONDS
 # --delay-updates: changed files are swapped in together at the end, so a failed transfer changes nothing.
-# No --delete (see header). .maintenance is the flag file, talkila/ another site: both are never touched.
+# No --delete (see header). .maintenance is the flag file; the product folders are other sites (subdomains) in
+# public_html: none of them is ever touched. A new product folder must be added here.
 rsync -rlz --checksum --delay-updates --omit-dir-times --no-perms --no-owner --no-group --chmod=D755,F644 \
-	--itemize-changes --exclude='/.maintenance' --exclude='/talkila/' \
+	--itemize-changes --exclude='/.maintenance' --exclude='/talkila/' --exclude='/fotobook/' --exclude='/geogallery/' \
+	--exclude='/medical/' --exclude='/takovoberry/' --exclude='/wordpress/' \
 	-e "ssh ${ssh_opts[*]}" dist/ "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/" > rsync.log
 grep '^<f' rsync.log | head -n 300 || true # only shows the list; rsync's own status is checked above
 transferred=$(grep -c '^<f' rsync.log || true)

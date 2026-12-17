@@ -6,8 +6,10 @@ Options -Indexes
 	RewriteEngine On
 
 	# Deploy maintenance window: scripts/deploy.sh creates .maintenance before uploading and deletes it afterwards.
-	# /api stays reachable for the deploy's migrations and health check. Rewrite rules are not inherited by
-	# sub-folders with their own RewriteEngine (talkila/), so other sites in public_html are never affected.
+	# /api stays reachable for the deploy's migrations and health check. Only the root site's host: the other sites in
+	# public_html (talkila/, fotobook/, geogallery/, medical/, takovoberry/, wordpress/ — subdomains) never go into
+	# this maintenance, even where this file applies to their folders.
+	RewriteCond %{HTTP_HOST} ^(?:www\.)?blazingsun\.space$ [NC]
 	RewriteCond %{DOCUMENT_ROOT}/.maintenance -f
 	RewriteCond %{REQUEST_URI} !^/(api/|maintenance\.php$)
 	RewriteRule ^ maintenance.php [L]
