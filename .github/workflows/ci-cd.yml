@@ -5,7 +5,9 @@ name: CI/CD
 #   (rsync over SSH: only changed files are sent; maintenance page while it runs).
 #   Release check: tag == "v" + package.json version, higher than every earlier release, commit already on master.
 # Manual run (Actions → Run workflow): on a branch = tests only; on a tag = tests + redeploy of that release.
-#   "Test groups" (tests/groups.json) runs only those groups' tests; push / PR / tag runs always run all.
+#   "Test groups" (tests/groups.json) runs only those groups' tests.
+# Test groups on a push / PR: `[test: auth,gdpr]` in the head commit message (push) or PR title picks groups;
+#   no flag = all, `[test: all]` = all, release tags always all. Decided once, in the 🧭 plan job (scripts/ci/pick-groups.mjs).
 # Deploy-only flag: `[deploy-only]` in the release commit's message, or the "Deploy only" box of a manual run on a tag,
 #   skips every test job: the release is only checked (🏷️), built and deployed.
 run-name: >-
@@ -49,12 +51,27 @@ defaults:
 
 env:
   NODE_VERSION: 22
-  # Read by scripts/test-groups.mjs in every test job; only a manual run on a branch can choose fewer than all
-  # (a release is always tested in full).
-  TEST_GROUPS: ${{ !startsWith(github.ref, 'refs/tags/') && inputs.test_groups || 'all' }}
   FORCE_COLOR: 1
 
 jobs:
+  plan:
+    name: 🧭 Test groups
+    runs-on: ubuntu-24.04
+    outputs:
+      groups: ${{ steps.pick.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pick the test groups (commit or PR flag, manual input, release = all)
+        id: pick
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          INPUT_GROUPS: ${{ inputs.test_groups }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/ci/pick-groups.mjs
+
   lint:
     name: 🔍 Lint
     # Skipped by the deploy-only flag (see the header).
@@ -70,6 +87,9 @@ jobs:
 
       - name: Test groups cover every test file
         run: node scripts/test-groups.mjs --check
+
+      - name: Test-group picker tests (pick-groups.mjs)
+        run: node --test tests/ci/pick-groups.test.mjs
 
       - name: Install dependencies
         id: install
@@ -104,6 +124,9 @@ jobs:
     name: 🧪 Unit tests
     # Skipped by the deploy-only flag (see the header).
     if: ${{ !(inputs.deploy_only || contains(github.event.head_commit.message, '[deploy-only]')) }}
+    needs: plan
+    env:
+      TEST_GROUPS: ${{ needs.plan.outputs.groups }} # read by scripts/test-groups.mjs
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -144,6 +167,7 @@ jobs:
     name: 🐘 PHP API
     # Skipped by the deploy-only flag (see the header).
     if: ${{ !(inputs.deploy_only || contains(github.event.head_commit.message, '[deploy-only]')) }}
+    needs: plan
     runs-on: ubuntu-24.04
     services:
       mysql:
@@ -159,6 +183,7 @@ jobs:
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
           --health-interval=5s --health-timeout=5s --health-retries=30
     env:
+      TEST_GROUPS: ${{ needs.plan.outputs.groups }} # read by scripts/test-groups.mjs
       DB_HOST: 127.0.0.1
       DB_PORT: "3306"
       DB_NAME: blazingsun_test
@@ -285,7 +310,7 @@ jobs:
     name: 🎭 E2E (Playwright)
     # Skipped by the deploy-only flag (see the header).
     if: ${{ !(inputs.deploy_only || contains(github.event.head_commit.message, '[deploy-only]')) }}
-    needs: build
+    needs: [build, plan]
     runs-on: ubuntu-24.04
     # The page and admin API are rendered by PHP (scripts/e2e-server.sh), against this disposable database.
     services:
@@ -302,6 +327,7 @@ jobs:
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
           --health-interval=5s --health-timeout=5s --health-retries=30
     env:
+      TEST_GROUPS: ${{ needs.plan.outputs.groups }} # read by scripts/test-groups.mjs
       DB_HOST: 127.0.0.1
       DB_PORT: "3306"
       DB_NAME: blazingsun_e2e
@@ -399,7 +425,7 @@ jobs:
 
   deploy:
     name: 🚀 Deploy to blazingsun.space
-    needs: [lint, unit, php, build, e2e, release]
+    needs: [plan, lint, unit, php, build, e2e, release]
     # Skipped tests (deploy-only flag) must not stop it; a failed or cancelled job still does.
     if: ${{ !cancelled() && !failure() && startsWith(github.ref, 'refs/tags/') && needs.build.result == 'success' && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04

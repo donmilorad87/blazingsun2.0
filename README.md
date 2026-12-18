@@ -455,8 +455,11 @@ npm run test:groups -- all --kind=unit         # one kind only
 npm run test:groups -- chat --print=e2e        # just the file list (CI uses this)
 ```
 
-In CI, a manual run (Actions → CI/CD → Run workflow) takes **Test groups** (`all` or comma-separated); push, PR and
-release runs always run all of them. A test job whose groups have no files of its kind skips its test step.
+In CI, a push or PR picks its groups with a flag: `[test: gdpr]` or `[test: auth,gdpr]` in the head commit message
+(push) or the PR title (PR); `[test: all]` or no flag runs all of them, and an unknown name fails the run with the list
+of valid names. Release tags always run all groups. A manual run (Actions → CI/CD → Run workflow) takes **Test groups**
+(`all` or comma-separated) instead. The 🧭 Test groups job (`scripts/ci/pick-groups.mjs`) decides and shows the groups
+and why in the run summary. A test job whose groups have no files of its kind skips its test step.
 
 ---
 
