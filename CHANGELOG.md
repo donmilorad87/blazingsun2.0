@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.19] - 2026-12-18
 ### Security
 - A chat room accepts at most 10 messages in 5 seconds from one person.
 ### Changed
@@ -184,7 +186,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.18...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.19...HEAD
+[1.2.19]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.18...v1.2.19
 [1.2.18]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.17...v1.2.18
 [1.2.17]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.16...v1.2.17
 [1.2.16]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.15...v1.2.16
