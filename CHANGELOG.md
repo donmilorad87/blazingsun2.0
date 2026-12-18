@@ -4,6 +4,10 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Added
+- `/api/health` reports whether the live hub answers (`"hub": "ok"` or `"down"`).
+### Changed
+- A deploy, and the ten-minute hub check, now fail when the live hub does not run (the site itself stays up), instead of only warning: a release can no longer go out green with the hub down.
 
 ## [1.2.19] - 2026-12-18
 ### Security

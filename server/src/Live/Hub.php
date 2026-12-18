@@ -59,6 +59,19 @@ final readonly class Hub
         return $answer;
     }
 
+    /** Whether the hub answers its health check (GET /health → "ok"). False: it does not run here (logged). */
+    public function healthy(): bool
+    {
+        $answer = $this->ask('GET', '/health', '');
+        if ($answer === null) {
+            return false;
+        }
+        $body = stream_get_contents($answer, 16);
+        fclose($answer);
+
+        return is_string($body) && trim($body) === 'ok';
+    }
+
     /** @return resource|null the hub's answer to a request it accepted, after its headers */
     private function ask(string $method, string $path, string $body)
     {

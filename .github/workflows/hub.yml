@@ -3,6 +3,7 @@ name: Live hub
 # Keeps the live hub (server/bin/hub.php, Swoole) running on the host. The host stops background processes after about an hour
 # and has no cron or supervisor, so this looks every ten minutes: if the hub does not answer on its socket it is
 # started, if its code on master changed it is started again (scripts/start-hub.sh; the deploy runs the same script).
+# The run fails (red, and GitHub e-mails it) when the hub cannot be started or /api/health does not report "hub": "ok".
 # While the hub is down the site still works: PHP looks for changes by itself (see "Live hub" in the README).
 # GitHub may start scheduled runs late, and stops them in a repository without activity for 60 days.
 # Manual run: Actions → Live hub → Run workflow.
@@ -38,6 +39,13 @@ jobs:
           trap 'rm -f "$key"' EXIT
           chmod 600 "$key"
           printf '%s\n' "$SSH_PRIVATE_KEY" > "$key"
-          status="$(SSH_KEY_FILE="$key" ./scripts/start-hub.sh)"
+          down() { # down <what>: a red run (GitHub e-mails a failed scheduled run) with the cause on top
+            echo "::error title=Live hub down::$1"
+            echo "### ❌ Live hub down: $1" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          status="$(SSH_KEY_FILE="$key" ./scripts/start-hub.sh)" || down "scripts/start-hub.sh could not start it (see the log above)."
           echo "hub: $status"
-          echo "### 🔌 Live hub: \`$status\`" >> "$GITHUB_STEP_SUMMARY"
+          # The way the site's PHP reaches it: /api/health must say "hub": "ok".
+          scripts/ci/hub-health.sh || down "it was $status, but https://blazingsun.space/api/health does not see it."
+          echo "### 🔌 Live hub: \`$status\`, seen by /api/health" >> "$GITHUB_STEP_SUMMARY"

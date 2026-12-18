@@ -3,7 +3,8 @@
 #   1. writes the PHP API config            4. runs DB migrations (/api stays reachable during maintenance)
 #   2. maintenance mode on (.maintenance)   5. checks /api/health
 #   3. rsync: only changed files are sent   6. maintenance mode off
-#   7. the live hub (scripts/start-hub.sh): started if it does not run, started again if its code changed
+#   7. the live hub (scripts/start-hub.sh): started if it does not run, started again if its code changed; the deploy
+#      fails (with the site up, out of maintenance) unless /api/health then reports "hub": "ok"
 # Nothing on the server is ever deleted: public_html also holds other sites (talkila/, fotobook/, geogallery/, medical/, takovoberry/, wordpress/) and files outside dist/ (PDFs).
 # If a step after 2 fails, the site STAYS in maintenance (never half-deployed). Recover: rm <DEPLOY_PATH>/.maintenance
 # Credentials come from environment variables (GitHub Actions vars/secrets) or, locally, from .env (see .env.example).
@@ -104,16 +105,6 @@ echo "▶ Maintenance mode off"
 remote "rm -f .maintenance"
 maintenance=off
 
-# The live hub (scripts/start-hub.sh): started if it does not run, started again if its code changed. Without it the
-# site works as before, a little slower to notice the other player's move: a failure here is only a warning.
-echo "▶ Live hub"
-if hub_status="$(scripts/start-hub.sh)"; then
-	echo "  hub: $hub_status"
-else
-	hub_status="not running"
-	echo "::warning title=Live hub not running::The games look for changes by themselves meanwhile. See the deploy log; the scheduled hub check (.github/workflows/hub.yml) tries again."
-fi
-
 {
 	echo "### 🚀 Uploaded $transferred changed files in ${elapsed}s (rsync over SSH)"
 	echo
@@ -123,6 +114,20 @@ fi
 	echo "### 🐘 PHP API"
 	echo "- Migrations: \`$migration_response\`"
 	echo "- Health: \`$health_response\`"
-	echo "- Live hub: \`$hub_status\`"
 	echo
 } >> "$summary"
+
+# The live hub (scripts/start-hub.sh): started if it does not run, started again if its code changed. Then the site's
+# own /api/health must see it ("hub": "ok"). The site is already out of maintenance (it works without the hub, only
+# slower to notice the other player's move), but a hub that does not run fails the deploy: v1.2.19 deployed green
+# while it was down.
+echo "▶ Live hub"
+hub_failed() { # hub_failed <what>: fails the deploy, the site stays up
+	echo "::error title=Live hub not running::$1 The site is up (out of maintenance); fix the hub, then run Actions → Live hub (.github/workflows/hub.yml) or redeploy."
+	echo "### ❌ Live hub not running: $1 The site itself is deployed and up." >> "$summary"
+	exit 1
+}
+hub_status="$(scripts/start-hub.sh)" || hub_failed "scripts/start-hub.sh failed (see the log above)."
+echo "  hub: $hub_status"
+SITE_URL="$SITE_URL" scripts/ci/hub-health.sh || hub_failed "the hub started, but $SITE_URL/api/health does not see it."
+echo "- Live hub: \`$hub_status\`, seen by /api/health" >> "$summary"

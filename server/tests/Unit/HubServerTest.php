@@ -92,6 +92,12 @@ final class HubServerTest extends TestCase
         self::fail('only empty lines');
     }
 
+    public function testItsClientSeesThatItIsHealthy(): void
+    {
+        self::assertTrue($this->hub()->healthy());
+        self::assertSame([], $this->logged);
+    }
+
     public function testAMessageReachesEveryListenerOfItsTopicOnly(): void
     {
         $topic = Hub::topic('dominoes', 'a');

@@ -77,8 +77,13 @@ return static function (Router $router, Config $config, string $root): void {
     $content = new ContentRepository($connection);
     $pages = new PageCache($config->path('cache', $root . '/storage/cache'));
 
+    // The live hub (server/bin/hub.php, started by the deploy) tells the pages that wait (chat, games) of a change at once.
+    $hub = new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
+        error_log($message);
+    });
+
     $router->add('POST', '/visits', [new VisitController($visits), 'record']);
-    $router->add('GET', '/health', [new HealthController($visits), 'show']);
+    $router->add('GET', '/health', [new HealthController($visits, $hub), 'show']);
     // The forecast of /weather/: asked from OpenWeatherMap by the server, which keeps the key.
     $weather = new WeatherController(new OpenWeather($config->weatherKey(), Stripe::send(...), $config->path('weather', $root . '/storage/weather'), time(...)));
     $router->add('GET', '/weather', [$weather, 'show']);
@@ -143,11 +148,6 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/roulette-admin/session', [$rouletteSession, 'show']);
     $router->add('POST', '/roulette-admin/logout', $rouletteAdmin([$rouletteSession, 'logout']));
     $router->add('POST', '/roulette-admin/physics', $rouletteAdmin([$physics, 'save']));
-
-    // The live hub (server/bin/hub.php, started by the deploy) tells the pages that wait (chat, games) of a change at once.
-    $hub = new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
-        error_log($message);
-    });
 
     // Chat (messages through this API, passed on at once over /chat/events, polled while the live hub is down) and
     // video chat signaling (WebRTC): room files on disk, this browser's rooms in its own session. The

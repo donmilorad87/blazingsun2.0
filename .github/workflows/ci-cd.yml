@@ -156,12 +156,18 @@ jobs:
         if: ${{ !cancelled() && env.TEST_GROUPS == 'all' }}
         run: tests/ci/check-release.test.sh | tee release-rules.ci.log
 
+      - name: Hub health check tests (hub-health.sh)
+        id: hub-health
+        if: ${{ !cancelled() }}
+        run: tests/ci/hub-health.test.sh | tee hub-health.ci.log
+
       - name: Summary
         if: ${{ !cancelled() }}
         run: |
           echo "## 🧪 Unit tests" >> "$GITHUB_STEP_SUMMARY"
           scripts/ci/summary.sh "node:test" "${{ steps.unit.outcome }}" unit.ci.log
           scripts/ci/summary.sh "Release rules" "${{ steps.release-rules.outcome }}" release-rules.ci.log
+          scripts/ci/summary.sh "Hub health check" "${{ steps.hub-health.outcome }}" hub-health.ci.log
 
   php:
     name: 🐘 PHP API
