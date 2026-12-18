@@ -123,6 +123,22 @@ final class ChatRoomsTest extends TestCase
         self::assertStringNotContainsString(self::VERIFIER, (string) file_get_contents((glob($this->dir . '/*') ?: [''])[0]));
     }
 
+    public function testTenWrongPasswordsLockTheRoomForTenMinutes(): void
+    {
+        $ana = $this->rooms()->enter('chat', 'Secret', 'Ana', self::VERIFIER, true);
+        for ($guess = 0; $guess < 10; $guess++) {
+            $this->assertFails(403, fn () => $this->rooms()->enter('chat', 'Secret', 'Eve', str_repeat('b', 64), false));
+        }
+
+        $this->assertFails(429, fn () => $this->rooms()->enter('chat', 'Secret', 'Bob', self::VERIFIER, false));
+        // Ana keeps polling while the lock runs out.
+        for ($second = 0; $second <= 600; $second += 20) {
+            $this->now += 20;
+            $this->rooms()->poll('chat', 'Secret', $ana);
+        }
+        self::assertNotSame('', $this->rooms()->enter('chat', 'Secret', 'Bob', self::VERIFIER, false));
+    }
+
     public function testChatAndVideoRoomsWithTheSameNameAreSeparate(): void
     {
         $this->rooms()->enter('chat', 'Lobby', 'Ana', '', true);

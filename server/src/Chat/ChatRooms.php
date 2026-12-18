@@ -14,7 +14,7 @@ use RuntimeException;
  * messages are gone once its last peer left or stopped polling.
  *
  * @phpstan-type Message array{id: int, from: string, nick: string, text: string, at: int}
- * @phpstan-type Room array{verifier: string, peers: array<string, array{nick: string, seen: int, since?: int}>, signals: list<array{to: string, from: string, data: string}>, messages: list<Message>, next: int}
+ * @phpstan-type Room array{verifier: string, peers: array<string, array{nick: string, seen: int, since?: int}>, signals: list<array{to: string, from: string, data: string}>, messages: list<Message>, next: int, fails?: int, failsAt?: int}
  */
 final readonly class ChatRooms
 {
@@ -37,6 +37,11 @@ final readonly class ChatRooms
     /** A live room's file is rewritten on every poll, so an older file belongs to a dead room. */
     private const int DEAD_FILE_AGE_SEC = 120;
 
+    /** Wrong passwords a room takes before it refuses everyone for the window (the dominoes/chess/jamb rule). */
+    private const int MAX_WRONG_PASSWORDS = 10;
+
+    private const int WRONG_PASSWORD_WINDOW_SEC = 600;
+
     private const array EMPTY_ROOM = ['verifier' => '', 'peers' => [], 'signals' => [], 'messages' => [], 'next' => 1];
 
     /** @param Closure(): int $now */
@@ -55,7 +60,7 @@ final readonly class ChatRooms
         }
         $verifierHash = hash('sha256', $verifier);
 
-        return $this->change($kind, $name, $create, function (array $room) use ($kind, $nick, $verifierHash, $create, $oldPeer): array {
+        $peer = $this->change($kind, $name, $create, function (array $room) use ($kind, $nick, $verifierHash, $create, $oldPeer): array {
             unset($room['peers'][$oldPeer]);
             $exists = $room['peers'] !== [];
             if ($create && $exists) {
@@ -67,18 +72,34 @@ final readonly class ChatRooms
             if (!$create && !$exists) {
                 throw new ChatException(404, 'Room not found');
             }
+            $now = ($this->now)();
+            if ($now - ($room['failsAt'] ?? 0) > self::WRONG_PASSWORD_WINDOW_SEC) {
+                $room['fails'] = 0;
+            }
+            if (($room['fails'] ?? 0) >= self::MAX_WRONG_PASSWORDS) {
+                throw new ChatException(429, 'Too many wrong passwords for this room, try again in a few minutes');
+            }
             if (!hash_equals($room['verifier'], $verifierHash)) {
-                throw new ChatException(403, 'Wrong room password');
+                $room['fails'] = ($room['fails'] ?? 0) + 1;
+                $room['failsAt'] = $now;
+
+                // Returned, not thrown: the count of wrong passwords has to be written.
+                return [$room, new ChatException(403, 'Wrong room password')];
             }
             if (count($room['peers']) >= self::MAX_PEERS[$kind]) {
                 throw new ChatException(409, 'The room is full');
             }
             $peer = bin2hex(random_bytes(8));
             // since: a newcomer gets the messages written from now on.
-            $room['peers'][$peer] = ['nick' => $nick, 'seen' => ($this->now)(), 'since' => $room['next']];
+            $room['peers'][$peer] = ['nick' => $nick, 'seen' => $now, 'since' => $room['next']];
 
             return [$room, $peer];
         });
+        if ($peer instanceof ChatException) {
+            throw $peer;
+        }
+
+        return $peer;
     }
 
     /**
