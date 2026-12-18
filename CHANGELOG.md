@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Added
+- BS Ticket Buddy page (/ticket-buddy/, also in Serbian): the Slack app that writes Jira issues with AI, how it works in three steps, and a link to its source on GitHub. It is in the Products menu and on /products/.
 
 ## [1.2.16] - 2026-12-18
 ### Added

@@ -83,7 +83,7 @@ export default defineConfig( {
 		proxy: {
 			'/api': backend,
 			'/uploads': backend,
-			'^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|cv/[A-Za-z0-9_-]+|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow|weather|remote-control)/?)?$': backend,
+			'^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|cv/[A-Za-z0-9_-]+|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow|weather|remote-control|ticket-buddy)/?)?$': backend,
 		},
 	},
 } );

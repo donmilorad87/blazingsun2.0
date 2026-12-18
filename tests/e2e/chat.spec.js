@@ -51,7 +51,7 @@ test( 'the Products menu on the main page links to the chat pages', async ( { pa
 	await toggle.click();
 
 	await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
-	await expect( page.locator( '#products-menu a' ) ).toHaveText( [ 'All products', 'Chat', 'Video chat', 'Blazing Sun in Space', 'Snow', 'Vremenska prognoza', 'Remote Control', 'CV', 'Blazing Sun', 'Slot Machine', 'Talkila', 'Takovoberry', 'Fotobook', 'Geo Galerija', 'Medical', 'WordPress Blazing Sun theme' ] );
+	await expect( page.locator( '#products-menu a' ) ).toHaveText( [ 'All products', 'Chat', 'Video chat', 'Blazing Sun in Space', 'Snow', 'Vremenska prognoza', 'Remote Control', 'BS Ticket Buddy', 'CV', 'Blazing Sun', 'Slot Machine', 'Talkila', 'Takovoberry', 'Fotobook', 'Geo Galerija', 'Medical', 'WordPress Blazing Sun theme' ] );
 	const menu = page.locator( '#products-menu' ); // the home page lists the same products in its cards
 	await expect( menu.getByRole( 'link', { name: 'Fotobook' } ) ).toHaveAttribute( 'href', 'https://fotobook.blazingsun.space/' );
 	await menu.getByRole( 'link', { name: 'Chat', exact: true } ).click();

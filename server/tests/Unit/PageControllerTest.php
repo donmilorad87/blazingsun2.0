@@ -114,6 +114,7 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<h3><a href="/chat/">Chat</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="/weather/">Vremenska prognoza</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="/remote-control/">Remote Control</a></h3>', $products);
+        self::assertStringContainsString('<h3><a href="/ticket-buddy/">BS Ticket Buddy</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="https://talkila.blazingsun.space/" target="_blank" rel="noopener">Talkila</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="https://geogallery.blazingsun.space/" target="_blank" rel="noopener">Geo Galerija</a></h3>', $products, 'its live host is geogallery, its local one geogalleries');
         self::assertStringNotContainsString('href="/login/">Log in</a></h3>', $products, 'only the pages of the Products menu');
@@ -358,6 +359,29 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('Latest version <a href="' . $url . 'v1.3.0">v1.3.0</a>', $controller->handle('/remote-control/')['body'], 'a new release is a new page');
     }
 
+    public function testTheTicketBuddyPageExplainsTheAppAndLinksOnlyItsSource(): void
+    {
+        $html = $this->controller($this->content())->handle('/ticket-buddy/')['body'];
+
+        self::assertStringContainsString('<title>BS Ticket Buddy | ', $html);
+        self::assertMatchesRegularExpression('~<main id="top" class="wrap products ticket" data-region="main">.*?<h1 class="products__title">BS Ticket Buddy</h1>~s', $html);
+        self::assertStringContainsString('<a href="/ticket-buddy/" hreflang="en" class="is-active" aria-current="page">BS Ticket Buddy</a>', $html, 'in the Products menu');
+        self::assertStringContainsString('<code>/ticket', $html);
+        self::assertMatchesRegularExpression('~<ol class="products__steps">(\s*<li>.*?</li>){3}\s*</ol>~s', $html, 'three steps');
+        self::assertStringContainsString('Slack · TypeScript · OpenAI · Jira Cloud · Postgres', $html);
+        self::assertStringContainsString('<img class="ticket__icon" src="/images/ticket-buddy.webp" width="72" height="72" alt="">', $html);
+        self::assertStringNotContainsString('needs JavaScript', $html);
+        self::assertStringNotContainsString('/assets/remote-control-abc', $html, 'no app bundle');
+        $main = substr($html, (int) strpos($html, '<main id="top"'), (int) strpos($html, '</main>') - (int) strpos($html, '<main id="top"'));
+        self::assertSame(1, preg_match_all('~<a [^>]*href="https?://~', $main), 'exactly one outbound link');
+        self::assertStringContainsString('<a class="btn btn--primary" href="https://github.com/donmilorad87/ticket-buddy" target="_blank" rel="noopener">Source on GitHub</a>', $main);
+
+        $serbian = $this->controller($this->content())->handle('/sr/ticket-buddy/')['body'];
+        self::assertStringContainsString('<html lang="sr"', $serbian);
+        self::assertStringContainsString('Slack aplikacija', $serbian);
+        self::assertStringContainsString('Izvorni kod na GitHub-u</a>', $serbian);
+    }
+
     public function testTheSnowPageHasItsCanvasAndBundle(): void
     {
         $html = $this->controller($this->content())->handle('/snow/')['body'];
@@ -426,6 +450,7 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<h3><a href="/chat/">Chat</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/weather/">Vremenska prognoza</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/remote-control/">Remote Control</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/ticket-buddy/">BS Ticket Buddy</a></h3>', $html);
         self::assertStringNotContainsString('<h3><a href="/games/bingo/">', $html, 'the games have their own page');
         self::assertStringContainsString('<h3><a href="/space/">Blazing Sun in Space</a></h3>', $html);
         self::assertStringNotContainsString('<h3><a href="/login/">', $html, 'the account pages are not products');

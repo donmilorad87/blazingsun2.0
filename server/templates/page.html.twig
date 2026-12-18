@@ -31,6 +31,12 @@
 			how: 'Uparivanje u tri koraka', steps: ['Instalirajte aplikaciju na računar i otvorite je: prikazuje šestocifreni kod i QR kod.', 'Instalirajte aplikaciju na telefon, na istoj Wi-Fi mreži kao računar.', 'Skenirajte QR kod ili ukucajte kod: telefon sada pomera miš, kuca, skroluje i podešava jačinu zvuka.'],
 			groups: {desktop: 'Računar', phone: 'Telefon'}, download: 'Preuzmi za', yours: 'Vaš sistem', latest: 'Najnovija verzija', released: 'objavljena', history: 'Istorija verzija', all: 'Sve verzije i SHA256SUMS.txt', source: 'Izvorni kod na GitHub-u',
 			notes: {windows: 'Nepotpisana: ako je SmartScreen zaustavi, izaberite More info → Run anyway.', macos: 'Nepotpisana: prvi put kliknite desnim tasterom na aplikaciju i izaberite Open.', linux: 'Potrebni su X11, PulseAudio i GTK.', android: 'Dozvolite pregledaču ili menadžeru fajlova da instalira nepoznate aplikacije.', iphone: 'Nepotpisana verzija, još nije u App Store-u: instalirajte je preko AltStore-a ili Sideloadly-ja.'}}},
+	'ticket-buddy': {label: 'BS Ticket Buddy', title: 'BS Ticket Buddy', intro: 'A Slack app for dev teams that writes Jira issues with AI: describe in a sentence what you need, and it comes back as a ready Epic, Story, Task, Bug or Sub-task in your team\'s own format.', menu: true, tech: 'Slack · TypeScript · OpenAI · Jira Cloud · Postgres',
+		how: 'How it works', command: '/ticket <what you need>', steps: ['in Slack: say in your own words what the issue is about.', 'Pick the Jira project and the issue type (Epic, Story, Task, Bug or Sub-task, with its parent epic or issue when it needs one) and attach files.', 'OpenAI writes the summary and the description in your team\'s template. Read it, edit it or have it written again, then Create: the issue is made in Jira with your files attached.'],
+		setup: 'Set up in Slack', settings: 'Every Jira project has its own AI instructions, a template for each issue type and reference files the AI reads. All of it is managed in the app\'s Home tab in Slack, with no separate admin site.', runs: 'It talks to Slack over Socket Mode, so it needs no public address, and works with any Jira Cloud site.', source: 'Source on GitHub',
+		sr: {intro: 'Slack aplikacija za razvojne timove koja piše Jira zadatke uz pomoć veštačke inteligencije: opišite rečenicom šta vam treba i dobijate gotov Epic, Story, Task, Bug ili Sub-task u formatu vašeg tima.',
+			how: 'Kako radi', command: '/ticket <šta vam treba>', steps: ['u Slack-u: svojim rečima opišite o čemu je zadatak.', 'Izaberite Jira projekat i tip zadatka (Epic, Story, Task, Bug ili Sub-task, sa nadređenim epikom ili zadatkom kada je potreban) i priložite fajlove.', 'OpenAI piše naslov i opis po šablonu vašeg tima. Pročitajte ga, izmenite ili neka ga napiše ponovo, pa Create: zadatak nastaje u Jiri sa priloženim fajlovima.'],
+			setup: 'Podešavanja u Slack-u', settings: 'Svaki Jira projekat ima svoja uputstva za AI, šablon za svaki tip zadatka i referentne fajlove koje AI čita. Sve se podešava na Home kartici aplikacije u Slack-u, bez posebnog admin sajta.', runs: 'Sa Slack-om razgovara preko Socket Mode-a, pa mu ne treba javna adresa, a radi sa bilo kojim Jira Cloud sajtom.', source: 'Izvorni kod na GitHub-u'}},
 	'login': {label: 'Log in', title: 'Your Blazing Sun account', intro: 'One account for everything on Blazing Sun. New accounts get play credits for the games.', menu: false},
 	'register': {label: 'Register', title: 'Create a Blazing Sun account', intro: 'One account for everything on Blazing Sun. New accounts get play credits for the games.', menu: false},
 	'forgot-password': {label: 'Forgot password', title: 'Forgot your password', intro: 'Get a link by e-mail to choose a new password.', menu: false},
@@ -578,6 +584,30 @@
 {{ _self.cv_sections(view, cv.sections, true) }}
 {% endif %}
 	</main>
+{% elseif page == 'ticket-buddy' %}
+	<!-- BS Ticket Buddy: a page of text; its one outbound link is the source. -->
+	<main id="top" class="wrap products ticket" data-region="main">
+		<div class="ticket__head">
+			<img class="ticket__icon" src="/images/ticket-buddy.webp" width="72" height="72" alt="">
+			<h1 class="products__title">{{ app.title }}</h1>
+		</div>
+		<p class="products__lead">{{ app.intro }}</p>
+		<section aria-labelledby="ticket-how">
+			<h2 id="ticket-how" class="products__group">{{ app.how }}</h2>
+			<ol class="products__steps">
+{% for step in app.steps %}
+				<li>{% if loop.first %}<code>{{ app.command }}</code> {% endif %}{{ step }}</li>
+{% endfor %}
+			</ol>
+		</section>
+		<section aria-labelledby="ticket-setup">
+			<h2 id="ticket-setup" class="products__group">{{ app.setup }}</h2>
+			<p class="products__lead">{{ app.settings }}</p>
+			<p class="products__lead ticket__runs">{{ app.runs }}</p>
+		</section>
+		<p class="project__tech ticket__tech">{{ app.tech }}</p>
+		<p class="ticket__source"><a class="btn btn--primary" href="https://github.com/donmilorad87/ticket-buddy" target="_blank" rel="noopener">{{ app.source }}</a></p>
+	</main>
 {% elseif page == 'remote-control' %}
 	<!-- Remote Control: complete without a script; src/remote-control only marks the card of the visitor's system. -->
 {% set releases = view.releases %}
@@ -587,7 +617,7 @@
 		<p class="products__lead">{{ app.intro }}</p>
 		<section aria-labelledby="remote-how">
 			<h2 id="remote-how" class="products__group">{{ app.how }}</h2>
-			<ol class="remote__steps">
+			<ol class="products__steps">
 {% for step in app.steps %}
 				<li>{{ step }}</li>
 {% endfor %}

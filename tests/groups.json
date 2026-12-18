@@ -69,6 +69,11 @@
 			"unit": [ "tests/unit/remoteControlPlatform.test.js" ],
 			"e2e": [ "tests/e2e/remote-control.spec.js" ]
 		},
+		"ticket-buddy": {
+			"description": "BS Ticket Buddy product page: what the Slack app does, how it works, its one link to the source",
+			"php": [ "server/tests/Unit/PageControllerTest.php" ],
+			"e2e": [ "tests/e2e/ticket-buddy.spec.js" ]
+		},
 		"legacy": {
 			"description": "Old projects served by the site: the 2019 Blazing Sun under /legacy/, the 2020 slot machine",
 			"e2e": [ "tests/e2e/old.spec.js", "tests/e2e/slotm.spec.js" ]

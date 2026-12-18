@@ -62,7 +62,7 @@ final readonly class PageController
         if (preg_match('~^/(?:([a-z]{2})/)?cv/([A-Za-z0-9_-]{1,32})/?$~', $path, $cv) === 1) {
             return $this->cvPage($cv[1], $cv[2], $visit, $account);
         }
-        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(?:/[^/]+)?|games/jamb(?:/[^/]+)?|terms|privacy|space|snow|weather|remote-control)/?)?$~', $path, $match) !== 1) {
+        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(?:/[^/]+)?|games/jamb(?:/[^/]+)?|terms|privacy|space|snow|weather|remote-control|ticket-buddy)/?)?$~', $path, $match) !== 1) {
             return self::notFound();
         }
         $key = ($match[1] ?? '') === '' ? 'main' : $match[1];

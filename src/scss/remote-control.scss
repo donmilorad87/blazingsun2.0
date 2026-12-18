@@ -3,21 +3,6 @@
 @use "tokens" as *;
 
 .remote {
-	// Its sections are parts of one column, not the home page's tall bands (_sections.scss).
-	section {
-		padding: 0;
-	}
-
-	&__steps {
-		display: grid;
-		gap: 8px;
-		max-width: 720px;
-		margin: 0;
-		padding-left: 22px;
-		color: var(--copy);
-		line-height: 1.6;
-	}
-
 	&__latest {
 		margin: 28px 0 0;
 		color: var(--copy);
