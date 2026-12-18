@@ -18,6 +18,7 @@ use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
 use BlazingSun\Api\Page\PageController;
 use BlazingSun\Api\Page\PageRenderer;
+use BlazingSun\Api\Releases\GithubReleases;
 use BlazingSun\Api\View\Templates;
 
 // Front controller for the public pages: / and /{iso2}/ (and chat/, video-chat/ under them) are rewritten here (root .htaccess, nginx, php -S router).
@@ -75,6 +76,8 @@ try {
                 'content' => (new ContentRepository($connection, $user['id']))->snapshot(),
             ];
         },
+        // Remote Control's releases on GitHub, kept next to the cached pages for 15 minutes.
+        static fn (): array => (new GithubReleases(GithubReleases::send(...), $config->path('cache', $root . '/storage/cache') . '/releases-remote-control.json', time(...)))->all(),
     );
     // The logged-in account (same session and idle check as the API, routes/api.php): its name is rendered into the
     // header. Only when the browser sent the account cookie, so visitors cost no session or database work.

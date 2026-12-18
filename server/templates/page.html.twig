@@ -23,6 +23,14 @@
 	'space': {label: 'Blazing Sun in Space', title: 'Blazing Sun in Space', intro: 'For fun: the opening crawl and a sky of stars to play with.', menu: true, tech: 'Canvas · WebGL · TypeScript'},
 	'snow': {label: 'Snow', title: 'Snow', intro: 'A winter sky drawn on canvas: snowflakes that fall and drift in the wind, with music, and a gear in the corner that opens every parameter. Day in the light theme, night in the dark one.', menu: true, tech: 'Canvas · WebGL · JavaScript classes'},
 	'weather': {label: 'Vremenska prognoza', title: 'Weather forecast', intro: 'The forecast for the next five days where you are, or for any place by its name: a temperature chart and the days one by one.', menu: true, tech: 'OpenWeatherMap · own SVG chart', sr: {title: 'Vremenska prognoza', intro: 'Prognoza za narednih pet dana za mesto na kom se nalazite, ili za bilo koje mesto po imenu: grafikon temperature i dani jedan po jedan.'}},
+	'remote-control': {label: 'Remote Control', title: 'Remote Control', intro: 'Your phone as the mouse, keyboard and volume knob of your computer, over your own Wi-Fi: the two talk directly over UDP, with no account and no server in between.', menu: true, tech: 'C · Flutter · UDP on your LAN',
+		how: 'Pair in three steps', steps: ['Install the desktop app on your computer and open it: it shows a 6-digit code and a QR code.', 'Install the app on your phone, on the same Wi-Fi or network as the computer.', 'Scan the QR code or type the code: the phone now moves the mouse, types, scrolls and sets the volume.'],
+		groups: {desktop: 'Desktop', phone: 'Phone'}, download: 'Download for', yours: 'Your system', latest: 'Latest version', released: 'released', history: 'Version history', all: 'All versions and SHA256SUMS.txt', source: 'Source code on GitHub',
+		notes: {windows: 'Unsigned: if SmartScreen stops it, choose More info → Run anyway.', macos: 'Unsigned: right-click the app and choose Open the first time.', linux: 'Needs X11, PulseAudio and GTK.', android: 'Allow your browser or file manager to install unknown apps.', iphone: 'Unsigned build, no App Store yet: install it with AltStore or Sideloadly.'},
+		sr: {title: 'Remote Control', intro: 'Telefon upravlja računarom kao miš, tastatura i dugme za jačinu zvuka, preko vašeg Wi-Fi-ja: njih dvoje razgovaraju direktno preko UDP-a, bez naloga i bez servera između.',
+			how: 'Uparivanje u tri koraka', steps: ['Instalirajte aplikaciju na računar i otvorite je: prikazuje šestocifreni kod i QR kod.', 'Instalirajte aplikaciju na telefon, na istoj Wi-Fi mreži kao računar.', 'Skenirajte QR kod ili ukucajte kod: telefon sada pomera miš, kuca, skroluje i podešava jačinu zvuka.'],
+			groups: {desktop: 'Računar', phone: 'Telefon'}, download: 'Preuzmi za', yours: 'Vaš sistem', latest: 'Najnovija verzija', released: 'objavljena', history: 'Istorija verzija', all: 'Sve verzije i SHA256SUMS.txt', source: 'Izvorni kod na GitHub-u',
+			notes: {windows: 'Nepotpisana: ako je SmartScreen zaustavi, izaberite More info → Run anyway.', macos: 'Nepotpisana: prvi put kliknite desnim tasterom na aplikaciju i izaberite Open.', linux: 'Potrebni su X11, PulseAudio i GTK.', android: 'Dozvolite pregledaču ili menadžeru fajlova da instalira nepoznate aplikacije.', iphone: 'Nepotpisana verzija, još nije u App Store-u: instalirajte je preko AltStore-a ili Sideloadly-ja.'}}},
 	'login': {label: 'Log in', title: 'Your Blazing Sun account', intro: 'One account for everything on Blazing Sun. New accounts get play credits for the games.', menu: false},
 	'register': {label: 'Register', title: 'Create a Blazing Sun account', intro: 'One account for everything on Blazing Sun. New accounts get play credits for the games.', menu: false},
 	'forgot-password': {label: 'Forgot password', title: 'Forgot your password', intro: 'Get a link by e-mail to choose a new password.', menu: false},
@@ -47,6 +55,26 @@
 {# The one whose live subdomain differs from its local host name. #}
 {% set product_sites = product_sites|merge({'Geo Galerija': 'https://local.geogalleries.com/'}) %}
 {% endif %}
+{# Remote Control's downloads (/remote-control/): the files of GitHub's latest release, by group and system. #}
+{% set remote_downloads = {
+	desktop: {
+		windows: {name: 'Windows', file: 'RemoteControl-windows-x64.zip', type: '.zip · 64-bit'},
+		macos: {name: 'macOS', file: 'RemoteControl-macos.dmg', type: '.dmg'},
+		linux: {name: 'Linux', file: 'RemoteControl-linux-x64.tar.gz', type: '.tar.gz · 64-bit'},
+	},
+	phone: {
+		android: {name: 'Android', file: 'RemoteControl-android.apk', type: '.apk'},
+		iphone: {name: 'iPhone', file: 'RemoteControl-ios-unsigned.ipa', type: '.ipa · unsigned'},
+	},
+} %}
+{# Generic line glyphs of the systems (own drawings, no logos; 48 × 48, in currentColor). Constant markup, printed raw. #}
+{% set remote_icons = {
+	windows: '<rect x="5" y="8" width="38" height="28" rx="3"/><path d="M5 15h38M17 42h14M24 36v6"/><circle cx="10" cy="11.5" r="1" fill="currentColor"/><circle cx="14" cy="11.5" r="1" fill="currentColor"/>',
+	macos: '<rect x="9" y="10" width="30" height="21" rx="2.5"/><path d="M4 36h40l-3 4H7z"/>',
+	linux: '<rect x="5" y="8" width="38" height="32" rx="3"/><path d="M12 19l6 5-6 5M22 30h12"/>',
+	android: '<rect x="13" y="4" width="22" height="40" rx="4"/><path d="M18 38l2-2 2 2M26 36h4M13 10h22M13 33h22"/>',
+	iphone: '<rect x="13" y="4" width="22" height="40" rx="5"/><path d="M21 8h6M20 40h8"/>',
+} %}
 {% set products_intro = 'Everything built under the Blazing Sun name: the apps on this site, and the products that run on their own address.' %}
 {% set page = view.product %}
 {# The text pages written in the admin ("Terms & privacy"); every language has them. #}
@@ -548,6 +576,63 @@
 {% endif %}
 		</div>
 {{ _self.cv_sections(view, cv.sections, true) }}
+{% endif %}
+	</main>
+{% elseif page == 'remote-control' %}
+	<!-- Remote Control: complete without a script; src/remote-control only marks the card of the visitor's system. -->
+{% set releases = view.releases %}
+{% set latest = releases|first %}
+	<main id="top" class="wrap products remote" data-region="main" data-remote-control>
+		<h1 class="products__title">{{ app.title }}</h1>
+		<p class="products__lead">{{ app.intro }}</p>
+		<section aria-labelledby="remote-how">
+			<h2 id="remote-how" class="products__group">{{ app.how }}</h2>
+			<ol class="remote__steps">
+{% for step in app.steps %}
+				<li>{{ step }}</li>
+{% endfor %}
+			</ol>
+		</section>
+{% if latest %}
+		<p class="remote__latest">{{ app.latest }} <a href="{{ latest.url }}">{{ latest.tag }}</a> — {{ app.released }} <time datetime="{{ latest.date }}">{{ latest.date }}</time></p>
+{% endif %}
+{% for group, systems in remote_downloads %}
+		<section aria-labelledby="remote-{{ group }}">
+			<h2 id="remote-{{ group }}" class="products__group">{{ app.groups[group] }}</h2>
+			<div class="grid grid--3 remote__grid">
+{% for os, system in systems %}
+{% set size = latest ? latest.assets[system.file] ?? null : null %}
+				<article class="panel card products__card remote__card" data-os="{{ os }}">
+					<svg class="products__icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">{{ remote_icons[os]|raw }}</svg>
+					<h3>{{ system.name }}</h3>
+					<p class="remote__yours" hidden>{{ app.yours }}</p>
+					<p class="project__tech">{{ system.type }}{% if size is not null %} · {{ (size / 1048576)|number_format(1) }} MB{% endif %}</p>
+					<p>{{ app.notes[os] }}</p>
+					<a class="btn btn--ghost remote__download" href="https://github.com/donmilorad87/remote_controll/releases/latest/download/{{ system.file }}">{{ app.download }} {{ system.name }}</a>
+				</article>
+{% endfor %}
+			</div>
+		</section>
+{% endfor %}
+		<p class="remote__more"><a href="https://github.com/donmilorad87/remote_controll/releases">{{ app.all }}</a> · <a href="https://github.com/donmilorad87/remote_controll">{{ app.source }}</a></p>
+{% if releases %}
+		<section class="remote__history" aria-labelledby="remote-history">
+			<h2 id="remote-history" class="products__group">{{ app.history }}</h2>
+			<ol class="remote__releases">
+{% for release in releases %}
+				<li class="panel remote__release">
+					<h3><a href="{{ release.url }}">{{ release.tag }}</a> <time datetime="{{ release.date }}">{{ release.date }}</time></h3>
+{% if release.notes %}
+					<ul>
+{% for note in release.notes %}
+						<li>{{ note }}</li>
+{% endfor %}
+					</ul>
+{% endif %}
+				</li>
+{% endfor %}
+			</ol>
+		</section>
 {% endif %}
 	</main>
 {% elseif app %}

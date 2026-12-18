@@ -34,6 +34,8 @@ final readonly class PageView
         public ?string $account = null,
         /** @var array<string, mixed>|null an account's CV (CvData), on its page /cv/{username}/ */
         public ?array $cv = null,
+        /** @var list<array<string, mixed>> Remote Control's releases (GithubReleases), on its page */
+        public array $releases = [],
     ) {
         assert($content->language($lang) !== null, "unknown language $lang");
         assert($siteUrl !== '' && !str_ends_with($siteUrl, '/'), 'site URL without trailing slash');

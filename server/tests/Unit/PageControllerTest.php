@@ -19,11 +19,14 @@ final class PageControllerTest extends TestCase
 
     private int $loads = 0;
 
+    /** @var list<array{tag: string, date: string, url: string, notes: list<string>, assets: array<string, int>}> what GitHub has of Remote Control */
+    private array $releases = [];
+
     protected function setUp(): void
     {
         $this->directory = sys_get_temp_dir() . '/blazing-page-' . bin2hex(random_bytes(4));
         mkdir($this->directory);
-        file_put_contents("$this->directory/asset-manifest.json", '{"src/main.js":{"file":"assets/main-abc.js","css":["assets/main-abc.css"]},"src/chat/main.js":{"file":"assets/chat-abc.js","css":["assets/chat-abc.css"]},"src/bingo/main.js":{"file":"assets/bingo-abc.js","css":["assets/bingo-abc.css"]},"src/dominoes/main.js":{"file":"assets/dominoes-abc.js","css":["assets/dominoes-abc.css"]},"src/lines/main.js":{"file":"assets/lines-abc.js","css":["assets/lines-abc.css"]},"src/space/shell.js":{"file":"assets/space-abc.js","imports":["_shared.js"]},"src/account/main.js":{"file":"assets/account-abc.js","css":["assets/account-abc.css"]},"src/snow/main.js":{"file":"assets/snow-abc.js","css":["assets/snow-abc.css"]},"src/weather/main.js":{"file":"assets/weather-abc.js","css":["assets/weather-abc.css"]},"_shared.js":{"file":"assets/shared-abc.js","css":["assets/shared-abc.css"],"imports":["src/space/shell.js"]}}');
+        file_put_contents("$this->directory/asset-manifest.json", '{"src/main.js":{"file":"assets/main-abc.js","css":["assets/main-abc.css"]},"src/chat/main.js":{"file":"assets/chat-abc.js","css":["assets/chat-abc.css"]},"src/bingo/main.js":{"file":"assets/bingo-abc.js","css":["assets/bingo-abc.css"]},"src/dominoes/main.js":{"file":"assets/dominoes-abc.js","css":["assets/dominoes-abc.css"]},"src/lines/main.js":{"file":"assets/lines-abc.js","css":["assets/lines-abc.css"]},"src/space/shell.js":{"file":"assets/space-abc.js","imports":["_shared.js"]},"src/account/main.js":{"file":"assets/account-abc.js","css":["assets/account-abc.css"]},"src/snow/main.js":{"file":"assets/snow-abc.js","css":["assets/snow-abc.css"]},"src/weather/main.js":{"file":"assets/weather-abc.js","css":["assets/weather-abc.css"]},"src/remote-control/main.js":{"file":"assets/remote-control-abc.js","css":["assets/remote-control-abc.css"]},"_shared.js":{"file":"assets/shared-abc.js","css":["assets/shared-abc.css"],"imports":["src/space/shell.js"]}}');
     }
 
     protected function tearDown(): void
@@ -46,6 +49,7 @@ final class PageControllerTest extends TestCase
             new PageRenderer(new Templates(dirname(__DIR__, 2) . '/templates')),
             $siteUrl,
             2026,
+            releases: fn (): array => $this->releases,
         );
     }
 
@@ -109,6 +113,7 @@ final class PageControllerTest extends TestCase
         $products = substr($html, (int) strpos($html, '<section id="products">'), (int) strpos($html, '<section id="games">') - (int) strpos($html, '<section id="products">'));
         self::assertStringContainsString('<h3><a href="/chat/">Chat</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="/weather/">Vremenska prognoza</a></h3>', $products);
+        self::assertStringContainsString('<h3><a href="/remote-control/">Remote Control</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="https://talkila.blazingsun.space/" target="_blank" rel="noopener">Talkila</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="https://geogallery.blazingsun.space/" target="_blank" rel="noopener">Geo Galerija</a></h3>', $products, 'its live host is geogallery, its local one geogalleries');
         self::assertStringNotContainsString('href="/login/">Log in</a></h3>', $products, 'only the pages of the Products menu');
@@ -301,6 +306,58 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('Prognoza za narednih pet dana', $serbian);
     }
 
+    public function testTheRemoteControlPageLinksTheFiveDownloadsWithoutScript(): void
+    {
+        $html = $this->controller($this->content())->handle('/remote-control/')['body'];
+
+        self::assertStringContainsString('<title>Remote Control | ', $html);
+        self::assertMatchesRegularExpression('~<main id="top" class="wrap products remote" data-region="main" data-remote-control>\s*<h1 class="products__title">Remote Control</h1>~', $html);
+        self::assertStringContainsString('"/assets/remote-control-abc.js"', $html);
+        self::assertStringContainsString('/assets/remote-control-abc.css', $html);
+        self::assertStringContainsString('<a href="/remote-control/" hreflang="en" class="is-active" aria-current="page">Remote Control</a>', $html, 'in the Products menu');
+        $base = 'https://github.com/donmilorad87/remote_controll/releases/latest/download/';
+        foreach (['windows' => 'RemoteControl-windows-x64.zip', 'macos' => 'RemoteControl-macos.dmg', 'linux' => 'RemoteControl-linux-x64.tar.gz', 'android' => 'RemoteControl-android.apk', 'iphone' => 'RemoteControl-ios-unsigned.ipa'] as $os => $file) {
+            self::assertMatchesRegularExpression('~<article class="panel card products__card remote__card" data-os="' . $os . '">.*?<a class="btn btn--ghost remote__download" href="' . preg_quote($base . $file, '~') . '">Download for ~s', $html, $os);
+        }
+        self::assertStringContainsString('href="https://github.com/donmilorad87/remote_controll/releases"', $html, 'every version and SHA256SUMS.txt');
+        self::assertStringContainsString('href="https://github.com/donmilorad87/remote_controll"', $html);
+        self::assertStringContainsString('More info → Run anyway', $html);
+        self::assertStringContainsString('AltStore or Sideloadly', $html);
+        self::assertStringNotContainsString('needs JavaScript', $html);
+        self::assertStringNotContainsString('remote__latest', $html, 'no releases known: no version block, the links still work');
+        self::assertStringNotContainsString('id="remote-history"', $html);
+
+        $serbian = $this->controller($this->content())->handle('/sr/remote-control/')['body'];
+        self::assertStringContainsString('<html lang="sr"', $serbian);
+        self::assertStringContainsString('Telefon upravlja računarom', $serbian);
+    }
+
+    public function testTheRemoteControlPageShowsTheReleasesEscapedAndANewReleaseAtOnce(): void
+    {
+        $url = 'https://github.com/donmilorad87/remote_controll/releases/tag/';
+        $this->releases = [
+            ['tag' => 'v1.2.0', 'date' => '2026-12-18', 'url' => $url . 'v1.2.0', 'notes' => ['Volume keys', '<script>alert(1)</script>'], 'assets' => ['RemoteControl-windows-x64.zip' => 5_242_880, 'RemoteControl-android.apk' => 21_500_000]],
+            ['tag' => 'v1.1.0', 'date' => '2026-12-01', 'url' => $url . 'v1.1.0', 'notes' => [], 'assets' => []],
+        ];
+        $controller = $this->controller($this->content());
+        $html = $controller->handle('/remote-control/')['body'];
+
+        self::assertStringContainsString('<p class="remote__latest">Latest version <a href="' . $url . 'v1.2.0">v1.2.0</a> — released <time datetime="2026-12-18">2026-12-18</time></p>', $html);
+        self::assertMatchesRegularExpression('~data-os="windows">.*?<p class="project__tech">\.zip · 64-bit · 5\.0 MB</p>~s', $html);
+        self::assertMatchesRegularExpression('~data-os="android">.*?<p class="project__tech">\.apk · 20\.5 MB</p>~s', $html);
+        self::assertMatchesRegularExpression('~data-os="macos">.*?<p class="project__tech">\.dmg</p>~s', $html, 'no size when the release has no such file');
+        self::assertStringContainsString('<section class="remote__history" aria-labelledby="remote-history">', $html);
+        self::assertStringContainsString('<li>&lt;script&gt;alert(1)&lt;/script&gt;</li>', $html);
+        self::assertStringNotContainsString('<script>alert(1)', $html);
+        self::assertStringContainsString('<a href="' . $url . 'v1.1.0">v1.1.0</a>', $html);
+        self::assertSame(1, $this->loads);
+
+        self::assertSame($html, $controller->handle('/remote-control/')['body'], 'cached');
+        self::assertSame(1, $this->loads);
+        array_unshift($this->releases, ['tag' => 'v1.3.0', 'date' => '2026-12-19', 'url' => $url . 'v1.3.0', 'notes' => ['Dark icon'], 'assets' => []]);
+        self::assertStringContainsString('Latest version <a href="' . $url . 'v1.3.0">v1.3.0</a>', $controller->handle('/remote-control/')['body'], 'a new release is a new page');
+    }
+
     public function testTheSnowPageHasItsCanvasAndBundle(): void
     {
         $html = $this->controller($this->content())->handle('/snow/')['body'];
@@ -368,6 +425,7 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<main id="top" class="wrap products" data-region="main">', $html);
         self::assertStringContainsString('<h3><a href="/chat/">Chat</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/weather/">Vremenska prognoza</a></h3>', $html);
+        self::assertStringContainsString('<h3><a href="/remote-control/">Remote Control</a></h3>', $html);
         self::assertStringNotContainsString('<h3><a href="/games/bingo/">', $html, 'the games have their own page');
         self::assertStringContainsString('<h3><a href="/space/">Blazing Sun in Space</a></h3>', $html);
         self::assertStringNotContainsString('<h3><a href="/login/">', $html, 'the account pages are not products');

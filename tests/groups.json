@@ -63,6 +63,12 @@
 			"unit": [ "tests/unit/WeatherForecast.test.js" ],
 			"e2e": [ "tests/e2e/weather.spec.js" ]
 		},
+		"remote-control": {
+			"description": "Remote Control product page: desktop and phone app downloads, the visitor's system, GitHub releases",
+			"php": [ "server/tests/Unit/GithubReleasesTest.php", "server/tests/Unit/PageControllerTest.php" ],
+			"unit": [ "tests/unit/remoteControlPlatform.test.js" ],
+			"e2e": [ "tests/e2e/remote-control.spec.js" ]
+		},
 		"legacy": {
 			"description": "Old projects served by the site: the 2019 Blazing Sun under /legacy/, the 2020 slot machine",
 			"e2e": [ "tests/e2e/old.spec.js", "tests/e2e/slotm.spec.js" ]

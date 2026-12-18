@@ -41,11 +41,13 @@ final readonly class PageController
         private string $siteUrl,
         private int $year,
         private ?Closure $cv = null,
+        /** @var (Closure(): list<array<string, mixed>>)|null Remote Control's releases (GithubReleases), newest first */
+        private ?Closure $releases = null,
     ) {
     }
 
     /** Pages with their own script (page => Vite entry); terms/ and privacy/ are plain text pages. */
-    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/dominoes' => 'src/dominoes/main.js', 'games/lines' => 'src/lines/main.js', 'games/solitaire' => 'src/solitaire/main.js', 'games/mines' => 'src/mines/main.js', 'games/freecell' => 'src/freecell/main.js', 'games/spider' => 'src/spider/main.js', 'games/hearts' => 'src/hearts/main.js', 'games/chess' => 'src/chess/main.js', 'games/jamb' => 'src/jamb/main.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'settings' => 'src/account/main.js', 'settings/wallet' => 'src/account/main.js', 'settings/cv' => 'src/account/cv.js', 'settings/privacy' => 'src/account/main.js', 'privacy-request' => 'src/account/main.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js', 'weather' => 'src/weather/main.js'];
+    private const array APPS = ['chat' => 'src/chat/main.js', 'video-chat' => 'src/chat/main.js', 'games/bingo' => 'src/bingo/main.js', 'games/dominoes' => 'src/dominoes/main.js', 'games/lines' => 'src/lines/main.js', 'games/solitaire' => 'src/solitaire/main.js', 'games/mines' => 'src/mines/main.js', 'games/freecell' => 'src/freecell/main.js', 'games/spider' => 'src/spider/main.js', 'games/hearts' => 'src/hearts/main.js', 'games/chess' => 'src/chess/main.js', 'games/jamb' => 'src/jamb/main.js', 'login' => 'src/account/main.js', 'register' => 'src/account/main.js', 'forgot-password' => 'src/account/main.js', 'settings' => 'src/account/main.js', 'settings/wallet' => 'src/account/main.js', 'settings/cv' => 'src/account/cv.js', 'settings/privacy' => 'src/account/main.js', 'privacy-request' => 'src/account/main.js', 'space' => 'src/space/shell.js', 'snow' => 'src/snow/main.js', 'weather' => 'src/weather/main.js', 'remote-control' => 'src/remote-control/main.js'];
 
     public const string VISIT_HEADER = 'X-Blazing-Visit';
 
@@ -60,7 +62,7 @@ final readonly class PageController
         if (preg_match('~^/(?:([a-z]{2})/)?cv/([A-Za-z0-9_-]{1,32})/?$~', $path, $cv) === 1) {
             return $this->cvPage($cv[1], $cv[2], $visit, $account);
         }
-        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(?:/[^/]+)?|games/jamb(?:/[^/]+)?|terms|privacy|space|snow|weather)/?)?$~', $path, $match) !== 1) {
+        if (preg_match('~^/(?:([a-z]{2})(?:/|$))?(?:(chat|video-chat|login|register|forgot-password|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|products|games|games/bingo|games/dominoes(?:/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(?:/[^/]+)?|games/jamb(?:/[^/]+)?|terms|privacy|space|snow|weather|remote-control)/?)?$~', $path, $match) !== 1) {
             return self::notFound();
         }
         $key = ($match[1] ?? '') === '' ? 'main' : $match[1];
@@ -68,6 +70,12 @@ final readonly class PageController
         // games/{dominoes,chess,jamb}/{room}/ is the game's page as well: its script reads the name of the room from the address.
         $product = $slug !== null && preg_match('~^(games/(?:dominoes|chess|jamb))/~', $slug, $room) === 1 ? $room[1] : $slug;
         $cacheKey = $product === null ? $key : $key . '-' . str_replace('/', '-', $product);
+        // Remote Control shows its releases: a new release is a new page (the list itself is kept for 15 minutes).
+        // shortcut: the page of an older release stays on disk until the next admin save clears the cache.
+        $releases = $product === 'remote-control' && $this->releases !== null ? ($this->releases)() : [];
+        if ($releases !== []) {
+            $cacheKey .= '-' . hash('xxh32', json_encode($releases, JSON_THROW_ON_ERROR));
+        }
         $assets = ($this->assets)('src/main.js');
         $entry = self::APPS[$product ?? ''] ?? null;
         if ($entry !== null) {
@@ -90,7 +98,7 @@ final readonly class PageController
             return self::notFound();
         }
 
-        $html = $this->renderer->render(new PageView($content, $lang, $assets, $this->siteUrl, $this->year, $product, $account));
+        $html = $this->renderer->render(new PageView($content, $lang, $assets, $this->siteUrl, $this->year, $product, $account, releases: $releases));
         if ($account === null) {
             $this->cache->store($cacheKey, $assets->version, $this->year, $html);
         }
