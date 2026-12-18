@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mailedLink } from './mail.js';
+import { registered } from './accounts.js';
 
 const PASSWORD = 'Correct horse battery 1!';
 const ROOM_PASSWORD = 'tajna';
@@ -7,11 +7,7 @@ const ROOM_PASSWORD = 'tajna';
 /** A new, activated, logged-in account in its own browser, on the Jamb page. */
 async function player( browser, username ) {
 	const context = await browser.newContext();
-	const email = `${ username }@example.test`;
-	const post = async ( path, data ) => expect( ( await context.request.post( `/api/account/${ path }`, { data } ) ).ok(), path ).toBe( true );
-	await post( 'register', { username, email, password: PASSWORD, agree: true, age: true } );
-	await post( 'activate', { token: new URLSearchParams( mailedLink( email, 'activate' ).split( '?' )[ 1 ] ).get( 'activate' ) } );
-	await post( 'login', { username, password: PASSWORD } );
+	await registered( context, username, PASSWORD );
 	const page = await context.newPage();
 	await page.goto( '/games/jamb/' );
 	return page;
@@ -28,7 +24,7 @@ async function join( page, room, password ) {
 // That a third account is refused, and every rule of the sheet, is tested in server/tests/Unit/Jamb*Test.php.
 test( 'jamb: two accounts roll, hold, announce and write in a room with a password, and the game waits for a player who lost the connection', async ( { browser, isMobile }, testInfo ) => {
 	test.skip( isMobile, 'runs once, in the desktop project' );
-	test.setTimeout( 90_000 );
+	test.setTimeout( 160_000 ); // may wait a minute to register (tests/e2e/accounts.js)
 	const stamp = `${ testInfo.project.name }_${ Date.now() % 100000 }`;
 	const room = `Jamb ${ stamp }`;
 	const [ ana, bob ] = await Promise.all( [ 'ana', 'bob' ].map( ( name ) => player( browser, `${ name }_${ stamp }` ) ) );
