@@ -1,0 +1,203 @@
+# Changelog
+
+All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+versions: [SemVer](https://semver.org/). Newest first.
+
+## [Unreleased]
+### Changed
+- CI runs only the test groups named in a `[test: …]` flag in the commit message or pull request title; without a flag, and on release tags, every group runs.
+
+## [1.2.15] - 2026-12-18
+### Security
+- Writes from another site, including the other blazingsun.space subdomains, are refused (cross-site request check).
+- Chat rooms lock for 10 minutes after 10 wrong passwords, like the game rooms.
+- Registering with an e-mail that already has an account answers like a success and tells the owner by e-mail, so the form no longer reveals who has an account.
+- Home-page contact links accept only real web addresses.
+### Fixed
+- The Geo Galerija link opens geogallery.blazingsun.space.
+### Changed
+- `npm run lint` runs every linter, including PHP syntax checks and PHPStan, and CI's lint job runs it.
+- The repository no longer carries 711 MB of unused experiment files, so CI checks out faster.
+
+## [1.2.14] - 2026-12-18
+### Added
+- GDPR: cookie consent with a signed cookie and consent log, a privacy page with data export and erasure, privacy requests from guests, GDPR screens in the admin portal and a daily retention task.
+### Fixed
+- Deploys never touch the other product sites on the server, and maintenance mode applies only to blazingsun.space.
+### Changed
+- Tests are split into feature groups that can run alone, locally and in CI.
+
+## [1.2.13] - 2026-12-16
+### Changed
+- Redeploy without code changes.
+
+## [1.2.12] - 2026-12-16
+### Changed
+- Redeploy without code changes.
+
+## [1.2.11] - 2026-12-16
+### Changed
+- More reliable end-to-end tests for hover effects, images and the orb path.
+
+## [1.2.10] - 2026-12-15
+### Changed
+- Form inputs are less transparent and easier to read; style updates.
+
+## [1.2.9] - 2026-12-15
+### Changed
+- Contact links use the primary button's colour; glass and theme updates.
+
+## [1.2.8] - 2026-12-15
+### Changed
+- The home page shows the banner, products, games and contact box; the footer shows the site's line, with a CV page showing its owner's footer.
+- Admin portal screens have their own addresses (`/adminportal/{screen}/`), and only the banner and contact box are edited there.
+### Fixed
+- The 2019 legacy project finds the site's API and sends its activation e-mail from its new address.
+
+## [1.2.7] - 2026-12-15
+### Added
+- A painted sky: seeded clouds from clear to full cover, sunbeams, shooting stars and a moon glow that follows its phase; the sky is remembered between pages and a theme change plays as a time lapse.
+- Weather page: forecast, chart, air quality, and a tile map with layers, zoom and full screen.
+- CV pages with an editor; the wallet as a tab of the settings.
+- Legacy projects at `/legacy/blazing-sun/` and `/legacy/slot-machine/`, with redirects from the old addresses.
+### Changed
+- Pages with and without a scrollbar are laid out alike; Blazing Sun in Space is dark only.
+
+## [1.2.6] - 2026-12-10
+### Changed
+- Glass effect tuning.
+
+## [1.2.5] - 2026-12-10
+### Changed
+- The roulettes have new wheel and ball physics, a game HUD and admin settings; a flat disco ball on the snow page.
+
+## [1.2.4] - 2026-12-09
+### Changed
+- A deploy first checks that the server's PHP has every extension and image format the site needs, and stops before changing the site if not.
+
+## [1.2.3] - 2026-12-08
+### Added
+- New games: Klondike, Spider and FreeCell solitaire, Hearts, Chess, Jamb, Lines and Mines.
+### Changed
+- Better ball physics and dominoes.
+
+## [1.2.2] - 2026-12-06
+### Changed
+- Redeploy without code changes.
+
+## [1.2.1] - 2026-12-06
+### Changed
+- Redeploy without code changes.
+
+## [1.2.0] - 2026-12-06
+### Changed
+- Release of 1.1.14 under a new minor version, without code changes.
+
+## [1.1.14] - 2026-12-06
+### Added
+- Dominoes, Roulette 4 and the live hub for real-time multiplayer.
+
+## [1.1.13] - 2026-12-05
+### Changed
+- The roulettes of 1.1.12, released again from master.
+- Licensed under PolyForm Noncommercial 1.0.0.
+
+## [1.1.12] - 2026-12-05
+### Added
+- Roulette, Roulette 2 and Roulette 3.
+
+## [1.1.11] - 2026-12-04
+### Changed
+- Redeploy without code changes.
+
+## [1.1.10] - 2026-12-04
+### Fixed
+- Registration says so when the confirmation e-mail cannot be sent.
+
+## [1.1.9] - 2026-12-04
+### Changed
+- Tests check that the other theme's orb image is not loaded before the entrance animation ends.
+
+## [1.1.8] - 2026-12-04
+### Fixed
+- The server's PHP DOM extension is declared as a requirement.
+
+## [1.1.7] - 2026-12-04
+### Added
+- Snow page: a record player with an equalizer, a disco ball and control panel settings.
+
+## [1.1.6] - 2026-12-03
+### Added
+- Chat and video chat pages (WebRTC), with the history stored encrypted in the browser.
+
+## [1.1.5] - 2026-11-26
+### Changed
+- Redeploy without code changes.
+
+## [1.1.4] - 2026-11-26
+### Added
+- Admin portal with login throttling, a content editor and image uploads (SVGs are sanitised); the page is rendered by the server from that content and cached.
+- Maintenance page during deploys.
+### Changed
+- Deploys go over SSH.
+
+## [1.1.3] - 2026-11-19
+### Added
+- The profile photo is part of the page's Person schema for search engines.
+
+## [1.1.2] - 2026-11-18
+### Changed
+- Redeploy without code changes.
+
+## [1.1.1] - 2026-11-18
+### Changed
+- Contact links get a glass hover without a border colour change.
+
+## [1.1.0] - 2026-11-18
+### Fixed
+- Glass menu, centred timeline dots, quote font, about card, and clouds drawn over the sun.
+
+## [1.0.2] - 2026-12-06
+### Changed
+- This tag was created by mistake on the 1.2.2 release commit; it is the same code as 1.2.2.
+
+## [1.0.0] - 2026-11-18
+### Added
+- First release: a one-page portfolio with the White Moon (dark) and Blazing Sun (light) themes, English, Serbian and French, star and cloud backgrounds, and offline support.
+- A PHP 8.5 API with a visit counter, a health check and protected database migrations.
+- Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
+
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.15...HEAD
+[1.2.15]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.14...v1.2.15
+[1.2.14]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.13...v1.2.14
+[1.2.13]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.12...v1.2.13
+[1.2.12]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.11...v1.2.12
+[1.2.11]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.10...v1.2.11
+[1.2.10]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.9...v1.2.10
+[1.2.9]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.8...v1.2.9
+[1.2.8]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.7...v1.2.8
+[1.2.7]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.6...v1.2.7
+[1.2.6]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.5...v1.2.6
+[1.2.5]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.4...v1.2.5
+[1.2.4]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.3...v1.2.4
+[1.2.3]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.2...v1.2.3
+[1.2.2]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.14...v1.2.0
+[1.1.14]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.13...v1.1.14
+[1.1.13]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.11...v1.1.13
+[1.1.12]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.11...v1.1.12
+[1.1.11]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.10...v1.1.11
+[1.1.10]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.9...v1.1.10
+[1.1.9]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.8...v1.1.9
+[1.1.8]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.7...v1.1.8
+[1.1.7]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.6...v1.1.7
+[1.1.6]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.5...v1.1.6
+[1.1.5]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.4...v1.1.5
+[1.1.4]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.3...v1.1.4
+[1.1.3]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.2...v1.1.3
+[1.1.2]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.1...v1.1.2
+[1.1.1]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.0.0...v1.1.0
+[1.0.2]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.0.0...v1.0.2
+[1.0.0]: https://github.com/donmilorad87/blazingsun2.0/releases/tag/v1.0.0
