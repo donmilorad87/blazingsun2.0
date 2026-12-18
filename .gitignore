@@ -19,3 +19,6 @@ rsync.log
 /tank_4k_*
 *.bak-*
 __pycache__/
+
+# Private: admin accounts and passwords (never commit)
+ADMINS.local.md
