@@ -36,7 +36,8 @@ remote "$(cat <<HUB
 socket="\$PWD/api/storage/hub.sock"
 cd "\$HOME/$HUB_DIR"
 healthy() { [[ "\$(curl --silent --max-time 5 --unix-socket "\$socket" http://hub/health || true)" == ok ]]; }
-php -r 'exit(extension_loaded("swoole") ? 0 : 1);' || { echo "the host's PHP has no swoole extension" >&2; exit 1; }
+# Not \`php -r\`: the host forbids eval (DISEVAL), which made this check fail and the hub never start (2026-12-18).
+[[ \$'\\n'"\$(php -m)"\$'\\n' == *\$'\\nswoole\\n'* ]] || { echo "the host's PHP has no swoole extension" >&2; exit 1; }
 state=running
 if ! healthy || ! cmp --silent hub.php.new hub.php; then
 	state=\$(healthy && echo restarted || echo started)
