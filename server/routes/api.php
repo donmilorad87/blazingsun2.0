@@ -144,16 +144,23 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('POST', '/roulette-admin/logout', $rouletteAdmin([$rouletteSession, 'logout']));
     $router->add('POST', '/roulette-admin/physics', $rouletteAdmin([$physics, 'save']));
 
-    // Chat (messages through this API, asked for once a second) and video chat signaling (WebRTC): room files on
-    // disk, this browser's rooms in its own session. The
+    // The live hub (server/bin/hub.php, started by the deploy) tells the pages that wait (chat, games) of a change at once.
+    $hub = new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
+        error_log($message);
+    });
+
+    // Chat (messages through this API, passed on at once over /chat/events, polled while the live hub is down) and
+    // video chat signaling (WebRTC): room files on disk, this browser's rooms in its own session. The
     // SameSite=Strict session cookie is the CSRF protection: other sites cannot make the browser send it.
     $chat = new ChatController(
         new ChatRooms($config->path('chat', $root . '/storage/chat'), static fn (): int => time()),
         new NativeSession($secure, 'blazing_chat', '/api/chat'),
+        $hub,
     );
     $router->add('GET', '/chat/rooms', [$chat, 'rooms']);
     $router->add('POST', '/chat/enter', [$chat, 'enter']);
     $router->add('GET', '/chat/poll', [$chat, 'poll']);
+    $router->add('GET', '/chat/events', [$chat, 'events']);
     $router->add('POST', '/chat/send', [$chat, 'send']);
     $router->add('POST', '/chat/signal', [$chat, 'signal']);
     $router->add('POST', '/chat/leave', [$chat, 'leave']);
@@ -252,10 +259,6 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('POST', '/bingo/play', [$bingo, 'play']);
 
     // Dominoes (/games/dominoes/): two logged-in accounts in a room with a password; room files on disk like the chat.
-    // The live hub (server/bin/hub.php, started by the deploy) tells the other player's page of a move at once.
-    $hub = new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
-        error_log($message);
-    });
     $dominoes = new DominoesController($accounts, new DominoRooms($config->path('dominoes', $root . '/storage/dominoes'), static fn (): int => time(), random_int(...)), $hub);
     $router->add('POST', '/dominoes/enter', [$dominoes, 'enter']);
     $router->add('GET', '/dominoes/state', [$dominoes, 'state']);

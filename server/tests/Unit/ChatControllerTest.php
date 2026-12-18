@@ -11,6 +11,7 @@ use BlazingSun\Api\Controllers\ChatController;
 use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
 use BlazingSun\Api\Http\Router;
+use BlazingSun\Api\Live\Hub;
 use PHPUnit\Framework\TestCase;
 
 final class ChatControllerTest extends TestCase
@@ -39,11 +40,16 @@ final class ChatControllerTest extends TestCase
     /** One browser: its own session, the shared room files. */
     private function browser(): Application
     {
-        $chat = new ChatController(new ChatRooms($this->dir, static fn (): int => 1_000_000), new ArraySession());
+        // No live hub runs here: messages are only polled, and `events` refuses.
+        $hub = new Hub($this->dir . '/no-hub.sock', static function (string $message): void {
+            self::fail("Unexpected hub log: $message");
+        });
+        $chat = new ChatController(new ChatRooms($this->dir, static fn (): int => 1_000_000), new ArraySession(), $hub);
         $router = new Router();
         $router->add('GET', '/chat/rooms', $chat->rooms(...));
         $router->add('POST', '/chat/enter', $chat->enter(...));
         $router->add('GET', '/chat/poll', $chat->poll(...));
+        $router->add('GET', '/chat/events', $chat->events(...));
         $router->add('POST', '/chat/send', $chat->send(...));
         $router->add('POST', '/chat/signal', $chat->signal(...));
         $router->add('POST', '/chat/leave', $chat->leave(...));
@@ -142,5 +148,18 @@ final class ChatControllerTest extends TestCase
         self::assertSame(422, self::post($this->ana, 'signal', ['kind' => 'chat', 'room' => 'Lobby', 'to' => 'nobody', 'data' => 'x'])->status());
         self::assertSame(422, self::post($this->ana, 'signal', ['kind' => 'chat', 'room' => 'Lobby', 'to' => $peer, 'data' => ''])->status());
         self::assertSame(422, self::post($this->ana, 'signal', ['kind' => 'chat', 'room' => 'Lobby', 'to' => $peer, 'data' => str_repeat('x', 32_001)])->status());
+    }
+
+    public function testTheStreamIsForTextRoomsOfThisBrowserAndRefusedWithoutTheLiveHub(): void
+    {
+        self::post($this->ana, 'enter', ['kind' => 'chat', 'room' => 'Lobby', 'nick' => 'Ana', 'verifier' => '', 'create' => true]);
+        self::post($this->ana, 'enter', ['kind' => 'video', 'room' => 'Call', 'nick' => 'Ana', 'verifier' => '', 'create' => true]);
+
+        self::assertSame(422, self::get($this->ana, 'events?kind=video&room=Call')->status(), 'video rooms keep polling');
+        self::assertSame(422, self::get($this->ana, 'events?kind=chat&room=Lobby&after=x')->status());
+        self::assertSame(410, self::get($this->bob, 'events?kind=chat&room=Lobby')->status(), 'not in the room');
+        $refused = self::get($this->ana, 'events?kind=chat&room=Lobby');
+        self::assertSame(503, $refused->status(), 'no hub: the page polls instead');
+        self::assertSame(200, self::get($this->ana, 'poll?kind=chat&room=Lobby')->status());
     }
 }

@@ -71,6 +71,8 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 	const room = `Room ${ testInfo.project.name } ${ Date.now() }`;
 	const ana = await openUser( browser, '/chat/', 'ana-local-password' );
 	const bob = await openUser( browser, '/chat/', 'bob-local-password' );
+	const polls = [];
+	bob.on( 'request', ( request ) => request.url().includes( '/api/chat/poll' ) && polls.push( request.url() ) );
 
 	await enter( ana, { nick: 'Ana', room, password: 'room-secret', create: true } );
 	await expect( ana.getByRole( 'heading', { name: room } ) ).toBeVisible();
@@ -95,7 +97,8 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 	}
 
 	// The chat goes through the PHP server (no direct connection between the browsers): a message is posted to it,
-	// encrypted with the room password, and the others get it the next time they ask (once a second).
+	// encrypted with the room password, and the others get it at once over their stream (/api/chat/events, fed by
+	// the live hub), without asking.
 	const posted = ana.waitForRequest( ( request ) => request.url().endsWith( '/api/chat/send' ) );
 	await say( ana, 'Hello Bob <b>not bold</b>' );
 	expect( ( await posted ).postData() ).not.toContain( 'Hello Bob' );
@@ -103,6 +106,7 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 	await expect( bob.locator( '.chat__message' ) ).toHaveCount( 1 ); // once, however often Bob asks
 	await say( bob, 'Hi Ana' );
 	await expect( ana.getByRole( 'log' ) ).toContainText( 'Hi Ana' );
+	expect( polls, 'the live stream, not polling' ).toEqual( [] );
 
 	// On disk the history is ciphertext only.
 	const saved = await savedMessages( bob );
@@ -129,6 +133,29 @@ test( 'two people chat in a password room; messages are saved encrypted and can 
 	await bob.getByRole( 'button', { name: 'Erase all messages' } ).click();
 	await expect( bob.getByRole( 'status' ) ).toContainText( 'All messages erased' );
 	expect( await savedMessages( bob ) ).toBe( '[]' );
+
+	expect( [ ...ana.errors, ...bob.errors ] ).toEqual( [] );
+	await ana.context().close();
+	await bob.context().close();
+} );
+
+test( 'without the live hub the chat asks once a second instead', async ( { browser }, testInfo ) => {
+	const room = `No hub ${ testInfo.project.name } ${ Date.now() }`;
+	const ana = await openUser( browser, '/chat/', 'ana-local-password' );
+	const bob = await openUser( browser, '/chat/', 'bob-local-password' );
+	for ( const page of [ ana, bob ] ) {
+		await page.route( '**/api/chat/events**', ( route ) => route.fulfill( { status: 503, json: { error: 'The live hub is not running' } } ) );
+	}
+	const polled = bob.waitForRequest( ( request ) => request.url().includes( '/api/chat/poll' ) );
+
+	await enter( ana, { nick: 'Ana', room, create: true } );
+	await expect( ana.getByRole( 'heading', { name: room } ) ).toBeVisible();
+	await enter( bob, { nick: 'Bob', room, create: false } );
+	await polled;
+	await expect( ana.getByRole( 'log' ) ).toContainText( 'Bob joined.', { timeout: 30_000 } );
+	await say( ana, 'Still here' );
+	await expect( bob.getByRole( 'log' ) ).toContainText( 'Still here' );
+	await expect( bob.locator( '.chat__message' ) ).toHaveCount( 1 );
 
 	expect( [ ...ana.errors, ...bob.errors ] ).toEqual( [] );
 	await ana.context().close();

@@ -88,6 +88,10 @@ final class ChatRoomsTest extends TestCase
         $ana = $this->rooms()->enter('chat', 'Lobby', 'Ana', '', true);
         $bob = $this->rooms()->enter('chat', 'Lobby', 'Bob', '', false);
         for ($number = 1; $number <= ChatRooms::MAX_MESSAGES + 5; $number++) {
+            // One a second, within the rate limit; both stay in the room by polling.
+            $this->now++;
+            $this->rooms()->poll('chat', 'Lobby', $ana);
+            $this->rooms()->poll('chat', 'Lobby', $bob);
             $this->rooms()->send('chat', 'Lobby', $ana, "message $number");
         }
         $kept = $this->rooms()->poll('chat', 'Lobby', $bob)['messages'];
@@ -102,6 +106,19 @@ final class ChatRoomsTest extends TestCase
         $bob = $this->rooms()->enter('chat', 'Lobby', 'Bob', '', false);
         self::assertSame([], $this->rooms()->poll('chat', 'Lobby', $bob)['messages']);
         self::assertSame(1, $this->rooms()->send('chat', 'Lobby', $ana, 'a new room'));
+    }
+
+    public function testAPeerThatFloodsTheRoomIsSlowedDown(): void
+    {
+        $ana = $this->rooms()->enter('chat', 'Lobby', 'Ana', '', true);
+        $bob = $this->rooms()->enter('chat', 'Lobby', 'Bob', '', false);
+        for ($number = 1; $number <= ChatRooms::MAX_MESSAGES_PER_WINDOW; $number++) {
+            $this->rooms()->send('chat', 'Lobby', $ana, "quick $number");
+        }
+        $this->assertFails(429, fn () => $this->rooms()->send('chat', 'Lobby', $ana, 'one too many'));
+        self::assertSame(11, $this->rooms()->send('chat', 'Lobby', $bob, 'the others still write'));
+        $this->now += 5;
+        self::assertSame(12, $this->rooms()->send('chat', 'Lobby', $ana, 'after a pause'));
     }
 
     public function testCreateFailsWhenTheRoomExistsAndJoinFailsWhenItDoesNot(): void

@@ -43,7 +43,7 @@
 		"chat": {
 			"description": "Chat: password rooms, encrypted messages, video rooms",
 			"php": [ "server/tests/Unit/ChatControllerTest.php", "server/tests/Unit/ChatRoomsTest.php", "server/tests/Unit/HubTest.php", "server/tests/Unit/HubServerTest.php" ],
-			"unit": [ "tests/unit/ChatCrypto.test.js" ],
+			"unit": [ "tests/unit/ChatCrypto.test.js", "tests/unit/RoomFeed.test.js" ],
 			"e2e": [ "tests/e2e/chat.spec.js" ]
 		},
 		"space": {

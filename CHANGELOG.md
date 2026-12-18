@@ -4,8 +4,11 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Security
+- A chat room accepts at most 10 messages in 5 seconds from one person.
 ### Changed
 - The live hub that passes on game moves at once runs on the host's own PHP (Swoole) instead of a downloaded Node.js: same behaviour and limits, nothing extra to install on the host.
+- Chat messages, and who joins or leaves a room, arrive at once instead of within a second; while the live hub is down the chat asks once a second as before.
 
 ## [1.2.18] - 2026-12-18
 ### Changed

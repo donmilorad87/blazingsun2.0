@@ -30,6 +30,9 @@ final readonly class ChatRooms
      * shortcut: the whole file is rewritten on every poll (the heartbeat), fine for small rooms of short texts; give the messages their own append-only file if rooms grow.
      */
     public const int MAX_MESSAGES = 100;
+    /** How many messages one peer may write within RATE_WINDOW_SEC: a flood is refused, a quick reply is not. */
+    public const int MAX_MESSAGES_PER_WINDOW = 10;
+    private const int RATE_WINDOW_SEC = 5;
 
     // shortcut: a global cap instead of per-IP rate limiting, so a flood of creates blocks new rooms for a while; add a limiter if abused.
     private const int MAX_ROOMS = 200;
@@ -163,6 +166,11 @@ final readonly class ChatRooms
     {
         return $this->change($kind, $name, false, function (array $room) use ($from, $text): array {
             self::requirePeer($room, $from);
+            $since = ($this->now)() - self::RATE_WINDOW_SEC;
+            $recent = array_filter($room['messages'], static fn (array $message): bool => $message['from'] === $from && $message['at'] > $since);
+            if (count($recent) >= self::MAX_MESSAGES_PER_WINDOW) {
+                throw new ChatException(429, 'Too many messages, wait a few seconds');
+            }
             $id = $room['next']++;
             $room['messages'][] = ['id' => $id, 'from' => $from, 'nick' => $room['peers'][$from]['nick'], 'text' => $text, 'at' => ($this->now)()];
             $room['messages'] = array_slice($room['messages'], -self::MAX_MESSAGES);

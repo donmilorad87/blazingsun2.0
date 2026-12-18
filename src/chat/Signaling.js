@@ -36,6 +36,11 @@ export class Signaling {
 		return this.#call( 'GET', `/poll?kind=${ this.kind }&room=${ encodeURIComponent( room ) }&after=${ after }` );
 	}
 
+	/** The address of the room's stream of server-sent events (text rooms): who is in it and the messages after `after`. */
+	eventsUrl( room, after = 0 ) {
+		return `${ this.base }/events?kind=${ this.kind }&room=${ encodeURIComponent( room ) }&after=${ after }`;
+	}
+
 	/** A text message for the others in the room. */
 	send( room, text ) {
 		return this.#call( 'POST', '/send', { room, text } );
