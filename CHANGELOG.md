@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Changed
+- The live hub that passes on game moves at once runs on the host's own PHP (Swoole) instead of a downloaded Node.js: same behaviour and limits, nothing extra to install on the host.
 
 ## [1.2.18] - 2026-12-18
 ### Changed

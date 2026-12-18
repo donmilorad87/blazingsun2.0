@@ -6,6 +6,14 @@ RUN apk add --no-cache libpng-dev libjpeg-turbo-dev libwebp-dev \
 	&& docker-php-ext-configure gd --with-jpeg --with-webp \
 	&& docker-php-ext-install pdo_mysql gd
 
+# Swoole runs the live hub (server/bin/hub.php), the same version as on Hostinger (php --ri swoole there).
+# bash: scripts/e2e-server.sh can run in this container (the host's PHP may lack GD).
+RUN apk add --no-cache bash libstdc++ \
+	&& apk add --no-cache --virtual .swoole-build $PHPIZE_DEPS linux-headers openssl-dev \
+	&& pecl install -D 'enable-brotli="no" enable-zstd="no"' swoole-6.2.6 \
+	&& docker-php-ext-enable swoole \
+	&& apk del .swoole-build
+
 # Composer, for running the PHP test suite inside the container.
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_HOME=/tmp/composer

@@ -36,14 +36,14 @@
 		},
 		"multiplayer-games": {
 			"description": "Two-player games over the live hub: chess, dominoes, jamb",
-			"php": [ "server/tests/Unit/ChessGameTest.php", "server/tests/Unit/ChessRoomsTest.php", "server/tests/Unit/DominoGameTest.php", "server/tests/Unit/DominoRoomsTest.php", "server/tests/Unit/JambGameTest.php", "server/tests/Unit/JambRoomsTest.php", "server/tests/Unit/HubTest.php" ],
-			"unit": [ "tests/unit/ChessBoard.test.js", "tests/unit/ChessPieces.test.js", "tests/unit/DominoTable.test.js", "tests/unit/DominoTile.test.js", "tests/unit/JambSheet.test.js", "tests/unit/LiveHub.test.js" ],
+			"php": [ "server/tests/Unit/ChessGameTest.php", "server/tests/Unit/ChessRoomsTest.php", "server/tests/Unit/DominoGameTest.php", "server/tests/Unit/DominoRoomsTest.php", "server/tests/Unit/JambGameTest.php", "server/tests/Unit/JambRoomsTest.php", "server/tests/Unit/HubTest.php", "server/tests/Unit/HubServerTest.php" ],
+			"unit": [ "tests/unit/ChessBoard.test.js", "tests/unit/ChessPieces.test.js", "tests/unit/DominoTable.test.js", "tests/unit/DominoTile.test.js", "tests/unit/JambSheet.test.js" ],
 			"e2e": [ "tests/e2e/chess.spec.js", "tests/e2e/dominoes.spec.js", "tests/e2e/jamb.spec.js" ]
 		},
 		"chat": {
 			"description": "Chat: password rooms, encrypted messages, video rooms",
-			"php": [ "server/tests/Unit/ChatControllerTest.php", "server/tests/Unit/ChatRoomsTest.php", "server/tests/Unit/HubTest.php" ],
-			"unit": [ "tests/unit/ChatCrypto.test.js", "tests/unit/LiveHub.test.js" ],
+			"php": [ "server/tests/Unit/ChatControllerTest.php", "server/tests/Unit/ChatRoomsTest.php", "server/tests/Unit/HubTest.php", "server/tests/Unit/HubServerTest.php" ],
+			"unit": [ "tests/unit/ChatCrypto.test.js" ],
 			"e2e": [ "tests/e2e/chat.spec.js" ]
 		},
 		"space": {

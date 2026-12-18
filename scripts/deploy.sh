@@ -21,7 +21,7 @@ fi
 : "${DB_HOST:?missing}" "${DB_PORT:?missing}" "${DB_NAME:?missing}" "${DB_USER:?missing}" "${DB_PASSWORD:?missing}" "${MIGRATION_TOKEN:?missing}"
 SITE_URL="${SITE_URL:-https://blazingsun.space}"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
-for required in dist/asset-manifest.json dist/.htaccess dist/maintenance.php dist/api/index.php dist/api/page.php dist/api/.htaccess dist/api/bin/check-platform.php hub/server.mjs; do
+for required in dist/asset-manifest.json dist/.htaccess dist/maintenance.php dist/api/index.php dist/api/page.php dist/api/.htaccess dist/api/bin/check-platform.php server/bin/hub.php; do
 	# The .htaccess files route the page and /api/* to PHP; without them every page is a 404 (one was once lost in a CI artifact).
 	[[ -f "$required" ]] || { echo "dist/ is incomplete: $required is missing — run npm run build first" >&2; exit 1; }
 done

@@ -203,7 +203,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
-          extensions: pdo_mysql, gd
+          extensions: pdo_mysql, gd, swoole
           coverage: none
           tools: composer:v2
 
@@ -339,7 +339,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
-          extensions: pdo_mysql, gd
+          extensions: pdo_mysql, gd, swoole
           coverage: none
 
       - uses: actions/setup-node@v7

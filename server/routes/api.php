@@ -252,7 +252,7 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('POST', '/bingo/play', [$bingo, 'play']);
 
     // Dominoes (/games/dominoes/): two logged-in accounts in a room with a password; room files on disk like the chat.
-    // The live hub (hub/server.mjs, started by the deploy) tells the other player's page of a move at once.
+    // The live hub (server/bin/hub.php, started by the deploy) tells the other player's page of a move at once.
     $hub = new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
         error_log($message);
     });

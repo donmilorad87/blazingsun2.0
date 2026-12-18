@@ -33,8 +33,8 @@ export BLAZINGSUN_API_CONFIG="$work/config.php"
 # A PHP without e.g. GD would fail the avatar tests in a puzzling way: say so up front.
 php server/bin/check-platform.php
 php server/bin/migrate.php --fresh
-# The live hub, as on the host. Its listeners keep a request open each, so PHP's server gets more than its one worker.
-node hub/server.mjs "$work/hub.sock" &
+# The live hub (Swoole), as on the host. Its listeners keep a request open each, so PHP's server gets more than its one worker.
+php server/bin/hub.php "$work/hub.sock" &
 hub=$!
 PHP_CLI_SERVER_WORKERS=8 php -S "127.0.0.1:$port" -q -t dist server/dev-router.php &
 server=$!

@@ -7,7 +7,7 @@ namespace BlazingSun\Api\Live;
 use Closure;
 
 /**
- * The live hub (hub/server.mjs): a small Node process on this host that tells waiting pages at once that something
+ * The live hub (server/bin/hub.php): a small Swoole process on this host that tells waiting pages at once that something
  * changed. It is reached through its socket file. Nothing depends on it: when it does not answer, the cause is
  * logged and whoever waits looks for changes by itself (DominoesController::events).
  */

@@ -1,6 +1,6 @@
 name: Live hub
 
-# Keeps the live hub (hub/server.mjs) running on the host. The host stops background processes after about an hour
+# Keeps the live hub (server/bin/hub.php, Swoole) running on the host. The host stops background processes after about an hour
 # and has no cron or supervisor, so this looks every ten minutes: if the hub does not answer on its socket it is
 # started, if its code on master changed it is started again (scripts/start-hub.sh; the deploy runs the same script).
 # While the hub is down the site still works: PHP looks for changes by itself (see "Live hub" in the README).
