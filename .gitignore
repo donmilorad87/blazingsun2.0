@@ -14,3 +14,8 @@ test-results/
 
 # Deploy log (scripts/deploy.sh)
 rsync.log
+
+# Local work files kept out of git (the tank GIF experiments, config backups, Python caches)
+/tank_4k_*
+*.bak-*
+__pycache__/
