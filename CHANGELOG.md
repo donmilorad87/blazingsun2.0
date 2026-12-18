@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Changed
+- The BS Ticket Buddy page describes v1.1.0: tickets in English by default, the editable or regenerated proposal before Create, and the reference templates and PDF guides.
 
 ## [1.2.17] - 2026-12-18
 ### Added

@@ -369,6 +369,9 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<code>/ticket', $html);
         self::assertMatchesRegularExpression('~<ol class="products__steps">(\s*<li>.*?</li>){3}\s*</ol>~s', $html, 'three steps');
         self::assertStringContainsString('Slack · TypeScript · OpenAI · Jira Cloud · Postgres', $html);
+        self::assertStringContainsString('Regenerate', $html, 'ticket-buddy v1.1.0: the proposal can be edited or regenerated');
+        self::assertStringContainsString('in English', $html, 'ticket-buddy v1.1.0: tickets are written in English by default');
+        self::assertStringContainsString('PDF guides', $html);
         self::assertStringContainsString('<img class="ticket__icon" src="/images/ticket-buddy.webp" width="72" height="72" alt="">', $html);
         self::assertStringNotContainsString('needs JavaScript', $html);
         self::assertStringNotContainsString('/assets/remote-control-abc', $html, 'no app bundle');
@@ -379,6 +382,7 @@ final class PageControllerTest extends TestCase
         $serbian = $this->controller($this->content())->handle('/sr/ticket-buddy/')['body'];
         self::assertStringContainsString('<html lang="sr"', $serbian);
         self::assertStringContainsString('Slack aplikacija', $serbian);
+        self::assertStringContainsString('na engleskom', $serbian);
         self::assertStringContainsString('Izvorni kod na GitHub-u</a>', $serbian);
     }
 
