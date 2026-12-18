@@ -37,13 +37,15 @@
 	'Talkila': 'https://talkila.blazingsun.space/',
 	'Takovoberry': 'https://takovoberry.blazingsun.space/',
 	'Fotobook': 'https://fotobook.blazingsun.space/',
-	'Geo Galerija': 'https://geogalleries.blazingsun.space/',
+	'Geo Galerija': 'https://geogallery.blazingsun.space/',
 	'Medical': 'https://medical.blazingsun.space/',
 	'WordPress Blazing Sun theme': 'https://wordpress.blazingsun.space/',
 } %}
 {# The local stack (site_url https://local.…) links the local copies: https://x.blazingsun.space/ -> https://local.x.com/ (reverse-proxy hosts). #}
 {% if view.siteUrl starts with 'https://local.' %}
 {% set product_sites = product_sites|map(url => url|replace({'https://': 'https://local.', '.blazingsun.space/': '.com/'})) %}
+{# The one whose live subdomain differs from its local host name. #}
+{% set product_sites = product_sites|merge({'Geo Galerija': 'https://local.geogalleries.com/'}) %}
 {% endif %}
 {% set products_intro = 'Everything built under the Blazing Sun name: the apps on this site, and the products that run on their own address.' %}
 {% set page = view.product %}

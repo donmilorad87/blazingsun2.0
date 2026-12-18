@@ -97,6 +97,7 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<h3><a href="/chat/">Chat</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="/weather/">Vremenska prognoza</a></h3>', $products);
         self::assertStringContainsString('<h3><a href="https://talkila.blazingsun.space/" target="_blank" rel="noopener">Talkila</a></h3>', $products);
+        self::assertStringContainsString('<h3><a href="https://geogallery.blazingsun.space/" target="_blank" rel="noopener">Geo Galerija</a></h3>', $products, 'its live host is geogallery, its local one geogalleries');
         self::assertStringNotContainsString('href="/login/">Log in</a></h3>', $products, 'only the pages of the Products menu');
         $games = substr($html, (int) strpos($html, '<section id="games">'), (int) strpos($html, '<section id="contact"') - (int) strpos($html, '<section id="games">'));
         self::assertStringContainsString('class="panel contact__box"', substr($html, (int) strpos($html, '<section id="contact"')), 'the contact box is under the products and the games');
