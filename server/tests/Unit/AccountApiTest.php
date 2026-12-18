@@ -146,8 +146,19 @@ final class AccountApiTest extends TestCase
 
         self::assertSame(201, $this->register()->status());
         self::assertSame(201, $this->register(['username' => 'a-b_c-d_e', 'email' => 'two@example.test'])->status(), 'four special characters are allowed');
-        self::assertSame(409, $this->register(['email' => 'three@example.test'])->status());
-        self::assertSame(409, $this->register(['username' => 'player_three'])->status());
+        self::assertSame(409, $this->register(['email' => 'three@example.test'])->status(), 'a taken username says so: usernames are public');
+    }
+
+    public function testRegisteringATakenEmailLooksLikeSuccessAndTellsTheOwner(): void
+    {
+        self::assertSame(201, $this->register()->status());
+
+        $again = $this->register(['username' => 'player_three']);
+
+        self::assertSame([201, $this->register(['username' => 'player_four', 'email' => 'four@example.test'])->payload()], [$again->status(), $again->payload()], 'the answer does not reveal who is registered');
+        self::assertSame(['one@example.test', 'Someone tried to register with your e-mail address'], [$this->mailer->sent[1]['to'], $this->mailer->sent[1]['subject']]);
+        self::assertStringContainsString('https://example.test/login/', $this->mailer->sent[1]['html']);
+        self::assertStringNotContainsString('player_three', (string) json_encode($this->users->rows), 'no account was made');
     }
 
     public function testAFailedActivationMailFreesTheNameAgain(): void

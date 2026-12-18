@@ -1,0 +1,8 @@
+{% extends 'emails/layout.html.twig' %}
+{% block subject %}Someone tried to register with your e-mail address{% endblock %}
+{% block body %}
+<p>Someone just tried to create a new Blazing Sun account with this e-mail address, which already has an account.</p>
+<p>If that was you, log in instead, or choose a new password with "Forgot your password?" on the login page:</p>
+<p><a href="{{ link }}">{{ link }}</a></p>
+<p>If it was not you, there is nothing to do: no account was created.</p>
+{% endblock %}

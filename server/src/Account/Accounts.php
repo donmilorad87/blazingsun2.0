@@ -74,8 +74,14 @@ final readonly class Accounts
         $token = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $token);
         $taken = $this->users->create($username, $email, password_hash($password, PASSWORD_ARGON2ID), $tokenHash);
+        if ($taken === 'email') {
+            // Answered like a success, so the form does not reveal who is registered; the owner hears of it by e-mail.
+            $this->tellOwnerOfRegistrationAttempt($email);
+
+            return;
+        }
         if ($taken !== '') {
-            throw new HttpException(409, $taken === 'email' ? 'That e-mail address is already registered' : 'That username is taken');
+            throw new HttpException(409, 'That username is taken');
         }
         try {
             $this->mails->activation($email, $username, $token);
@@ -84,6 +90,19 @@ final readonly class Accounts
             // Without the e-mail the account could never be activated: free the name again.
             $this->users->deletePending($tokenHash);
             throw new HttpException(503, 'We could not send the activation e-mail. Please try again later.');
+        }
+    }
+
+    private function tellOwnerOfRegistrationAttempt(string $email): void
+    {
+        $owner = $this->users->byEmail($email);
+        if ($owner === null) {
+            return;
+        }
+        try {
+            $this->mails->registrationAttempt($email, $owner['username']);
+        } catch (RuntimeException $error) {
+            error_log('[account] registration-attempt e-mail failed: ' . $error->getMessage());
         }
     }
 

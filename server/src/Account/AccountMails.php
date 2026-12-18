@@ -32,6 +32,12 @@ final readonly class AccountMails
         $this->send('password-updated', $to, ['username' => $username, 'link' => $this->siteUrl . '/login/']);
     }
 
+    /** Tells the owner that someone tried to register a new account with their address. */
+    public function registrationAttempt(string $to, string $username): void
+    {
+        $this->send('registration-attempt', $to, ['username' => $username, 'link' => $this->siteUrl . '/login/']);
+    }
+
     /** @param array<string, string|int> $variables */
     private function send(string $name, string $to, array $variables): void
     {
