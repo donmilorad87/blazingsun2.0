@@ -8,6 +8,9 @@ const isCI = Boolean( process.env.CI );
 // the browser: the server checks the signature, and nothing in these tests asks it to.
 const CONSENT = { name: 'gdpr_consent', value: 'v1~00000000-0000-4000-8000-000000000000~1700000000~preferences.theme.language.statistics.marketing.third_party~e2e', domain: '127.0.0.1', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' };
 
+// The specs whose scenes are drawn with WebGL (the snow, the roulette tables): see the *-webgl projects.
+const WEBGL = [ 'snow.spec.js', 'space.spec.js' ];
+
 // E2E tests run against the production build (`npm run build` first), served like production by
 // scripts/e2e-server.sh: PHP renders the page and API from a disposable, freshly seeded database.
 export default defineConfig( {
@@ -25,10 +28,15 @@ export default defineConfig( {
 		screenshot: 'only-on-failure',
 	},
 	projects: [
-		{ name: 'desktop', testIgnore: 'admin/**', use: { ...devices[ 'Desktop Chrome' ] } },
-		{ name: 'mobile', testIgnore: 'admin/**', use: { ...devices[ 'Pixel 7' ] } },
+		{ name: 'desktop', testIgnore: [ 'admin/**', ...WEBGL ], use: { ...devices[ 'Desktop Chrome' ] } },
+		{ name: 'mobile', testIgnore: [ 'admin/**', ...WEBGL ], use: { ...devices[ 'Pixel 7' ] } },
+		// Scenes drawn with WebGL are drawn in software here (no graphics card): each one keeps its page's renderer busy,
+		// and side by side they starved each other until even a one-line page.evaluate() waited minutes. One at a time
+		// per screen; the other tests still run beside them.
+		{ name: 'desktop-webgl', testMatch: WEBGL, workers: 1, use: { ...devices[ 'Desktop Chrome' ] } },
+		{ name: 'mobile-webgl', testMatch: WEBGL, workers: 1, use: { ...devices[ 'Pixel 7' ] } },
 		// The admin tests change the content, so they run only after the public page tests have finished.
-		{ name: 'admin', testMatch: 'admin/**/*.spec.js', dependencies: [ 'desktop', 'mobile' ], use: { ...devices[ 'Desktop Chrome' ] } },
+		{ name: 'admin', testMatch: 'admin/**/*.spec.js', dependencies: [ 'desktop', 'mobile', 'desktop-webgl', 'mobile-webgl' ], use: { ...devices[ 'Desktop Chrome' ] } },
 	],
 	webServer: {
 		command: 'scripts/e2e-server.sh',

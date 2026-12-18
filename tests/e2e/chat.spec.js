@@ -160,6 +160,9 @@ test( 'with "Do not save any messages" no personal password is needed and nothin
 } );
 
 test( 'two people see each other in a video room', async ( { browser }, testInfo ) => {
+	// The waits below are on conditions, each with its own limit; the default 30 s for the whole test is shorter than
+	// the first of them (two pages joining, then the WebRTC pictures arriving), so the test needs room for them.
+	test.setTimeout( 150_000 );
 	const room = `Call ${ testInfo.project.name } ${ Date.now() }`;
 	const ana = await openUser( browser, '/video-chat/', 'ana-local-password' );
 	const bob = await openUser( browser, '/video-chat/', 'bob-local-password' );

@@ -146,7 +146,7 @@ test( 'the roulette is played as its own page with the credits of the account', 
 } );
 
 test( 'the flat roulette has the same bars, and its Options bring the 3D table back with the chips on it', async ( { page }, testInfo ) => {
-	test.skip( testInfo.project.name !== 'desktop', 'once is enough: the bars are the same on every screen' );
+	test.skip( ! testInfo.project.name.startsWith( 'desktop' ), 'once is enough: the bars are the same on every screen' );
 	test.setTimeout( 360_000 ); // the 3D table it goes back to is drawn in software here
 	await page.setViewportSize( { width: 1440, height: 900 } );
 	await page.addInitScript( () => {
@@ -223,7 +223,7 @@ test.describe( 'roulette in 3D', () => {
 
 
 	test( 'the table is one 3D scene: the wheel and the betting table on the same felt, bet on where it is clicked', async ( { page }, testInfo ) => {
-		test.skip( testInfo.project.name !== 'desktop', 'one table on wide screens only; narrow ones have the page of Roulette 2' );
+		test.skip( ! testInfo.project.name.startsWith( 'desktop' ), 'one table on wide screens only; narrow ones have the page of Roulette 2' );
 		test.setTimeout( 360_000 ); // the scene is drawn in software here (the felt and the table are shaded per pixel), beside other tests
 		const errors = [];
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
@@ -321,7 +321,7 @@ test.describe( 'roulette in 3D', () => {
 	} );
 
 	test( 'the roulette starts with a menu of tables: French, triple zero and mini have their own wheel, board and racetrack', async ( { page }, testInfo ) => {
-		test.skip( testInfo.project.name !== 'desktop', 'the table of Roulette 3, on wide screens' );
+		test.skip( ! testInfo.project.name.startsWith( 'desktop' ), 'the table of Roulette 3, on wide screens' );
 		test.setTimeout( 360_000 ); // the scene is drawn in software here (the felt and the table are shaded per pixel), beside other tests
 		const errors = [];
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
