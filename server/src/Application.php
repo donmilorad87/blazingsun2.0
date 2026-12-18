@@ -24,6 +24,9 @@ final readonly class Application
     #[\NoDiscard('the response must be sent')]
     public function handle(Request $request): JsonResponse
     {
+        if (self::isWriteFromAnotherOrigin($request)) {
+            return JsonResponse::error(403, 'Requests from other sites are not allowed');
+        }
         try {
             return $this->router->dispatch($request);
         } catch (ValidationException $error) {
@@ -38,5 +41,17 @@ final readonly class Application
 
             return JsonResponse::error(500, 'Internal server error');
         }
+    }
+
+    /**
+     * CSRF guard: the session cookie is SameSite=Strict, but the sibling product subdomains count as the same site,
+     * so a browser write must come from this very origin. No header (servers such as the Stripe webhook) passes.
+     */
+    private static function isWriteFromAnotherOrigin(Request $request): bool
+    {
+        $site = $request->header('Sec-Fetch-Site');
+
+        return !in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true)
+            && in_array($site, ['same-site', 'cross-site'], true);
     }
 }
