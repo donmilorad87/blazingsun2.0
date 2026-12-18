@@ -9,6 +9,7 @@ use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
 use BlazingSun\Api\Page\PageController;
 use BlazingSun\Api\Page\PageRenderer;
+use BlazingSun\Api\Page\PageView;
 use BlazingSun\Api\View\Templates;
 use PHPUnit\Framework\TestCase;
 
@@ -74,6 +75,18 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<link rel="stylesheet" href="/assets/main-abc.css">', $html);
         self::assertStringContainsString('/images/responsive/flag-gb-24.webp 24w', $html);
         self::assertStringNotContainsString('<script>alert', $html);
+    }
+
+    public function testAContactLinkOnlyLinksAnAddressThatIsAUrl(): void
+    {
+        $content = ContentFixture::make([
+            'item:8' => ['type' => ['' => 'link'], 'value' => ['' => 'javascript:alert(1)']],
+            'item:9' => ['type' => ['' => 'link'], 'value' => ['' => 'https://github.com/x']],
+        ]);
+        $view = new PageView($content, 'en', Assets::load("$this->directory/asset-manifest.json", "$this->directory/hot", 'src/main.js'), 'https://example.test', 2026);
+
+        self::assertStringContainsString('href="#"', (string) $view->contactLink('item:8'));
+        self::assertStringContainsString('href="https://github.com/x"', (string) $view->contactLink('item:9'));
     }
 
     public function testOnTheLocalSiteTheProductSitesLinkToTheirLocalHosts(): void

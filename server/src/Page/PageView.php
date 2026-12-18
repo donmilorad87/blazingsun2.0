@@ -8,6 +8,7 @@ use BlazingSun\Api\Content\Content;
 use BlazingSun\Api\Content\Definitions;
 use BlazingSun\Api\Content\LongText;
 use BlazingSun\Api\Content\RichText;
+use BlazingSun\Api\Content\Validator;
 use Twig\Markup;
 
 /**
@@ -156,7 +157,8 @@ final readonly class PageView
         [$href, $external] = match ($type) {
             'phone' => ['tel:' . preg_replace('/[^0-9+]/', '', $value), false],
             'email' => ['mailto:' . $value, false],
-            default => [$value, true],
+            // Admin input, but a "javascript:" value would still run on click.
+            default => [Validator::isUrl($value) ? $value : '#', true],
         };
         // A phone number never wraps in the middle.
         $text = self::escape($type === 'phone' ? str_replace(' ', "\u{00A0}", $shown) : $shown);
