@@ -123,7 +123,7 @@ docker compose down -v     # stop AND delete the database volume (fresh start)
 | `npm run dev` | Vite dev server with hot reload at :5173; the page (PHP), `/api` and `/uploads` come from the Docker stack, which loads the JS/CSS from Vite while it runs |
 | `npm run build` | `vite build`, then `scripts/build-api.sh` copies the PHP API into `dist/api/` |
 | `npm run preview` | Serves `dist/` with Vite (frontend only) |
-| `npm run lint` | ESLint, then Stylelint, then html-validate (admin shell; the rendered page is validated in E2E) |
+| `npm run lint` | Every linter, as CI runs it: ESLint, Stylelint, html-validate (admin shell; the rendered page is validated in E2E), then `php -l` and PHPStan level 8 (needs PHP 8.5 and `server/vendor` on the host) |
 | `npm test` | Frontend unit tests (`node:test`) |
 | `npm run test:e2e` | Playwright E2E against `dist/` served by `scripts/e2e-server.sh` (PHP + the Docker MySQL, database `blazingsun_e2e`, wiped and re-seeded each run). Run `build` first |
 | `npm run check` | Frontend lint, unit, build, E2E |

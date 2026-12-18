@@ -75,27 +75,30 @@ jobs:
         id: install
         run: npm ci
 
-      - name: ESLint (JavaScript)
-        id: eslint
-        run: npx eslint . --max-warnings 0 | tee eslint.ci.log
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_mysql, gd
+          coverage: none
+          tools: composer:v2
 
-      - name: Stylelint (SCSS)
-        id: stylelint
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: npx stylelint "src/**/*.scss" | tee stylelint.ci.log
+      - name: Install PHP dependencies (PHPStan)
+        id: composer
+        working-directory: server
+        run: composer install --no-interaction --no-progress
 
-      - name: html-validate (HTML)
-        id: htmlvalidate
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: npx html-validate adminportal/index.html | tee htmlvalidate.ci.log # the public page is validated as rendered, in E2E (seo.spec.js)
+      # One command, the same as locally: ESLint, Stylelint, html-validate (adminportal; the public page is validated
+      # as rendered, in E2E seo.spec.js), php -l and PHPStan level 8.
+      - name: npm run lint
+        id: lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.composer.outcome == 'success' }}
+        run: npm run lint | tee lint.ci.log
 
       - name: Summary
         if: ${{ !cancelled() }}
         run: |
           echo "## 🔍 Lint" >> "$GITHUB_STEP_SUMMARY"
-          scripts/ci/summary.sh "ESLint" "${{ steps.eslint.outcome }}" eslint.ci.log
-          scripts/ci/summary.sh "Stylelint" "${{ steps.stylelint.outcome }}" stylelint.ci.log
-          scripts/ci/summary.sh "html-validate" "${{ steps.htmlvalidate.outcome }}" htmlvalidate.ci.log
+          scripts/ci/summary.sh "npm run lint (ESLint, Stylelint, html-validate, php -l, PHPStan)" "${{ steps.lint.outcome }}" lint.ci.log
 
   unit:
     name: 🧪 Unit tests
@@ -195,15 +198,6 @@ jobs:
           echo "unit=$(grep '^tests/Unit/' <<< "$files" | xargs)" >> "$GITHUB_OUTPUT"
           echo "integration=$(grep '^tests/Integration/' <<< "$files" | xargs)" >> "$GITHUB_OUTPUT"
 
-      - name: php -l (syntax)
-        id: syntax
-        run: composer lint | tee ../php-syntax.ci.log
-
-      - name: PHPStan (level 8)
-        id: phpstan
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: vendor/bin/phpstan analyse --no-progress --error-format=github | tee ../phpstan.ci.log
-
       - name: PHPUnit — unit
         id: unit
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.select.outputs.unit != '' }}
@@ -236,8 +230,6 @@ jobs:
         working-directory: .
         run: |
           echo "## 🐘 PHP API (PHP $(php -r 'echo PHP_VERSION;'), MySQL 26.10)" >> "$GITHUB_STEP_SUMMARY"
-          scripts/ci/summary.sh "php -l" "${{ steps.syntax.outcome }}" php-syntax.ci.log
-          scripts/ci/summary.sh "PHPStan (level 8)" "${{ steps.phpstan.outcome }}" phpstan.ci.log
           scripts/ci/summary.sh "PHPUnit — unit" "${{ steps.unit.outcome }}" php-unit.ci.log
           scripts/ci/summary.sh "API smoke test" "${{ steps.smoke.outcome }}" php-smoke.ci.log
           scripts/ci/summary.sh "PHPUnit — integration" "${{ steps.integration.outcome }}" php-integration.ci.log
