@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.16] - 2026-12-18
 ### Added
 - Remote Control page with downloads for Windows, macOS, Linux, Android and iPhone, and its version history.
 ### Changed
@@ -169,7 +171,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.15...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.16...HEAD
+[1.2.16]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.15...v1.2.16
 [1.2.15]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.14...v1.2.15
 [1.2.14]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.13...v1.2.14
 [1.2.13]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.12...v1.2.13
