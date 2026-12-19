@@ -205,6 +205,10 @@ The stream keeps nothing and replays nothing: a page **opens the stream first, t
 - **Rounds nobody watched** are settled by the next `GET state` and, every minute, by
   `server/bin/room-roulette-settle.php`, which the hub keepalive cron runs (`scripts/hub-keepalive.sh`).
 - A round's row exists once somebody bet on it or asked for its result at the throw.
+- **Requests at the same moment** are decided by the database, and `server/tests/Integration/RoomRaceTest.php`
+  races them for real (each request in a process and a connection of its own, let go together): two requests for one
+  round's result, or one and the settle cron, give one number and one payout; two bets of one account that together
+  cost more than its credits, or overfill a field, are not both taken; of two accounts reaching for one seat one sits.
 
 ## Live events
 

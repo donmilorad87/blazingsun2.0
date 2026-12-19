@@ -109,10 +109,11 @@ final readonly class RoomRouletteStore
     public function takeSeat(string $table, int $seat, int $userId, string $figure, int $now, int $expires): bool
     {
         assert($expires > $now && $seat >= 0, 'a seat that lives for a while');
-        // Each statement by itself (no transaction): the INSERT is the whole decision, and nothing can deadlock.
         $this->connection->execute('DELETE FROM room_roulette_seats WHERE expires_at <= ? AND ((table_key = ? AND seat = ?) OR user_id = ?)', [$now, $table, $seat, $userId]);
 
-        return $this->connection->execute('INSERT IGNORE INTO room_roulette_seats (table_key, seat, user_id, figure, expires_at) VALUES (?, ?, ?, ?, ?)', [$table, $seat, $userId, $figure, $expires]) === 1;
+        // The INSERT is the whole decision. A transaction of its own for the retry: two inserts that waited for the
+        // seat's row to go (its owner standing up at that moment) deadlock, and the database ends one of them.
+        return $this->connection->transaction(fn (): bool => $this->connection->execute('INSERT IGNORE INTO room_roulette_seats (table_key, seat, user_id, figure, expires_at) VALUES (?, ?, ?, ?, ?)', [$table, $seat, $userId, $figure, $expires]) === 1);
     }
 
     /** Keeps an account's seat until $expires. False: it has none (any more). */
