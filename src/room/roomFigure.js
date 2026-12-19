@@ -24,8 +24,8 @@ const GAIT = Object.freeze( { thigh: 0.6, knee: 0.35, arm: 0.5, bob: 0.02, seate
  * seated), its legs and arms (thick at the top, thin at the end), its hair (how wide, how far down the back).
  */
 const BUILDS = Object.freeze( {
-	male: { tone: [ 0.1, 0.3, 0.52 ], height: 1.8, hip: 0.93, knee: 0.5, shoulder: 0.25, waist: 0.175, hips: 0.18, hem: [ 0.19, 0.115, 0.1 ], flows: false, leg: [ 0.085, 0.06 ], legApart: 0.095, arm: [ 0.06, 0.045 ], hair: [ 0.118, 0.1 ] },
-	female: { tone: [ 0.62, 0.16, 0.4 ], height: 1.68, hip: 0.88, knee: 0.47, shoulder: 0.185, waist: 0.12, hips: 0.165, hem: [ 0.31, 0.2, 0.46 ], flows: true, leg: [ 0.062, 0.045 ], legApart: 0.08, arm: [ 0.045, 0.036 ], hair: [ 0.135, 0.5 ] },
+	male: { tone: [ 0.16, 0.42, 0.72 ], height: 1.8, hip: 0.93, knee: 0.5, shoulder: 0.25, waist: 0.175, hips: 0.18, hem: [ 0.19, 0.115, 0.1 ], flows: false, leg: [ 0.085, 0.06 ], legApart: 0.095, arm: [ 0.06, 0.045 ], hair: [ 0.118, 0.1 ] },
+	female: { tone: [ 0.82, 0.24, 0.5 ], height: 1.68, hip: 0.88, knee: 0.47, shoulder: 0.185, waist: 0.12, hips: 0.165, hem: [ 0.31, 0.2, 0.46 ], flows: true, leg: [ 0.062, 0.045 ], legApart: 0.08, arm: [ 0.045, 0.036 ], hair: [ 0.135, 0.5 ] },
 } );
 
 /** A solid between two levels, each [y, half width, half depth], round x and z. */

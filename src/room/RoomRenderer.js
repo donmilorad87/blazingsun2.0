@@ -1,9 +1,14 @@
 // Draws the hall of roulettes with plain WebGL (2, or 1 where that is all there is), no library: one program, the
-// hall in one draw call, and for each of the four tables its cabinet, its turning wheel and, last, its glass dome.
+// hall in one draw call, for each of the four tables its cabinet and its turning wheel, everybody in the hall in one
+// more (their vertices are written anew for every picture: `crowd`), and last the tables' glass domes.
 // What a surface is made of comes with its vertices (KIND), so nothing is switched between the draw calls but a
 // table's place, its wheel's turn and its strip of the atlas of pictures.
 import { ATLAS, CEILING_GRID, KIND, STRIDE, domeMesh, hallMesh, tableMesh, wheelMesh } from './roomGeometry.js';
 import { HALL, TABLE, TABLES } from './roomData.js';
+import { FIGURE_INDICES, FIGURE_MESHES, FIGURE_VERTICES } from './roomFigure.js';
+import { MAX_PEOPLE } from './RoomPeople.js';
+
+const CROWD = MAX_PEOPLE + 1; // the others and oneself
 
 const number = ( value ) => value.toFixed( 4 ); // a number as GLSL wants it (never "6" for a float)
 
@@ -162,6 +167,10 @@ export class RoomRenderer {
 		gl.useProgram( this.program );
 		const { hall, table, wheel, dome } = { hall: hallMesh(), table: tableMesh(), wheel: wheelMesh(), dome: domeMesh() };
 		this.shapes = { hall: this.#shape( hall ), table: this.#shape( table ), wheel: this.#shape( wheel ), dome: this.#shape( dome ) };
+		// Everybody's vertices: whoever places the people writes them here (roomFigure's poseFigure) before a picture.
+		this.crowd = new Float32Array( CROWD * FIGURE_VERTICES * STRIDE );
+		this.shapes.crowd = this.#crowd();
+		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 		this.attributes = [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ].map( ( [ name, size, offset ] ) => {
 			const location = gl.getAttribLocation( this.program, name );
 			gl.enableVertexAttribArray( location );
@@ -182,8 +191,9 @@ export class RoomRenderer {
 	 * @param {Float32Array} viewProjection the camera's matrix
 	 * @param {number[]} eye where the camera is
 	 * @param {Float32Array} turns how far each table's wheel has turned (radians)
+	 * @param {number} [people] how many people are written into `crowd`
 	 */
-	render( viewProjection, eye, turns ) {
+	render( viewProjection, eye, turns, people = 0 ) {
 		const { gl, canvas, uniforms, shapes } = this;
 		gl.viewport( 0, 0, canvas.width, canvas.height );
 		gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
@@ -193,6 +203,9 @@ export class RoomRenderer {
 		for ( let index = 0; index < TABLES.length; index++ ) {
 			this.#draw( shapes.table, TABLES[ index ].x, TABLES[ index ].z, 0, index );
 			this.#draw( shapes.wheel, TABLES[ index ].x, TABLES[ index ].z, turns[ index ], index );
+		}
+		if ( people > 0 ) {
+			this.#people( Math.min( people, CROWD ) );
 		}
 		gl.enable( gl.BLEND );
 		gl.depthMask( false );
@@ -215,6 +228,36 @@ export class RoomRenderer {
 			gl.vertexAttribPointer( location, size, gl.FLOAT, false, STRIDE * 4, offset );
 		}
 		gl.drawElements( gl.TRIANGLES, shape.count, gl.UNSIGNED_SHORT, 0 );
+	}
+
+	/** Sends the people's vertices of this picture and draws them. */
+	#people( count ) {
+		const { gl, shapes, crowd } = this;
+		gl.bindBuffer( gl.ARRAY_BUFFER, shapes.crowd.vertices );
+		if ( this.second ) {
+			gl.bufferSubData( gl.ARRAY_BUFFER, 0, crowd, 0, count * FIGURE_VERTICES * STRIDE );
+		} else {
+			gl.bufferSubData( gl.ARRAY_BUFFER, 0, crowd ); // WebGL 1 sends an array whole
+		}
+		shapes.crowd.count = count * FIGURE_INDICES;
+		this.#draw( shapes.crowd, 0, 0, 0, 0 );
+	}
+
+	/** Room for everybody's vertices, and the figure's indices once for each of them. */
+	#crowd() {
+		const { gl } = this;
+		const indices = new Uint16Array( CROWD * FIGURE_INDICES );
+		for ( let person = 0; person < CROWD; person++ ) {
+			for ( let index = 0; index < FIGURE_INDICES; index++ ) {
+				indices[ person * FIGURE_INDICES + index ] = person * FIGURE_VERTICES + FIGURE_MESHES.male.indices[ index ];
+			}
+		}
+		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), count: 0 };
+		gl.bindBuffer( gl.ARRAY_BUFFER, buffers.vertices );
+		gl.bufferData( gl.ARRAY_BUFFER, this.crowd, gl.DYNAMIC_DRAW );
+		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, buffers.indices );
+		gl.bufferData( gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW );
+		return buffers;
 	}
 
 	#shape( { vertices, indices } ) {

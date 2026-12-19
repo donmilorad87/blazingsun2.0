@@ -2,6 +2,8 @@
   The hall of roulettes, the whole page at /games/roulette-room/: a 3D hall (plain WebGL, src/room) with four
   electronic roulettes of eight seats each. Like the roulette's tables it is a document of its own, without the site
   around it; it is not linked from any menu yet. The wheels' pockets come from RouletteGame, as the tables get them.
+  A logged-in account (user_id) walks the hall as a figure (src/room/RoomPlayer.js) and gets the controls for it;
+  a visitor looks round with the free camera.
 #}
 {% set game = 'BlazingSun\\Api\\Space\\RouletteGame::' %}
 {% set wheels = { french: constant(game ~ 'EUROPEAN_WHEEL'), american: constant(game ~ 'WHEEL'), triple: constant(game ~ 'TRIPLE_WHEEL'), mini: constant(game ~ 'MINI_WHEEL') } %}
@@ -19,16 +21,36 @@
 </head>
 <body data-space-page="{{ page }}" data-space-address="{{ address }}">
 {% include 'space/roulette-loading.html.twig' with { label: 'Opening the hall' } %}
-<main class="roulette-room" data-roulette-room data-wheels="{{ wheels|json_encode }}">
+<main class="roulette-room" data-roulette-room data-user-id="{{ user_id }}" data-wheels="{{ wheels|json_encode }}">
 	<header class="roulette-room__bar">
 		<a class="roulette-room__back" href="../">&larr; All games</a>
 		<h1 class="roulette-room__title">Roulette Room</h1>
+{% if user_id %}
+		<fieldset class="roulette-room__figure" data-room-figure>
+			<legend class="roulette-room__figure-title">Your figure</legend>
+			<span class="roulette-room__figure-hint" aria-hidden="true">Figure</span>
+			<label class="roulette-room__choice"><input type="radio" name="figure" value="male" checked> Man</label>
+			<label class="roulette-room__choice"><input type="radio" name="figure" value="female"> Woman</label>
+		</fieldset>
+{% else %}
+		<p class="roulette-room__login"><a href="/login/?next={{ address }}">Log in</a> to walk the hall and take a seat.</p>
+{% endif %}
 	</header>
-	<canvas class="roulette-room__canvas" data-room-canvas tabindex="0" role="application" aria-label="The roulette hall in 3D. Walk with the arrow keys or W, A, S and D." aria-describedby="roulette-room-about">
+	<canvas class="roulette-room__canvas" data-room-canvas tabindex="0" role="application" aria-label="The roulette hall in 3D. Walk with the arrow keys or W, A, S and D{% if user_id %}; E sits down on a stool, Escape stands up{% endif %}." aria-describedby="roulette-room-about">
 		A hall with four roulette tables, drawn in 3D. This browser cannot show it; the tables are described below.
 	</canvas>
+{% if user_id %}
+	<div class="roulette-room__names" data-room-names aria-hidden="true"></div>
+	<section class="roulette-room__seat" aria-label="Your seat">
+		<p class="roulette-room__message" data-room-message role="status" aria-live="polite"></p>
+		<button class="roulette-room__act" type="button" data-room-sit hidden>Sit down</button>
+		<button class="roulette-room__act" type="button" data-room-stand hidden>Stand up</button>
+	</section>
+	<div class="roulette-room__stick" data-room-stick aria-hidden="true"><span class="roulette-room__knob" data-room-knob></span></div>
+	<ul class="roulette-room__people" data-room-people aria-label="People in the hall"></ul>
+{% endif %}
 	<p class="roulette-room__status" data-room-status role="status" aria-live="polite" hidden></p>
-	<nav class="roulette-room__views" data-room-views aria-label="Views of the hall"></nav>
+	<nav class="roulette-room__views" data-room-views aria-label="{{ user_id ? 'Go to' : 'Views of the hall' }}"></nav>
 	<details class="roulette-room__about">
 		<summary class="roulette-room__about-title">About this hall</summary>
 		<div id="roulette-room-about">
@@ -39,7 +61,12 @@
 				<li>Triple Zero Roulette: 0, 00 and 000, 39 pockets.</li>
 				<li>Mini Roulette: 0 to 12, 13 pockets.</li>
 			</ul>
+{% if user_id %}
+			<p>You are in the hall as a figure, a man or a woman as chosen at the top; the others who are here walk and sit round you with their names over their heads. With the hall in focus: the up and down arrows or W and S walk, A and D step sideways, the left and right arrows or Q turn. Dragging looks round; on a touch screen the round stick at the bottom walks. The buttons at the bottom put you in front of a table or back at the entrance.</p>
+			<p>Next to a free stool, E or the Sit down button takes the seat; Escape or the Stand up button gives it up again.</p>
+{% else %}
 			<p>The buttons at the bottom fly to a table or back to the whole hall. With the hall in focus: the arrow keys or W and S walk, A and D step sideways, the left and right arrows or Q and E turn, Page Up and Page Down or R and F rise and sink. Dragging looks round.</p>
+{% endif %}
 		</div>
 	</details>
 </main>

@@ -1,7 +1,9 @@
 // The hall of roulettes on its page: it finds its parts in the page's markup (the canvas, the row of views, the
 // status line), draws the hall on every frame and lets one walk through it with the keyboard, the pointer or the
 // buttons of the views. Each table's wheel is addressable: spinTo() starts its spin at a moment of the clock.
+// A logged-in account ([data-user-id]) is in the hall as a figure: RoomPlayer walks it, and the camera follows.
 import { FreeCamera } from './FreeCamera.js';
+import { RoomPlayer } from './RoomPlayer.js';
 import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
 import { TABLES } from './roomData.js';
 import { drawAtlas } from './roomTextures.js';
@@ -51,7 +53,12 @@ export class RoomApp {
 		this.drawn = false;
 		this.#buildViews();
 		this.atlas = drawAtlas( wheels );
+		this.player = null; // the account's figure in the hall; visitors fly the camera freely
 		if ( this.#startRenderer() ) {
+			const id = Number( root.dataset.userId );
+			if ( Number.isInteger( id ) && id > 0 ) {
+				this.player = new RoomPlayer( this, id );
+			}
 			this.#listen();
 			this.#resize();
 			this.frame = requestAnimationFrame( this.#tick );
@@ -77,15 +84,16 @@ export class RoomApp {
 		return this.spins[ table.index ];
 	}
 
-	/** Flies to a view by its name (hall, or a table's key). */
+	/** Flies to a view by its name (hall, or a table's key); a player's figure is put there instead. */
 	view( name ) {
 		const view = VIEWS.find( ( candidate ) => candidate.name === name );
-		if ( ! view ) {
+		if ( ! view || ( this.player && ! this.player.goTo( name ) ) ) {
 			return;
 		}
-		if ( this.calm ) {
+		// A player's camera follows the figure by itself.
+		if ( ! this.player && this.calm ) {
 			this.camera.place( view );
-		} else {
+		} else if ( ! this.player ) {
 			this.camera.flyTo( view );
 		}
 		for ( const button of this.views.querySelectorAll( 'button' ) ) {
@@ -96,6 +104,7 @@ export class RoomApp {
 	/** Stops drawing and listening (the page is left). */
 	destroy() {
 		cancelAnimationFrame( this.frame );
+		this.player?.destroy();
 		this.observer?.disconnect();
 		this.listeners?.abort();
 	}
@@ -136,7 +145,14 @@ export class RoomApp {
 		const { signal } = this.listeners;
 		const press = ( event, down ) => {
 			const key = KEYS[ event.code ];
-			if ( ! key || event.ctrlKey || event.metaKey || event.altKey ) {
+			if ( event.ctrlKey || event.metaKey || event.altKey ) {
+				return; // the browser's own shortcuts
+			}
+			if ( this.player?.key( event, down ) ) {
+				event.preventDefault();
+				return;
+			}
+			if ( ! key ) {
 				return;
 			}
 			event.preventDefault(); // the arrows walk; they do not scroll the page
@@ -184,6 +200,9 @@ export class RoomApp {
 	#resize() {
 		const { canvas } = this;
 		const ratio = Math.min( window.devicePixelRatio || 1, MAX_PIXEL_RATIO );
+		// In CSS pixels, for what is laid over the picture (the names).
+		this.width = canvas.clientWidth;
+		this.height = canvas.clientHeight;
 		const [ width, height ] = [ Math.max( 1, Math.round( canvas.clientWidth * ratio ) ), Math.max( 1, Math.round( canvas.clientHeight * ratio ) ) ];
 		if ( canvas.width !== width || canvas.height !== height ) {
 			canvas.width = width;
@@ -195,7 +214,11 @@ export class RoomApp {
 		const { camera, canvas, spins, turns } = this;
 		const seconds = Math.min( 0.1, ( ms - ( this.lastMs || ms ) ) / 1000 );
 		this.lastMs = ms;
-		camera.move( this.keys, seconds );
+		if ( this.player ) {
+			this.player.step( seconds, this.keys );
+		} else {
+			camera.move( this.keys, seconds );
+		}
 		camera.step( seconds );
 		const now = this.now();
 		for ( let index = 0; index < turns.length; index++ ) {
@@ -203,7 +226,9 @@ export class RoomApp {
 			const spinning = spins[ index ] !== null && now < spins[ index ].endMs;
 			turns[ index ] = this.calm && ! spinning ? 0 : wheelTurn( now, spins[ index ] ) % TURN;
 		}
-		this.renderer.render( camera.viewProjection( canvas.width / canvas.height ), camera.position, turns );
+		const matrix = camera.viewProjection( canvas.width / canvas.height );
+		this.player?.names( matrix, this.width, this.height );
+		this.renderer.render( matrix, camera.position, turns, this.player ? this.player.count : 0 );
 		if ( ! this.drawn ) {
 			this.drawn = true;
 			this.onFirstFrame();

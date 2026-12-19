@@ -1,0 +1,443 @@
+// The player in the hall of roulettes: one's own figure (walked with the keys or the on-screen stick, followed by the
+// camera), everybody else as the hall's live events tell of them, the names over their heads, and sitting down on a
+// stool and standing up again. RoomApp makes it for a logged-in account and calls step() and names() every frame.
+//
+// For what is built on a seat (the betting terminal), the page's [data-roulette-room] hears
+//   'roulette-room:seated'  detail: { table, seat }  (the table's key as the API names it, the seat 0–7)
+//   'roulette-room:stood'
+// and carries data-seated="<table key>" meanwhile; `link` (RoomLink) passes on the state and every event of the hall.
+import { SEATS, TABLES } from './roomData.js';
+import { FIGURES, FIGURE_MESHES, poseFigure } from './roomFigure.js';
+import { MoveThrottle, RoomLink } from './RoomLink.js';
+import { RoomPeople } from './RoomPeople.js';
+import { WALKER, nearestSeat, stride, walk, wrapAngle } from './roomWalk.js';
+
+const FIGURE_KEY = 'roulette-room-figure'; // localStorage: the figure chosen last
+const ENTRANCE = { x: 0, z: 13, spread: 3 }; // where one comes in: somewhere along the wall, not all on one spot
+const FRONT = 2.95; // a view's button puts one this far in front of its table's axis: within reach of a stool
+const FOLLOW = { behind: 4.8, height: 2.75, pitch: -0.3 }; // the camera behind a walker
+const EYES = { height: 1.62, forward: 0.1, pitch: -0.55 }; // seated: one's own eyes, looking down at the terminal
+const BEHIND_STOOL = 0.75; // where one stands up to: behind the stool, clear of it
+const NAME_HEIGHT = { walking: 1.95, seated: 1.72 };
+const TIDY_MS = 1000; // how often the silent are let go and the list of people is written anew
+const NO_SEAT = -1;
+const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
+const tableOf = ( seat ) => TABLES.find( ( { key } ) => key === seat.table );
+const STEP = new Float32Array( 2 );
+const PLACE = new Float64Array( 2 );
+
+/** The figure chosen last time, or the first one. */
+function rememberedFigure() {
+	try {
+		const figure = localStorage.getItem( FIGURE_KEY );
+		return FIGURES.includes( figure ) ? figure : FIGURES[ 0 ];
+	} catch ( error ) {
+		console.warn( '[Roulette room] the chosen figure could not be read:', error );
+		return FIGURES[ 0 ];
+	}
+}
+
+export class RoomPlayer {
+	/**
+	 * @param {RoomApp} app the hall (its root, canvas, camera, renderer and status line)
+	 * @param {number} id the account's id, as the hall's events carry it
+	 */
+	constructor( app, id ) {
+		this.app = app;
+		const find = ( name ) => app.root.querySelector( `[data-room-${ name }]` );
+		this.parts = { figure: find( 'figure' ), message: find( 'message' ), sit: find( 'sit' ), stand: find( 'stand' ), stick: find( 'stick' ), knob: find( 'knob' ), names: find( 'names' ), people: find( 'people' ) };
+		if ( Object.values( this.parts ).includes( null ) ) {
+			throw new Error( 'the hall\'s page is missing a part of the player\'s controls' );
+		}
+		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure() };
+		this.people = new RoomPeople( id );
+		this.link = new RoomLink();
+		this.throttle = new MoveThrottle();
+		this.stick = { forward: 0, right: 0 };
+		this.view = { position: [ 0, FOLLOW.height, 0 ], yaw: 0, pitch: FOLLOW.pitch }; // the camera's place, written anew every frame
+		this.labels = new Map(); // id => the name over that person's head
+		this.count = 0; // how many people are written into the renderer's vertices
+		this.busy = false; // a sit or stand is being asked
+		this.sending = false; // a move is being told
+		this.offered = NO_SEAT; // the stool the prompt is about
+		this.holder = 0; // and who sits on it
+		this.tidiedMs = 0;
+		this.listed = -1; // the people's version the list shows
+		app.camera.place( { position: [ this.me.x, FOLLOW.height, this.me.z + FOLLOW.behind ], yaw: 0, pitch: FOLLOW.pitch } );
+		this.#listen();
+		this.link.open();
+	}
+
+	/**
+	 * A key of the hall that is the player's own: E sits down, Escape stands up.
+	 *
+	 * @return {boolean} whether it was one
+	 */
+	key( event, down ) {
+		if ( event.code !== 'KeyE' && ! ( event.code === 'Escape' && this.me.seat ) ) {
+			return false;
+		}
+		if ( down && ! event.repeat ) {
+			( event.code === 'KeyE' ? this.sit() : this.stand() );
+		}
+		return true;
+	}
+
+	/**
+	 * A view's button: the figure is put in front of that table (or back at the entrance), looking at it.
+	 *
+	 * @return {boolean} whether it went (not from a seat)
+	 */
+	goTo( name ) {
+		const { me, app } = this;
+		if ( me.seat ) {
+			this.#say( 'Stand up first to walk somewhere else.' );
+			return false;
+		}
+		const table = TABLES.find( ( { key } ) => key === name );
+		me.x = table ? table.x : ENTRANCE.x;
+		me.z = table ? table.z + FRONT : ENTRANCE.z;
+		app.camera.yaw = 0;
+		app.camera.pitch = FOLLOW.pitch;
+		return true;
+	}
+
+	/** Sits down on the stool within reach, if it is free. */
+	async sit() {
+		const { me } = this;
+		const index = nearestSeat( me.x, me.z );
+		if ( this.busy || me.seat || index < 0 || this.people.takenBy( index ) ) {
+			return;
+		}
+		this.busy = true;
+		try {
+			await this.link.sit( SEATS[ index ].table, SEATS[ index ].seat, me.figure );
+			this.#seated( SEATS[ index ] );
+		} catch ( error ) {
+			console.warn( '[Roulette room] the seat was refused:', error );
+			this.#say( error.message ); // the server's own words: "This seat is taken."
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** Stands up from the seat. */
+	async stand() {
+		if ( this.busy || ! this.me.seat ) {
+			return;
+		}
+		this.busy = true;
+		try {
+			await this.link.stand();
+			this.#stood( '' );
+		} catch ( error ) {
+			console.warn( '[Roulette room] standing up was refused:', error );
+			this.#say( error.message );
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/**
+	 * One frame: walks, brings the others along, tells the server, and writes everybody into the renderer's vertices
+	 * (`count` of them).
+	 *
+	 * @param {number} seconds since the last frame
+	 * @param {{forward: number, right: number, turn: number}} keys what is pressed
+	 */
+	step( seconds, keys ) {
+		const now = performance.now();
+		if ( ! this.me.seat ) {
+			this.#walk( seconds, keys );
+			this.#offer();
+		}
+		this.people.step( seconds );
+		if ( now - this.tidiedMs >= TIDY_MS ) {
+			this.tidiedMs = now;
+			this.#tidy( now );
+		}
+		this.#report( now );
+		this.#draw();
+	}
+
+	/**
+	 * Puts every name over its head, for the picture the camera's matrix draws.
+	 *
+	 * @param {Float32Array} matrix the camera's view and projection
+	 * @param {number} width the canvas in CSS pixels
+	 * @param {number} height
+	 */
+	names( matrix, width, height ) {
+		const { list } = this.people;
+		for ( let index = 0; index < list.length; index++ ) {
+			const person = list[ index ];
+			const x = person.seat ? person.seat.x : person.x;
+			const y = person.seat ? NAME_HEIGHT.seated : NAME_HEIGHT.walking;
+			const z = person.seat ? person.seat.z : person.z;
+			const depth = matrix[ 3 ] * x + matrix[ 7 ] * y + matrix[ 11 ] * z + matrix[ 15 ];
+			// Behind the camera or too far to read: no name.
+			const shown = depth > 0.5 && depth < 30;
+			const left = shown ? Math.round( ( ( matrix[ 0 ] * x + matrix[ 4 ] * y + matrix[ 8 ] * z + matrix[ 12 ] ) / depth + 1 ) / 2 * width ) : -1;
+			const top = shown ? Math.round( ( 1 - ( matrix[ 1 ] * x + matrix[ 5 ] * y + matrix[ 9 ] * z + matrix[ 13 ] ) / depth ) / 2 * height ) : -1;
+			if ( left !== person.left || top !== person.top ) {
+				person.left = left;
+				person.top = top;
+				this.#label( person, shown, left, top );
+			}
+		}
+	}
+
+	/** Stops listening and asking (the page is left). */
+	destroy() {
+		this.link.close();
+		this.listeners.abort();
+	}
+
+	#label( person, shown, left, top ) {
+		let label = this.labels.get( person.id );
+		if ( ! label ) {
+			label = Object.assign( document.createElement( 'span' ), { className: 'roulette-room__name' } );
+			this.labels.set( person.id, label );
+			this.parts.names.append( label );
+		}
+		if ( label.textContent !== person.nick ) {
+			label.textContent = person.nick; // as text, never as markup: a name is whatever its owner typed
+		}
+		label.hidden = ! shown;
+		label.style.transform = `translate(${ left }px, ${ top }px) translate(-50%, -100%)`;
+	}
+
+	#walk( seconds, keys ) {
+		const { me, view } = this;
+		const { camera } = this.app;
+		if ( keys.turn !== 0 ) {
+			camera.lookBy( keys.turn * WALKER.turn * seconds, 0 );
+		}
+		stride( STEP, clamp( keys.forward + this.stick.forward, -1, 1 ), clamp( keys.right + this.stick.right, -1, 1 ), camera.yaw, WALKER.speed * seconds );
+		walk( PLACE, me.x, me.z, STEP[ 0 ], STEP[ 1 ] );
+		const walked = Math.hypot( PLACE[ 0 ] - me.x, PLACE[ 1 ] - me.z );
+		me.x = PLACE[ 0 ];
+		me.z = PLACE[ 1 ];
+		me.dir = wrapAngle( camera.yaw );
+		me.phase += walked * WALKER.cadence;
+		me.pace += ( ( walked > 0 ? 1 : 0 ) - me.pace ) * Math.min( 1, seconds * 10 );
+		// The camera stays behind the figure, looking where it looks.
+		view.position[ 0 ] = me.x - Math.sin( camera.yaw ) * FOLLOW.behind;
+		view.position[ 2 ] = me.z + Math.cos( camera.yaw ) * FOLLOW.behind;
+		view.yaw = camera.yaw;
+		view.pitch = camera.pitch;
+		camera.place( view );
+	}
+
+	/** The prompt for the stool within reach: to sit down, or who has it. Written only when it changes. */
+	#offer() {
+		const index = nearestSeat( this.me.x, this.me.z );
+		const holder = index < 0 ? 0 : ( this.people.takenBy( index )?.id ?? 0 );
+		if ( index === this.offered && holder === this.holder ) {
+			return;
+		}
+		this.offered = index;
+		this.holder = holder;
+		this.parts.sit.hidden = index < 0 || holder !== 0;
+		if ( index < 0 ) {
+			this.#say( '' );
+		} else if ( holder !== 0 ) {
+			this.#say( `This seat is taken by ${ this.people.takenBy( index ).nick || 'another player' }.` );
+		} else {
+			this.#say( `Press E to sit at ${ tableOf( SEATS[ index ] ).name }, seat ${ SEATS[ index ].seat + 1 }.` );
+		}
+	}
+
+	#say( message ) {
+		this.parts.message.textContent = message;
+	}
+
+	/** The seat is mine: the figure sits, the camera goes to its eyes, and whoever listens is told. */
+	#seated( seat ) {
+		const { parts, app } = this;
+		Object.assign( this.me, { seat, x: seat.x - seat.facing[ 0 ] * BEHIND_STOOL, z: seat.z - seat.facing[ 1 ] * BEHIND_STOOL } );
+		this.offered = NO_SEAT;
+		const view = { position: [ seat.x + seat.facing[ 0 ] * EYES.forward, EYES.height, seat.z + seat.facing[ 1 ] * EYES.forward ], yaw: seat.yaw, pitch: EYES.pitch };
+		if ( app.calm ) {
+			app.camera.place( view );
+		} else {
+			app.camera.flyTo( view );
+		}
+		const fromButton = document.activeElement === parts.sit;
+		parts.sit.hidden = true;
+		parts.stand.hidden = false;
+		if ( fromButton ) {
+			parts.stand.focus();
+		}
+		this.#say( `You sit at ${ tableOf( seat ).name }, seat ${ seat.seat + 1 }. Press Escape to stand up.` );
+		this.throttle.reset(); // the seat's first heartbeat goes at once
+		app.root.dataset.seated = seat.table;
+		app.root.dispatchEvent( new CustomEvent( 'roulette-room:seated', { detail: { table: seat.table, seat: seat.seat } } ) );
+	}
+
+	/** The seat is given up (asked for, or the server let it go): the figure stands behind its stool. */
+	#stood( message ) {
+		const { parts, app } = this;
+		if ( ! this.me.seat ) {
+			return;
+		}
+		this.me.seat = null;
+		app.camera.pitch = FOLLOW.pitch;
+		const fromButton = document.activeElement === parts.stand;
+		parts.stand.hidden = true;
+		if ( fromButton ) {
+			app.canvas.focus();
+		}
+		this.#say( message );
+		this.throttle.reset();
+		delete app.root.dataset.seated;
+		app.root.dispatchEvent( new CustomEvent( 'roulette-room:stood' ) );
+	}
+
+	/** Tells the server where the figure is: while it walks, and now and then when it is still (see MoveThrottle). */
+	#report( now ) {
+		const { me } = this;
+		const x = me.seat ? me.seat.x : me.x;
+		const z = me.seat ? me.seat.z : me.z;
+		const dir = me.seat ? wrapAngle( me.seat.yaw ) : me.dir;
+		if ( this.sending || ! this.throttle.due( now, x, z, dir ) ) {
+			return;
+		}
+		this.throttle.sent( now, x, z, dir );
+		this.sending = true;
+		this.link.move( x, z, dir, me.figure ).then( ( { seated } ) => {
+			if ( seated === false && ! this.busy ) {
+				this.#stood( 'Your seat is free again: the hall did not hear from you for too long.' );
+			}
+		}, ( error ) => console.warn( '[Roulette room] a move was not taken:', error ) ).finally( () => {
+			this.sending = false;
+		} );
+	}
+
+	#draw() {
+		const { me } = this;
+		const { crowd } = this.app.renderer;
+		const { list } = this.people;
+		let count = 0;
+		// Seated, one looks out of one's own eyes: no figure of one's own in the way.
+		if ( ! me.seat ) {
+			poseFigure( crowd, count++, FIGURE_MESHES[ me.figure ], me );
+		}
+		for ( let index = 0; index < list.length; index++ ) {
+			poseFigure( crowd, count++, FIGURE_MESHES[ list[ index ].figure ], list[ index ] );
+		}
+		this.count = count;
+	}
+
+	/** Once a second: who was silent for too long goes, with their name, and the list of people is brought up to date. */
+	#tidy( now ) {
+		const { people, labels, parts } = this;
+		people.prune( now );
+		for ( const [ id, label ] of labels ) {
+			if ( ! people.byId.has( id ) ) {
+				label.remove();
+				labels.delete( id );
+			}
+		}
+		if ( people.version === this.listed ) {
+			return;
+		}
+		this.listed = people.version;
+		parts.people.replaceChildren( ...people.list.map( ( person ) => {
+			const where = person.seat ? `sits at ${ tableOf( person.seat ).name }, seat ${ person.seat.seat + 1 }` : 'walks in the hall';
+			const item = Object.assign( document.createElement( 'li' ), { textContent: `${ person.nick }: ${ where }` } );
+			item.dataset.person = person.id;
+			item.dataset.at = `${ person.tx.toFixed( 2 ) },${ person.tz.toFixed( 2 ) }`;
+			return item;
+		} ) );
+	}
+
+	/** The state as the server has it: everybody's seats, and my own (taken in another window, or let go). */
+	#state( state ) {
+		this.people.seated( state.tables, performance.now() );
+		const mine = state.me?.seat ? SEATS.find( ( { table, seat } ) => table === state.me.seat.table && seat === state.me.seat.seat ) : null;
+		if ( this.busy || ( mine ?? null ) === this.me.seat ) {
+			return;
+		}
+		if ( mine ) {
+			this.#seated( mine );
+		} else {
+			this.#stood( 'Your seat is free again.' );
+		}
+	}
+
+	/** The live stream was refused: said in words (and tried again, but for a session that ended). */
+	#offline( status ) {
+		const { status: line } = this.app;
+		if ( status === 401 ) {
+			const login = Object.assign( document.createElement( 'a' ), { href: `/login/?next=${ window.location.pathname }`, textContent: 'Log in' } );
+			line.replaceChildren( 'You are not logged in any more. ', login, ' to walk the hall and take a seat.' );
+		} else if ( status === 409 ) {
+			line.textContent = 'The hall is full. You can look round; a place is asked for again every few seconds.';
+		} else {
+			line.textContent = 'The hall\'s live connection is down: the other players are not shown for now. It is tried again every few seconds.';
+		}
+		line.hidden = false;
+	}
+
+	#listen() {
+		const { parts, link, me } = this;
+		this.listeners = new AbortController();
+		const { signal } = this.listeners;
+		link.addEventListener( 'state', ( { detail } ) => this.#state( detail ), { signal } );
+		link.addEventListener( 'event', ( { detail } ) => this.people.hear( detail, performance.now() ), { signal } );
+		link.addEventListener( 'offline', ( { detail } ) => this.#offline( detail.status ), { signal } );
+		link.addEventListener( 'live', () => {
+			this.app.status.hidden = true;
+		}, { signal } );
+		parts.sit.addEventListener( 'click', () => this.sit(), { signal } );
+		parts.stand.addEventListener( 'click', () => this.stand(), { signal } );
+		// The figure: the one chosen last time is marked; another is worn at once and remembered.
+		for ( const choice of parts.figure.querySelectorAll( 'input' ) ) {
+			choice.checked = choice.value === me.figure;
+		}
+		parts.figure.addEventListener( 'change', ( { target } ) => {
+			if ( ! FIGURES.includes( target.value ) ) {
+				return;
+			}
+			me.figure = target.value;
+			this.throttle.reset();
+			try {
+				localStorage.setItem( FIGURE_KEY, me.figure );
+			} catch ( error ) {
+				console.warn( '[Roulette room] the chosen figure could not be remembered:', error );
+			}
+		}, { signal } );
+		this.#listenToStick( signal );
+	}
+
+	/** The on-screen stick of touch screens: pushed from its middle, it walks that way. */
+	#listenToStick( signal ) {
+		const { stick, knob } = this.parts;
+		let held = null;
+		const push = ( event ) => {
+			if ( event.pointerId !== held ) {
+				return;
+			}
+			const box = stick.getBoundingClientRect();
+			const reach = box.width / 2;
+			const right = clamp( ( event.clientX - box.left - reach ) / reach, -1, 1 );
+			const forward = clamp( ( box.top + reach - event.clientY ) / reach, -1, 1 );
+			Object.assign( this.stick, { forward, right } );
+			knob.style.transform = `translate(${ Math.round( right * reach * 0.6 ) }px, ${ Math.round( -forward * reach * 0.6 ) }px)`;
+		};
+		const release = () => {
+			held = null;
+			Object.assign( this.stick, { forward: 0, right: 0 } );
+			knob.style.transform = '';
+		};
+		stick.addEventListener( 'pointerdown', ( event ) => {
+			held = event.pointerId;
+			stick.setPointerCapture( held );
+			push( event );
+		}, { signal } );
+		stick.addEventListener( 'pointermove', push, { signal } );
+		stick.addEventListener( 'pointerup', release, { signal } );
+		stick.addEventListener( 'pointercancel', release, { signal } );
+	}
+}

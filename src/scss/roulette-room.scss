@@ -32,6 +32,7 @@ body {
 	inset: 0;
 	display: grid;
 	grid-template-rows: auto 1fr auto;
+	grid-template-columns: minmax(0, 1fr); // one column: what shares the middle row lies in it, each at its own edge
 
 	// What lies over the hall lets the pointer through to it, except its own controls.
 	pointer-events: none;
@@ -74,7 +75,9 @@ body {
 	}
 
 	&__back,
-	&__view {
+	&__view,
+	&__choice,
+	&__act {
 		@include glass-small;
 
 		--glass-pattern: var(--button-pattern);
@@ -97,12 +100,159 @@ body {
 		}
 	}
 
-	// The view one is at (or flying to): the one golden button.
+	// The view one is at (or flying to), the figure one wears, and what one can do at a stool: the golden buttons.
+	&__choice:has(:checked),
+	&__act,
 	&__view[aria-pressed="true"] {
 		border-color: transparent;
 		background: var(--btn-primary-bg);
 		box-shadow: var(--btn-primary-shadow);
 		color: var(--btn-primary-text);
+	}
+
+	// The player's figure: two choices in the bar, at its far end.
+	&__figure {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+		min-width: 0;
+		margin: 0 0 0 auto;
+		padding: 0;
+		border: 0;
+	}
+
+	// Read out with the choices; the word beside them says the same to the eye.
+	&__figure-title {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	&__figure-hint {
+		font-weight: 600;
+		text-shadow: 0 2px 12px var(--bg);
+	}
+
+	&__choice {
+		gap: 8px;
+		padding: 0 14px;
+
+		input {
+			margin: 0;
+			accent-color: var(--btn-primary-text);
+		}
+	}
+
+	&__login {
+		margin: 0 0 0 auto;
+		padding: 8px 16px;
+		border-radius: 999px;
+		background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+		color: var(--copy);
+		pointer-events: auto;
+
+		a {
+			color: var(--gold);
+			font-weight: 750;
+		}
+	}
+
+	// The names over the heads: laid over the picture, each moved to its head on every frame.
+	&__names {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+	}
+
+	&__name {
+		position: absolute;
+		top: 0;
+		left: 0;
+		max-width: 16ch;
+		padding: 1px 8px;
+		overflow: hidden;
+		border-radius: 999px;
+		background-color: color-mix(in srgb, var(--bg) 72%, transparent);
+		color: var(--text);
+		font-size: 0.8rem;
+		font-weight: 600;
+		line-height: 1.4;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		will-change: transform;
+	}
+
+	// What can be done at a stool, and what the hall answered: under the bar, in the middle.
+	&__seat {
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		grid-row: 2;
+		grid-column: 1;
+		gap: 8px;
+		align-items: center;
+		place-self: start center;
+		max-width: min(46ch, calc(100% - 24px));
+	}
+
+	&__message {
+		margin: 0;
+		padding: 8px 16px;
+		border-radius: 20px;
+		background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+		color: var(--copy);
+		text-align: center;
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	// The stick of touch screens: pushed from its middle, the figure walks that way.
+	&__stick {
+		@include glass-small;
+
+		z-index: 1;
+		display: none;
+		grid-row: 2;
+		grid-column: 1;
+		place-self: end end;
+		width: 116px;
+		height: 116px;
+		margin: 12px;
+		border-radius: 50%;
+		pointer-events: auto;
+		touch-action: none;
+
+		@media (any-pointer: coarse) {
+			display: grid;
+			place-items: center;
+		}
+	}
+
+	&__knob {
+		width: 48px;
+		height: 48px;
+		border-radius: 50%;
+		background: var(--btn-primary-bg);
+		box-shadow: var(--btn-primary-shadow);
+	}
+
+	// Who is in the hall, in words: for screen readers, which do not see the figures.
+	&__people {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 
 	&__views {
@@ -121,6 +271,7 @@ body {
 
 		z-index: 1;
 		grid-row: 2;
+		grid-column: 1;
 		max-width: min(52ch, calc(100% - 24px));
 		margin: 0 12px;
 		padding: 12px clamp(14px, 3vw, 22px);
