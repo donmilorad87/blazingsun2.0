@@ -5,6 +5,12 @@
 # hub.php at every deploy. Tests: tests/ci/hub-keepalive.test.sh
 sock="$HOME/domains/blazingsun.space/public_html/api/storage/hub.sock"
 cd "$(dirname "$0")" || exit 1
+# The same cron settles the Roulette Room's rounds nobody watched (server/bin/room-roulette-settle.php, in the deployed
+# API). At most 50 s, so the next minute's run never meets it; a failure is logged and the hub is still looked after.
+settle="$HOME/domains/blazingsun.space/public_html/api/bin/room-roulette-settle.php"
+if [ -f "$settle" ] && ! timeout 50 php "$settle" > /dev/null 2>> hub.log; then
+	echo "$(date -Is) keepalive: settling the roulette rounds failed" >> hub.log
+fi
 [ "$(curl --silent --max-time 5 --unix-socket "$sock" http://hub/health)" = ok ] && exit 0
 [ -f hub.php ] || { echo "$(date -Is) keepalive: hub.php missing" >> hub.log; exit 1; }
 echo "$(date -Is) keepalive: hub down, starting" >> hub.log

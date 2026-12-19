@@ -17,6 +17,8 @@ FAKE
 cat > "$work/bin/php" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$HOME/php-started"
+[[ "$*" == *room-roulette-settle.php && -n "${FAKE_SETTLE_FAILS:-}" ]] && { echo "settle error" >&2; exit 1; }
+exit 0
 FAKE
 chmod +x "$work/bin/curl" "$work/bin/php"
 failures=0
@@ -75,6 +77,22 @@ echo "$other" > "$hub/hub.pid"
 HOME="$home" PATH="$work/bin:$PATH" FAKE_HEALTH="" /bin/bash "$hub/keepalive.sh" > /dev/null 2>&1 || true
 check "another process in hub.pid is left alone" 'kill -0 "$other" 2>/dev/null'
 kill "$other" 2>/dev/null || true
+
+# The same cron settles the Roulette Room's due rounds, once the deployed API has the script (run() has none).
+settle_home() { # settle_home <name>: a home with the hub and the deployed settle script
+	home="$work/home-$1"; hub="$home/blazing-hub"; settle="$home/domains/blazingsun.space/public_html/api/bin/room-roulette-settle.php"
+	mkdir -p "$hub" "$(dirname "$settle")"; echo '<?php' > "$hub/hub.php"; echo '<?php' > "$settle"; cp "$script" "$hub/keepalive.sh"
+}
+settle_home settle
+status=0; HOME="$home" PATH="$work/bin:$PATH" FAKE_HEALTH="ok" /bin/bash "$hub/keepalive.sh" > /dev/null 2>&1 || status=$?
+check "a hub that answers: the roulette rounds are settled, once" '[[ "$(cat "$home/php-started")" == "$settle" ]]'
+check "a hub that answers: exits 0 and logs nothing after settling" '(( status == 0 )) && [[ ! -s "$hub/hub.log" ]]'
+
+settle_home settle-fails
+status=0; HOME="$home" PATH="$work/bin:$PATH" FAKE_HEALTH="" FAKE_SETTLE_FAILS=1 /bin/bash "$hub/keepalive.sh" > /dev/null 2>&1 || status=$?
+sleep 0.3
+check "settling fails: logged with its error" 'grep --quiet "settle error" "$hub/hub.log" && grep --quiet "settling the roulette rounds failed" "$hub/hub.log"'
+check "settling fails: the hub is still started" '(( status == 0 )) && grep --quiet "^hub.php " "$home/php-started"'
 
 run ok; rm "$hub/hub.php"
 status=0; HOME="$home" PATH="$work/bin:$PATH" FAKE_HEALTH="" /bin/bash "$hub/keepalive.sh" > /dev/null 2>&1 || status=$?
