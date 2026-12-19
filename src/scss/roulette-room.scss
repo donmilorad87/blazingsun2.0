@@ -1,0 +1,166 @@
+// The hall of roulettes (/games/roulette-room/): a document of its own, like the roulette's tables, so this sheet
+// also brings the tokens and the little of the base it needs. The 3D hall fills the window; the page's few controls
+// are glass over it. The hall is a room at night: always the dark theme.
+@use "tokens" as *;
+@use "glass" as *;
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	overflow: hidden; // the hall is the whole window; nothing scrolls behind it
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font-sans);
+	line-height: 1.5;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+:focus-visible {
+	outline: 2px solid var(--gold);
+	outline-offset: 3px;
+}
+
+.roulette-room {
+	position: fixed;
+	inset: 0;
+	display: grid;
+	grid-template-rows: auto 1fr auto;
+
+	// What lies over the hall lets the pointer through to it, except its own controls.
+	pointer-events: none;
+
+	&__canvas {
+		position: absolute;
+		inset: 0;
+		display: block;
+		width: 100%;
+		height: 100%;
+		cursor: grab;
+		pointer-events: auto;
+		touch-action: none; // a drag looks round the hall instead of scrolling
+
+		&:active {
+			cursor: grabbing;
+		}
+
+		&:focus-visible {
+			outline-offset: -4px; // inside the window's edge, where it can be seen
+		}
+	}
+
+	&__bar {
+		z-index: 1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px;
+		align-items: center;
+		padding: 10px clamp(12px, 3vw, 24px);
+	}
+
+	&__title {
+		margin: 0;
+		font-family: var(--font-serif);
+		font-size: clamp(1.5rem, 5vw, 2.3rem);
+		font-weight: 400;
+		line-height: 1.1;
+		text-shadow: 0 2px 12px var(--bg);
+	}
+
+	&__back,
+	&__view {
+		@include glass-small;
+
+		--glass-pattern: var(--button-pattern);
+
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		padding: 0 18px;
+		border-radius: 999px;
+		color: var(--text);
+		font: inherit;
+		font-weight: 750;
+		text-decoration: none;
+		cursor: pointer;
+		pointer-events: auto;
+
+		&:hover {
+			border-color: var(--btn-hover-border);
+		}
+	}
+
+	// The view one is at (or flying to): the one golden button.
+	&__view[aria-pressed="true"] {
+		border-color: transparent;
+		background: var(--btn-primary-bg);
+		box-shadow: var(--btn-primary-shadow);
+		color: var(--btn-primary-text);
+	}
+
+	&__views {
+		z-index: 1;
+		display: flex;
+		flex-wrap: wrap;
+		grid-row: 3;
+		gap: 10px;
+		justify-content: center;
+		padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+	}
+
+	&__status,
+	&__about {
+		@include glass;
+
+		z-index: 1;
+		grid-row: 2;
+		max-width: min(52ch, calc(100% - 24px));
+		margin: 0 12px;
+		padding: 12px clamp(14px, 3vw, 22px);
+		border-radius: 20px;
+
+		// Darker than the glass elsewhere: whole sentences are read here, over a hall that moves.
+		background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+		color: var(--copy);
+		pointer-events: auto;
+	}
+
+	&__status {
+		place-self: center;
+	}
+
+	&__about {
+		place-self: end start;
+		max-height: 100%;
+		overflow-y: auto;
+		box-sizing: border-box;
+	}
+
+	// Without WebGL there is no hall to lie over: a plain page to read, which scrolls.
+	&--flat {
+		display: block;
+		overflow-y: auto;
+		pointer-events: auto;
+	}
+
+	&--flat &__status,
+	&--flat &__about {
+		max-height: none;
+		margin: 12px;
+	}
+
+	&__about-title {
+		min-height: 44px;
+		color: var(--text);
+		font-weight: 600;
+		line-height: 44px;
+		cursor: pointer;
+	}
+}

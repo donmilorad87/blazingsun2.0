@@ -1,0 +1,266 @@
+// Draws the hall of roulettes with plain WebGL (2, or 1 where that is all there is), no library: one program, the
+// hall in one draw call, and for each of the four tables its cabinet, its turning wheel and, last, its glass dome.
+// What a surface is made of comes with its vertices (KIND), so nothing is switched between the draw calls but a
+// table's place, its wheel's turn and its strip of the atlas of pictures.
+import { ATLAS, CEILING_GRID, KIND, STRIDE, domeMesh, hallMesh, tableMesh, wheelMesh } from './roomGeometry.js';
+import { HALL, TABLE, TABLES } from './roomData.js';
+
+const number = ( value ) => value.toFixed( 4 ); // a number as GLSL wants it (never "6" for a float)
+
+const VERTEX_SHADER = `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec2 aUv;
+attribute vec4 aPaint; // red, green, blue, kind
+uniform mat4 uViewProjection;
+uniform vec3 uPlace; // where the shape stands
+uniform vec2 uTurn; // cos, sin of how far it has turned round its axis
+uniform float uUvShift; // down the atlas to the table's own pictures
+varying vec3 vPosition;
+varying vec3 vNormal;
+varying vec2 vUv;
+varying vec4 vPaint;
+void main() {
+	mat3 turn = mat3(uTurn.x, 0.0, uTurn.y, 0.0, 1.0, 0.0, -uTurn.y, 0.0, uTurn.x);
+	vPosition = turn * aPosition + uPlace;
+	vNormal = turn * aNormal;
+	vUv = aUv.x < 0.0 ? aUv : aUv + vec2(0.0, uUvShift);
+	vPaint = aPaint;
+	gl_Position = uViewProjection * vec4(vPosition, 1.0);
+}`;
+
+const FRAGMENT_SHADER = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uAtlas;
+uniform vec3 uEye;
+uniform vec2 uTables[${ TABLES.length }]; // the tables' axes on the floor (x, z)
+varying vec3 vPosition;
+varying vec3 vNormal;
+varying vec2 vUv;
+varying vec4 vPaint;
+float hash(vec2 point) {
+	return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise(vec2 point) {
+	vec2 cell = floor(point);
+	vec2 part = fract(point);
+	part = part * part * (3.0 - 2.0 * part);
+	return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), part.x), mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), part.x), part.y);
+}
+// How bright the ceiling is where a ray from here meets it: its lit panels, one over every crossing of their grid.
+float ceilingLight(vec3 from, vec3 ray) {
+	if (ray.y < 0.03) {
+		return 0.0;
+	}
+	vec2 hit = from.xz + ray.xz * (${ number( HALL.height ) } - from.y) / ray.y;
+	if (abs(hit.x) > ${ number( HALL.maxX - 2 ) } || abs(hit.y) > ${ number( HALL.maxZ - 2 ) }) {
+		return 0.0;
+	}
+	vec2 off = abs(fract(hit / ${ number( CEILING_GRID ) } + 0.5) - 0.5) * ${ number( CEILING_GRID ) };
+	return 1.0 - smoothstep(0.7, 0.9, max(off.x, off.y));
+}
+// The casino's carpet: a lattice of gold diamonds on two reds, a blue medallion in each.
+vec3 carpet(vec2 at, float far) {
+	vec2 cell = at / 1.25;
+	vec2 inCell = abs(fract(cell) - 0.5);
+	float sharp = 0.012 + far * 0.004; // softer far away, where its lines would flicker
+	float line = 1.0 - smoothstep(0.0, sharp + 0.012, abs(inCell.x + inCell.y - 0.36));
+	float medallion = 1.0 - smoothstep(0.08, 0.1 + sharp, length(inCell));
+	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
+	vec3 colour = mix(vec3(0.34, 0.035, 0.07), vec3(0.23, 0.02, 0.09), other);
+	colour = mix(colour, vec3(0.62, 0.43, 0.16), line * 0.7);
+	colour = mix(colour, vec3(0.1, 0.09, 0.27), medallion);
+	return colour * (0.82 + 0.36 * noise(at * 90.0) * exp(-far * 0.15));
+}
+void main() {
+	vec3 normal = normalize(vNormal);
+	vec3 toEye = uEye - vPosition;
+	float far = length(toEye);
+	toEye /= far;
+	if (dot(normal, toEye) < 0.0) {
+		normal = -normal; // every surface is lit on the side it is seen from
+	}
+	float kind = vPaint.a;
+	vec3 picture = mix(vec3(1.0), texture2D(uAtlas, max(vUv, 0.0)).rgb, step(0.0, vUv.x));
+	vec3 mirrored = reflect(-toEye, normal);
+	float fresnel = pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
+	// A lamp hangs over every table (the lit underside of its sign); the lit ceiling fills the hall.
+	float lamps = 0.0;
+	float shine = 0.0;
+	float gleam = 0.0;
+	float shade = 1.0;
+	for (int table = 0; table < ${ TABLES.length }; table++) {
+		vec3 toLamp = vec3(uTables[table].x, ${ number( TABLE.signY ) }, uTables[table].y) - vPosition;
+		float apart = dot(toLamp, toLamp);
+		toLamp *= inversesqrt(apart);
+		float reach = 1.0 / (1.0 + apart * 0.08);
+		lamps += max(dot(normal, toLamp), 0.0) * reach;
+		float towards = max(dot(normal, normalize(toLamp + toEye)), 0.0);
+		shine += pow(towards, 70.0) * reach;
+		gleam += pow(towards, 900.0) * reach; // the lamp itself, small, in clear glass
+		// The floor is darker under a table and its stools.
+		shade *= mix(0.4, 1.0, smoothstep(1.2, 2.9, distance(vPosition.xz, uTables[table])));
+	}
+	vec3 light = vec3(0.2, 0.17, 0.16) + vec3(1.0, 0.9, 0.74) * lamps * 1.55 + vec3(0.85, 0.8, 0.76) * (0.5 + 0.5 * normal.y) * 0.4;
+	float above = ceilingLight(vPosition, mirrored);
+	vec3 colour = vPaint.rgb * light;
+	float alpha = 1.0;
+	if (kind > ${ KIND.glass - 0.5 }) {
+		// Clear glass: seen through, but for what it mirrors (most at its edge) and the lamps' gleam.
+		float glint = fresnel * 0.45 + above * (0.2 + fresnel) + shine * 0.12 + gleam * 1.5;
+		alpha = clamp(0.05 + glint, 0.0, 0.95);
+		colour = vec3(0.92, 0.96, 1.0) * (0.3 + glint);
+	} else if (kind > ${ KIND.leather - 0.5 }) {
+		colour *= 0.85 + 0.3 * noise(vPosition.xz * 140.0 + vPosition.y * 90.0);
+		colour += vec3(0.9, 0.85, 0.8) * shine * 0.35;
+	} else if (kind > ${ KIND.screen - 0.5 }) {
+		// Black glass: its own faint glow, and the ceiling in it.
+		colour = vPaint.rgb * (0.6 + 0.4 * light) + vec3(0.95, 0.9, 0.85) * (above * (0.1 + fresnel) + shine * 0.7) + fresnel * 0.05;
+	} else if (kind > ${ KIND.light - 0.5 }) {
+		colour = vPaint.rgb * picture * 1.12;
+	} else if (kind > ${ KIND.picture - 0.5 }) {
+		colour = picture * (0.25 + 0.75 * light) + vec3(1.0, 0.95, 0.85) * (shine * 0.3 + above * fresnel * 0.5);
+	} else if (kind > ${ KIND.carpet - 0.5 }) {
+		colour = carpet(vPosition.xz, far) * light * shade;
+	} else if (kind > ${ KIND.brass - 0.5 }) {
+		// Polished brass mirrors the hall: the dark of it, the glow towards the ceiling and the ceiling's lit panels.
+		vec3 hall = vec3(0.2, 0.16, 0.12) + vec3(0.3) * smoothstep(-0.4, 0.7, mirrored.y) + vec3(1.5) * above;
+		colour = vPaint.rgb * hall * (0.55 + 0.45 * light) + vec3(1.0, 0.9, 0.7) * shine * 1.4;
+	} else if (kind > ${ KIND.wood - 0.5 }) {
+		// Lacquered wood: a grain along the piece, a gleam, and a little of the ceiling in the lacquer.
+		float grain = noise(vec2(dot(vPosition, vec3(37.0, 53.0, 41.0)), dot(vPosition, vec3(2.3, -1.7, 2.9))));
+		float bands = noise(vec2(dot(vPosition, vec3(5.0, 7.0, 6.0)), dot(vPosition, vec3(0.7, 0.4, -0.6))));
+		colour *= 0.7 + 0.3 * grain + 0.25 * bands;
+		colour += vec3(1.0, 0.92, 0.8) * (shine * 0.5 + above * (0.03 + fresnel * 0.3));
+	}
+	// The far end of the hall sinks into its dusk.
+	colour = mix(colour, vec3(0.05, 0.03, 0.03), 1.0 - exp(-far * 0.011));
+	gl_FragColor = vec4(colour * alpha, alpha);
+}`;
+
+/** No WebGL in this browser (or it is switched off): the page says so instead of drawing. */
+export class NoWebGLError extends Error {}
+
+export class RoomRenderer {
+	/**
+	 * @param {HTMLCanvasElement} canvas
+	 * @param {HTMLCanvasElement} atlas the pictures (roomTextures.js)
+	 */
+	constructor( canvas, atlas ) {
+		const options = { antialias: true, alpha: false };
+		const gl = canvas.getContext( 'webgl2', options ) || canvas.getContext( 'webgl', options );
+		if ( ! gl ) {
+			throw new NoWebGLError( 'WebGL is not available' );
+		}
+		this.gl = gl;
+		this.canvas = canvas;
+		this.program = this.#program();
+		gl.useProgram( this.program );
+		const { hall, table, wheel, dome } = { hall: hallMesh(), table: tableMesh(), wheel: wheelMesh(), dome: domeMesh() };
+		this.shapes = { hall: this.#shape( hall ), table: this.#shape( table ), wheel: this.#shape( wheel ), dome: this.#shape( dome ) };
+		this.attributes = [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ].map( ( [ name, size, offset ] ) => {
+			const location = gl.getAttribLocation( this.program, name );
+			gl.enableVertexAttribArray( location );
+			return { location, size, offset: offset * 4 };
+		} );
+		this.uniforms = Object.fromEntries( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas' ].map( ( name ) => [ name, gl.getUniformLocation( this.program, name ) ] ) );
+		this.#texture( atlas );
+		gl.uniform1i( this.uniforms.uAtlas, 0 );
+		gl.uniform2fv( this.uniforms.uTables, new Float32Array( TABLES.flatMap( ( { x, z } ) => [ x, z ] ) ) );
+		gl.enable( gl.DEPTH_TEST );
+		gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA ); // the glass, drawn last, comes with its colour already faded
+		gl.clearColor( 0.05, 0.03, 0.03, 1 );
+	}
+
+	/**
+	 * One picture of the hall.
+	 *
+	 * @param {Float32Array} viewProjection the camera's matrix
+	 * @param {number[]} eye where the camera is
+	 * @param {Float32Array} turns how far each table's wheel has turned (radians)
+	 */
+	render( viewProjection, eye, turns ) {
+		const { gl, canvas, uniforms, shapes } = this;
+		gl.viewport( 0, 0, canvas.width, canvas.height );
+		gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
+		gl.uniformMatrix4fv( uniforms.uViewProjection, false, viewProjection );
+		gl.uniform3f( uniforms.uEye, eye[ 0 ], eye[ 1 ], eye[ 2 ] );
+		this.#draw( shapes.hall, 0, 0, 0, 0 );
+		for ( let index = 0; index < TABLES.length; index++ ) {
+			this.#draw( shapes.table, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+			this.#draw( shapes.wheel, TABLES[ index ].x, TABLES[ index ].z, turns[ index ], index );
+		}
+		gl.enable( gl.BLEND );
+		gl.depthMask( false );
+		for ( let index = 0; index < TABLES.length; index++ ) {
+			this.#draw( shapes.dome, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+		}
+		gl.depthMask( true );
+		gl.disable( gl.BLEND );
+	}
+
+	#draw( shape, x, z, turn, strip ) {
+		const { gl, uniforms } = this;
+		gl.uniform3f( uniforms.uPlace, x, 0, z );
+		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
+		gl.uniform1f( uniforms.uUvShift, strip * ATLAS.strip / ATLAS.size );
+		gl.bindBuffer( gl.ARRAY_BUFFER, shape.vertices );
+		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, shape.indices );
+		for ( let index = 0; index < this.attributes.length; index++ ) {
+			const { location, size, offset } = this.attributes[ index ];
+			gl.vertexAttribPointer( location, size, gl.FLOAT, false, STRIDE * 4, offset );
+		}
+		gl.drawElements( gl.TRIANGLES, shape.count, gl.UNSIGNED_SHORT, 0 );
+	}
+
+	#shape( { vertices, indices } ) {
+		const { gl } = this;
+		if ( vertices.length / STRIDE > 65536 ) {
+			throw new Error( 'a shape of the hall has more vertices than 16-bit indices reach' );
+		}
+		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), count: indices.length };
+		gl.bindBuffer( gl.ARRAY_BUFFER, buffers.vertices );
+		gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( vertices ), gl.STATIC_DRAW );
+		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, buffers.indices );
+		gl.bufferData( gl.ELEMENT_ARRAY_BUFFER, new Uint16Array( indices ), gl.STATIC_DRAW );
+		return buffers;
+	}
+
+	#texture( atlas ) {
+		const { gl } = this;
+		gl.bindTexture( gl.TEXTURE_2D, gl.createTexture() );
+		gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR );
+		gl.generateMipmap( gl.TEXTURE_2D ); // the atlas is a power of two wide, so WebGL 1 has mipmaps too
+		// The terminals are seen at a flat angle: sharper with anisotropic filtering, where there is any.
+		const sharper = gl.getExtension( 'EXT_texture_filter_anisotropic' );
+		if ( sharper ) {
+			gl.texParameterf( gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, Math.min( 8, gl.getParameter( sharper.MAX_TEXTURE_MAX_ANISOTROPY_EXT ) ) );
+		}
+	}
+
+	#program() {
+		const { gl } = this;
+		const program = gl.createProgram();
+		for ( const [ type, source ] of [ [ gl.VERTEX_SHADER, VERTEX_SHADER ], [ gl.FRAGMENT_SHADER, FRAGMENT_SHADER ] ] ) {
+			const shader = gl.createShader( type );
+			gl.shaderSource( shader, source );
+			gl.compileShader( shader );
+			if ( ! gl.getShaderParameter( shader, gl.COMPILE_STATUS ) ) {
+				throw new Error( `Room shader: ${ gl.getShaderInfoLog( shader ) }` );
+			}
+			gl.attachShader( program, shader );
+		}
+		gl.linkProgram( program );
+		if ( ! gl.getProgramParameter( program, gl.LINK_STATUS ) ) {
+			throw new Error( `Room program: ${ gl.getProgramInfoLog( program ) }` );
+		}
+		return program;
+	}
+}

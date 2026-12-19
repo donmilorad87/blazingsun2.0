@@ -74,7 +74,7 @@ export default defineConfig( {
 		// The PHP page renderer reads the hashed CSS/JS file names from here.
 		manifest: 'asset-manifest.json',
 		rollupOptions: {
-			input: { main: 'src/main.js', admin: 'adminportal/index.html', chat: 'src/chat/main.js', bingo: 'src/bingo/main.js', dominoes: 'src/dominoes/main.js', lines: 'src/lines/main.js', solitaire: 'src/solitaire/main.js', mines: 'src/mines/main.js', freecell: 'src/freecell/main.js', spider: 'src/spider/main.js', hearts: 'src/hearts/main.js', chess: 'src/chess/main.js', jamb: 'src/jamb/main.js', account: 'src/account/main.js', 'account-cv': 'src/account/cv.js', space: 'src/space/shell.js', snow: 'src/snow/main.js', weather: 'src/weather/main.js', 'remote-control': 'src/remote-control/main.js', 'space-home': 'src/space/home.js', 'space-slot-machine': 'src/space/slot-machine.js', 'space-roulette': 'src/space/roulette.js', 'space-roulette-admin': 'src/space/roulette-admin.js' },
+			input: { main: 'src/main.js', admin: 'adminportal/index.html', chat: 'src/chat/main.js', bingo: 'src/bingo/main.js', dominoes: 'src/dominoes/main.js', lines: 'src/lines/main.js', solitaire: 'src/solitaire/main.js', mines: 'src/mines/main.js', freecell: 'src/freecell/main.js', spider: 'src/spider/main.js', hearts: 'src/hearts/main.js', chess: 'src/chess/main.js', jamb: 'src/jamb/main.js', account: 'src/account/main.js', 'account-cv': 'src/account/cv.js', space: 'src/space/shell.js', snow: 'src/snow/main.js', weather: 'src/weather/main.js', 'remote-control': 'src/remote-control/main.js', 'space-home': 'src/space/home.js', 'space-slot-machine': 'src/space/slot-machine.js', 'space-roulette': 'src/space/roulette.js', 'space-roulette-admin': 'src/space/roulette-admin.js', 'space-roulette-room': 'src/space/roulette-room.js' },
 		},
 	},
 	plugins: [ stampServiceWorkerVersion(), phpHotFile(), adminScreens() ],
@@ -83,7 +83,7 @@ export default defineConfig( {
 		proxy: {
 			'/api': backend,
 			'/uploads': backend,
-			'^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|cv/[A-Za-z0-9_-]+|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|terms|privacy|space|snow|weather|remote-control|ticket-buddy)/?)?$': backend,
+			'^/([a-z]{2}(/|$))?((chat|video-chat|login|register|forgot-password|profile|settings|settings/wallet|settings/cv|settings/privacy|privacy-request|cv/[A-Za-z0-9_-]+|products|games|games/bingo|games/dominoes(/[^/]+)?|games/lines|games/solitaire|games/mines|games/freecell|games/spider|games/hearts|games/chess(/[^/]+)?|games/jamb(/[^/]+)?|games/slot|games/roulette(/(american|french|triple-zero|mini|admin))?|games/roulette-room|terms|privacy|space|snow|weather|remote-control|ticket-buddy)/?)?$': backend,
 		},
 	},
 } );

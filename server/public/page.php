@@ -28,7 +28,7 @@ $root = is_dir(__DIR__ . '/src') ? __DIR__ : dirname(__DIR__);
 // The slot machine and the roulette are documents of their own (templates/space), without the site around them: no
 // header, footer, sky or site bundle, only the game's stylesheet and script. The API's page controller renders them.
 $path = (string) parse_url(is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
-if (preg_match('~^/(?:[a-z]{2}/)?games/(slot|roulette(?:/(?:american|french|triple-zero|mini|admin))?)(/?)$~', $path, $game) === 1) {
+if (preg_match('~^/(?:[a-z]{2}/)?games/(slot|roulette-room|roulette(?:/(?:american|french|triple-zero|mini|admin))?)(/?)$~', $path, $game) === 1) {
     if ($game[2] === '') {
         // The game's links back (../) count on the closing slash.
         header("Location: $path/", true, 301);

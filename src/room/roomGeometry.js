@@ -22,7 +22,8 @@ const made = ( colour, kind ) => [ ...colour, kind ];
 const WOOD_RED = made( [ 0.44, 0.12, 0.055 ], KIND.wood );
 const WOOD_PANEL = made( [ 0.66, 0.25, 0.09 ], KIND.wood );
 const WOOD_DARK = made( [ 0.2, 0.06, 0.035 ], KIND.wood );
-const WOOD_ORANGE = made( [ 0.88, 0.46, 0.14 ], KIND.wood );
+const WOOD_ORANGE = made( [ 0.74, 0.33, 0.09 ], KIND.wood );
+const WOOD_RIB = made( [ 0.3, 0.08, 0.04 ], KIND.wood );
 const WOOD_BOWL = made( [ 0.36, 0.15, 0.06 ], KIND.wood );
 const BRASS = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
 const BLACK = made( [ 0.03, 0.03, 0.035 ], KIND.paint );
@@ -30,11 +31,11 @@ const GLASS_BLACK = made( [ 0.012, 0.012, 0.016 ], KIND.screen );
 const SCREEN = made( [ 0.03, 0.05, 0.085 ], KIND.screen );
 const LEATHER = made( [ 0.3, 0.035, 0.05 ], KIND.leather );
 const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
-const WALL = made( [ 0.3, 0.07, 0.085 ], KIND.paint );
+const WALL = made( [ 0.4, 0.1, 0.11 ], KIND.paint );
 const CEILING = made( [ 0.075, 0.05, 0.05 ], KIND.paint );
 
 // The terminals slope up from the rim towards the wheel: [apothem, height] at their outer and inner edge.
-const PANEL = { outer: [ 1.385, TABLE.rimY + 0.003 ], inner: [ 0.74, 1.09 ] };
+const PANEL = { outer: [ 1.385, TABLE.rimY + 0.003 ], inner: [ 0.68, 1.09 ] };
 const panelY = ( apothem ) => PANEL.outer[ 1 ] + ( PANEL.outer[ 0 ] - apothem ) / ( PANEL.outer[ 0 ] - PANEL.inner[ 0 ] ) * ( PANEL.inner[ 1 ] - PANEL.outer[ 1 ] );
 const FOOTREST = { apothem: 1.43, y: 0.24, half: 0.46 };
 
@@ -154,7 +155,7 @@ function side() {
 	const flat = ( [ inner, outer ], half, lift ) => [ [ inner, panelY( inner ) + lift, half ], [ inner, panelY( inner ) + lift, -half ], [ outer, panelY( outer ) + lift, -half ], [ outer, panelY( outer ) + lift, half ] ];
 	// Seen from the seat, the far edge is the picture's top and +z its left.
 	polygon( mesh, flat( [ 1.1, 1.365 ], 0.37, 0.004 ), made( [ 1, 1, 1 ], KIND.picture ), pictureCorners( ATLAS.layout ) );
-	polygon( mesh, flat( [ 0.8, 1.055 ], 0.27, 0.004 ), SCREEN );
+	polygon( mesh, flat( [ 0.76, 1.055 ], 0.25, 0.004 ), SCREEN );
 	const out = TABLE.bodyApothem + 0.006;
 	polygon( mesh, [ [ out, 0.16, 0.36 ], [ out, 0.16, -0.36 ], [ out, 0.8, -0.36 ], [ out, 0.8, 0.36 ] ], WOOD_PANEL );
 	const { apothem, y, half } = FOOTREST;
@@ -169,18 +170,18 @@ function side() {
 /** What every corner has: the rib between two terminals with its brass strips and badge, the post of the cabinet. */
 function corner() {
 	const mesh = empty();
-	const [ from, to, half ] = [ 0.78, 1.6, 0.06 ];
+	const [ from, to, half ] = [ 0.72, 1.6, 0.05 ];
 	const height = ( radius ) => panelY( radius * Math.cos( HALF_SIDE ) );
 	const bar = ( [ near, far ], lift ) => [ [ from, height( from ) + lift, near ], [ to, height( to ) + lift, near ], [ to, height( to ) + lift, far ], [ from, height( from ) + lift, far ] ];
-	solid( mesh, bar( [ -half, half ], -0.02 ), bar( [ -half, half ], 0.028 ), WOOD_RED );
+	solid( mesh, bar( [ -half, half ], -0.02 ), bar( [ -half, half ], 0.028 ), WOOD_RIB );
 	for ( const edge of [ -1, 1 ] ) {
 		const strip = [ edge * ( half - 0.011 ), edge * ( half + 0.004 ) ].sort( ( a, b ) => a - b );
 		solid( mesh, bar( strip, -0.02 ), bar( strip, 0.036 ), BRASS );
 	}
 	// The round badge on the rib: a brass ring round a dark middle.
 	const badge = [ 0.96, height( 0.96 ) + 0.03, 0 ];
-	shaped( mesh, lathe( [ [ 0.05, 0 ], [ 0.05, 0.008 ], [ 0.036, 0.008 ] ], null, 12 ), BRASS, { at: badge } );
-	shaped( mesh, lathe( [ [ 0.036, 0.006 ], [ 0, 0.006 ] ], null, 12 ), made( [ 0.05, 0.1, 0.3 ], KIND.screen ), { at: badge } );
+	shaped( mesh, lathe( [ [ 0.042, 0 ], [ 0.042, 0.008 ], [ 0.03, 0.008 ] ], null, 12 ), BRASS, { at: badge } );
+	shaped( mesh, lathe( [ [ 0.03, 0.006 ], [ 0, 0.006 ] ], null, 12 ), made( [ 0.05, 0.1, 0.3 ], KIND.screen ), { at: badge } );
 	const post = TABLE.bodyApothem / Math.cos( HALF_SIDE ) - 0.01;
 	box( mesh, [ post, 0.46, 0 ], [ 0.035, 0.41, 0.075 ], WOOD_DARK );
 	for ( const edge of [ -1, 1 ] ) {
@@ -203,7 +204,7 @@ function cabinet( mesh ) {
 	band( mesh, [ 1.4, rimY + 0.005 ], PANEL.outer, BRASS );
 	band( mesh, PANEL.outer, PANEL.inner, GLASS_BLACK );
 	// The orange-wood ring round the wheel, the brass seat of the dome, the wheel's bowl and the dark under the wheel.
-	shaped( mesh, lathe( [ [ 0.8, 1.07 ], [ 0.8, 1.105 ], [ 0.77, 1.125 ], [ 0.58, 1.125 ], [ 0.545, 1.11 ], [ 0.545, 1.06 ] ], null, 48 ), WOOD_ORANGE );
+	shaped( mesh, lathe( [ [ 0.74, 1.07 ], [ 0.74, 1.105 ], [ 0.715, 1.125 ], [ 0.58, 1.125 ], [ 0.545, 1.11 ], [ 0.545, 1.06 ] ], null, 48 ), WOOD_ORANGE );
 	shaped( mesh, lathe( [ [ 0.55, 1.108 ], [ 0.538, 1.12 ], [ 0.515, 1.12 ], [ 0.503, 1.104 ] ], null, 48 ), BRASS );
 	shaped( mesh, lathe( SLOPE, null, 48 ), WOOD_BOWL, { scale: wheelScale, at: [ 0, wheelY, 0 ] } );
 	shaped( mesh, lathe( [ [ 0.9, -0.06 ], [ 0, -0.06 ] ], null, ROUND ), BLACK, { scale: wheelScale, at: [ 0, wheelY, 0 ] } );

@@ -1,0 +1,50 @@
+{#
+  The hall of roulettes, the whole page at /games/roulette-room/: a 3D hall (plain WebGL, src/room) with four
+  electronic roulettes of eight seats each. Like the roulette's tables it is a document of its own, without the site
+  around it; it is not linked from any menu yet. The wheels' pockets come from RouletteGame, as the tables get them.
+#}
+{% set game = 'BlazingSun\\Api\\Space\\RouletteGame::' %}
+{% set wheels = { french: constant(game ~ 'EUROPEAN_WHEEL'), american: constant(game ~ 'WHEEL'), triple: constant(game ~ 'TRIPLE_WHEEL'), mini: constant(game ~ 'MINI_WHEEL') } %}
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Roulette Room | Blazing Sun in Space</title>
+	<meta name="robots" content="noindex, nofollow">
+	<link rel="icon" type="image/gif" href="/blazing-sun-in-space.gif">
+{% for css in assets.css %}
+	<link rel="stylesheet" href="{{ css }}">
+{% endfor %}
+</head>
+<body data-space-page="{{ page }}" data-space-address="{{ address }}">
+{% include 'space/roulette-loading.html.twig' with { label: 'Opening the hall' } %}
+<main class="roulette-room" data-roulette-room data-wheels="{{ wheels|json_encode }}">
+	<header class="roulette-room__bar">
+		<a class="roulette-room__back" href="../">&larr; All games</a>
+		<h1 class="roulette-room__title">Roulette Room</h1>
+	</header>
+	<canvas class="roulette-room__canvas" data-room-canvas tabindex="0" role="application" aria-label="The roulette hall in 3D. Walk with the arrow keys or W, A, S and D." aria-describedby="roulette-room-about">
+		A hall with four roulette tables, drawn in 3D. This browser cannot show it; the tables are described below.
+	</canvas>
+	<p class="roulette-room__status" data-room-status role="status" aria-live="polite" hidden></p>
+	<nav class="roulette-room__views" data-room-views aria-label="Views of the hall"></nav>
+	<details class="roulette-room__about">
+		<summary class="roulette-room__about-title">About this hall</summary>
+		<div id="roulette-room-about">
+			<p>A large casino hall with a patterned carpet, wood-panelled walls and a lit ceiling. Four electronic roulettes stand in it, each an octagonal cabinet of red-brown wood with brass trim and a brass footrest, eight terminals with the betting layout, eight stools, and its wheel under a glass dome in the middle. A sign with its name hangs over every table:</p>
+			<ul>
+				<li>French Roulette: one zero, 37 pockets.</li>
+				<li>American Roulette: 0 and 00, 38 pockets.</li>
+				<li>Triple Zero Roulette: 0, 00 and 000, 39 pockets.</li>
+				<li>Mini Roulette: 0 to 12, 13 pockets.</li>
+			</ul>
+			<p>The buttons at the bottom fly to a table or back to the whole hall. With the hall in focus: the arrow keys or W and S walk, A and D step sideways, the left and right arrows or Q and E turn, Page Up and Page Down or R and F rise and sink. Dragging looks round.</p>
+		</div>
+	</details>
+</main>
+{% for js in assets.js %}
+	<script type="module" src="{{ js }}"></script>
+{% endfor %}
+</body>
+</html>

@@ -16,13 +16,13 @@ use Closure;
  * The pages of Blazing Sun in Space (templates/space): whole documents with the product's own design and background.
  * The home page is shown in a frame between this site's header and footer (src/space/shell.js); the games (slot
  * machine, roulette) are the whole page at their own address (/games/slot/, /games/roulette/…: public/page.php sends
- * those requests here). Visitors see the home page and the games; playing a game sends a visitor who is not logged
- * in to /login/. (The wallet is a page of the site, /settings/wallet/: src/account/WalletApp.js.)
+ * those requests here), and so is the hall of roulettes (/games/roulette-room/). Visitors see the home page and the
+ * games; playing a game sends a visitor who is not logged in to /login/. (The wallet is a page of the site, /settings/wallet/: src/account/WalletApp.js.)
  */
 final readonly class SpacePageController
 {
     /** page => its address on the site (the page around the frame, or the game's own). */
-    public const array PAGES = ['home' => '/space/', 'slot-machine' => '/games/slot/', 'roulette' => '/games/roulette/'];
+    public const array PAGES = ['home' => '/space/', 'slot-machine' => '/games/slot/', 'roulette' => '/games/roulette/', 'roulette-room' => '/games/roulette-room/'];
 
     /** @param Closure(string): Assets $assets the tags of one Vite entry */
     public function __construct(private Accounts $accounts, private Templates $templates, private Closure $assets)
