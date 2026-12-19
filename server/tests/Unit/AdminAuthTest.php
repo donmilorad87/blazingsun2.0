@@ -6,7 +6,6 @@ namespace BlazingSun\Api\Tests\Unit;
 
 use BlazingSun\Api\Auth\AdminAuth;
 use BlazingSun\Api\Auth\ArraySession;
-use BlazingSun\Api\Auth\LoginThrottle;
 use BlazingSun\Api\Http\JsonResponse;
 use BlazingSun\Api\Http\Request;
 use PHPUnit\Framework\TestCase;
@@ -105,29 +104,5 @@ final class AdminAuthTest extends TestCase
         $auth->logout();
 
         self::assertNull($auth->current());
-    }
-}
-
-final class FakeThrottle implements LoginThrottle
-{
-    public int $count = 0;
-
-    /** @var list<string> */
-    public array $cleared = [];
-
-    public function failures(string $ip, int $windowSeconds): int
-    {
-        return $this->count;
-    }
-
-    public function recordFailure(string $ip): void
-    {
-        $this->count++;
-    }
-
-    public function clear(string $ip): void
-    {
-        $this->cleared[] = $ip;
-        $this->count = 0;
     }
 }
