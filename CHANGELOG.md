@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.22] - 2026-12-19
 ### Added
 - Roulette Room, server side (not linked from the site yet): four tables play the same clock-driven rounds for everybody, each round's number is drawn once at the throw, every player's bets are recorded and taken from their credits at once, and each round is paid out exactly once, with the winnings kept per player. API: `docs/roulette-room.md`.
 - Roulette Room seats and live hall (server side): players sit down at one of 8 seats per table (a seat is freed 30 seconds after its owner goes silent), everybody's position, seat changes, chips and results reach the other players at once over one live stream, and the hall takes 40 people at a time.
@@ -208,7 +210,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.21...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.22...HEAD
+[1.2.22]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.21...v1.2.22
 [1.2.21]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.19...v1.2.20
 [1.2.19]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.18...v1.2.19
