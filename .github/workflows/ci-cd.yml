@@ -151,23 +151,18 @@ jobs:
           FILES: ${{ steps.select.outputs.files }}
         run: node --test --test-reporter=spec --experimental-test-coverage $FILES | tee unit.ci.log
 
-      - name: Release-rules tests (check-release.sh)
-        id: release-rules
-        if: ${{ !cancelled() && env.TEST_GROUPS == 'all' }}
-        run: tests/ci/check-release.test.sh | tee release-rules.ci.log
-
-      - name: Hub health check tests (hub-health.sh)
-        id: hub-health
+      # Shell tests of the deploy and host scripts (tests/ci/*.test.sh, kind "ci"; groups hub and release).
+      - name: Shell tests (tests/ci)
+        id: shell
         if: ${{ !cancelled() }}
-        run: tests/ci/hub-health.test.sh | tee hub-health.ci.log
+        run: node scripts/test-groups.mjs "$TEST_GROUPS" --kind=ci | tee shell.ci.log
 
       - name: Summary
         if: ${{ !cancelled() }}
         run: |
           echo "## 🧪 Unit tests" >> "$GITHUB_STEP_SUMMARY"
           scripts/ci/summary.sh "node:test" "${{ steps.unit.outcome }}" unit.ci.log
-          scripts/ci/summary.sh "Release rules" "${{ steps.release-rules.outcome }}" release-rules.ci.log
-          scripts/ci/summary.sh "Hub health check" "${{ steps.hub-health.outcome }}" hub-health.ci.log
+          scripts/ci/summary.sh "Shell tests (tests/ci)" "${{ steps.shell.outcome }}" shell.ci.log
 
   php:
     name: 🐘 PHP API

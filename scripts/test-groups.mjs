@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Test groups: runs the tests of one or more parts of the site (groups in tests/groups.json), locally and in CI.
-//   node scripts/test-groups.mjs --list | --check | <all|group,group> [--kind=php|unit|e2e] [--print=<kind>]
+//   node scripts/test-groups.mjs --list | --check | <all|group,group> [--kind=php|unit|e2e|ci] [--print=<kind>]
 // The pure parts (glob, selection, file lists, the check) are exported for tests/unit/testGroups.test.js.
 import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -16,6 +16,8 @@ const KINDS = {
 	// PHPUnit runs in the php container, whose working directory is server/.
 	php: { dir: 'server/tests', file: /Test\.php$/, command: ( files ) => [ 'docker', 'compose', 'exec', '-T', 'php', 'vendor/bin/phpunit', ...files.map( ( f ) => f.replace( /^server\//, '' ) ) ] },
 	e2e: { dir: 'tests/e2e', file: /\.spec\.js$/, command: ( files ) => [ 'npx', 'playwright', 'test', ...files ] },
+	// Shell tests of the deploy and host scripts: each file on its own, all of them run even when one fails.
+	ci: { dir: 'tests/ci', file: /\.test\.sh$/, command: ( files ) => [ 'bash', '-c', 's=0; for f; do bash "$f" || s=1; done; exit $s', 'ci', ...files ] },
 };
 
 /** A simple glob as a RegExp: `**` crosses folders, `*` stays inside one. */

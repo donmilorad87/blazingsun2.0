@@ -5,8 +5,8 @@
 #
 # The hub runs on the host's PHP CLI (with ext-swoole) from the account's home folder (HUB_DIR, outside the site) and
 # listens on a socket file in the API's storage, where PHP looks for it. The host stops background processes after
-# about an hour and has no cron: so this runs at every deploy (scripts/deploy.sh) and on a schedule
-# (.github/workflows/hub.yml).
+# about an hour: an hPanel cron runs keepalive.sh (scripts/hub-keepalive.sh, installed here) every minute, and this runs
+# at every deploy (scripts/deploy.sh) and on a schedule (.github/workflows/hub.yml).
 # Credentials: environment variables (GitHub Actions vars/secrets) or, locally, .env, as for the deploy.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,6 +32,7 @@ remote() { # remote <script>: runs a bash script in DEPLOY_PATH on the server
 
 remote "mkdir -p \"\$HOME/$HUB_DIR\" api/storage"
 rsync -z --chmod=F644 -e "ssh ${ssh_opts[*]}" server/bin/hub.php "$SSH_USER@$SSH_HOST:$HUB_DIR/hub.php.new"
+rsync -z --chmod=F700 -e "ssh ${ssh_opts[*]}" scripts/hub-keepalive.sh "$SSH_USER@$SSH_HOST:$HUB_DIR/keepalive.sh"
 remote "$(cat <<HUB
 socket="\$PWD/api/storage/hub.sock"
 cd "\$HOME/$HUB_DIR"

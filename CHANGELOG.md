@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Changed
+- The live hub is restarted within a minute when it stops: every deploy now installs the keepalive that the host runs every minute, and that keepalive replaces a hub process that no longer answers.
 
 ## [1.2.20] - 2026-12-18
 ### Added
