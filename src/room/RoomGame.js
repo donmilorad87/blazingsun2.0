@@ -323,8 +323,10 @@ export class RoomGame {
 			console.warn( '[Roulette room] the bet was refused:', error );
 			table.batch.clear(); // nothing of the request was placed; what was clicked after it belongs to the same try
 			this.hud.say( refusal( error ) );
-			if ( error.status === 403 ) {
-				this.link.refresh(); // the seat is gone: the state says so, and the player's figure stands up
+			if ( error.status === 403 || error.status === 409 ) {
+				// The seat is gone (the state says so, and the figure stands up), or the bets closed while this page
+				// thought them open: its clock is off, and the state sets it right.
+				this.link.refresh();
 			}
 		} finally {
 			this.sending = false;

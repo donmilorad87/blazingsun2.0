@@ -15,7 +15,11 @@ function problems( page ) {
 	return seen;
 }
 
-test( 'the hall opens, draws its picture and is used with the keyboard; no menu leads to it yet', async ( { page } ) => {
+// A trace films the pages, and a filmed page drawn in software answers a click only after many seconds: a round
+// would be over before its bets are placed. A failure still leaves its screenshot and the page's snapshot.
+test.use( { trace: 'off' } );
+
+test( 'the hall opens, draws its picture and is used with the keyboard and the mouse; no menu leads to it yet', async ( { page, isMobile } ) => {
 	test.setTimeout( 120_000 );
 	const errors = problems( page );
 	await page.goto( '/games/roulette-room/' );
@@ -59,6 +63,15 @@ test( 'the hall opens, draws its picture and is used with the keyboard; no menu 
 	await expect( views.first() ).toHaveAttribute( 'aria-pressed', 'false' );
 	// Nothing wider than the window.
 	expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
+	// A click in the hall takes the mouse, which then looks round with no button held, until it is given back.
+	if ( ! isMobile ) {
+		const hall = page.locator( '[data-mouse-look]' );
+		await canvas.click();
+		await expect( hall ).toHaveCount( 1 );
+		expect( await page.evaluate( () => document.pointerLockElement === document.querySelector( '[data-room-canvas]' ) ) ).toBe( true );
+		await page.evaluate( () => document.exitPointerLock() );
+		await expect( hall ).toHaveCount( 0 );
+	}
 	// The page is the game's own document, at the address with the closing slash; the list of games does not have it yet.
 	await expect( page.locator( '.site-header, .site-footer' ) ).toHaveCount( 0 );
 	expect( ( await page.request.get( '/games/roulette-room', { maxRedirects: 0 } ) ).headers().location ).toBe( '/games/roulette-room/' );
@@ -222,13 +235,30 @@ function terminalOf( { page } ) {
 	};
 }
 
+/**
+ * What a terminal shows at the moment it tells where the ball landed, read in one go: the result stays for five
+ * seconds only, too short to ask a page drawn in software for it piece by piece.
+ */
+async function landing( { page } ) {
+	const shown = await page.waitForFunction( () => {
+		const terminal = document.querySelector( '[data-room-terminal]' );
+		const text = ( selector ) => terminal.querySelector( selector )?.textContent ?? '';
+		const said = text( '[data-terminal-say]' );
+		if ( ! /^\d+, \w+\. /.test( said ) || ! terminal.dataset.ball ) {
+			return null;
+		}
+		return { said, ball: terminal.dataset.ball, shown: text( '.hud-win-number' ), last: text( '.hud-history-number' ), coins: text( '.hud-stat-value' ), won: Array.from( terminal.querySelectorAll( '[data-won]' ), ( field ) => field.dataset.field ) };
+	}, null, { timeout: 90_000, polling: 100 } );
+	return shown.jsonValue();
+}
+
 // The rounds run on the server's clock, which a test cannot turn (and must not be able to): this one test waits for
 // one real round, at the table whose bets close next. The rest of the round's logic is unit-tested (tests/unit/room*).
 test( 'two players bet at one table: each sees the other\'s chips, a bet after the lock is refused, and both see the ball land on the same number', async ( { browser, isMobile }, testInfo ) => {
 	test.skip( isMobile, 'runs once, in the desktop project' );
 	test.setTimeout( 600_000 ); // up to 100 s until the bets close, the spin, a minute to register; drawn in software
 	const stamp = `${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }`;
-	const [ ana, bob ] = await Promise.all( [ 'eve', 'max' ].map( ( name ) => player( browser, `${ name }_${ stamp }` ) ) );
+	const [ ana, bob ] = await Promise.all( [ 'eve', 'max' ].map( ( name ) => player( browser, `${ name }_${ stamp }`, { viewport: { width: 960, height: 600 } } ) ) ); // small pages are drawn sooner
 	const hallState = async ( who ) => ( await who.page.request.get( '/api/roulette-room/state' ) ).json();
 
 	// The table whose bets close soonest, but not before both have sat down and bet (pages drawn in software are slow).
@@ -252,10 +282,10 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( his.terminal ).toBeVisible();
 	// Should sitting down have taken most of the round, the test starts with the next one.
 	const seated = await hallState( ana );
-	if ( seated.tables.find( ( { key } ) => key === table.key ).throw_ms - seated.now_ms < 45_000 ) {
-		await expect( hers.terminal ).toHaveAttribute( 'data-phase', 'result', { timeout: 90_000 } );
+	if ( seated.tables.find( ( { key } ) => key === table.key ).throw_ms - seated.now_ms < 80_000 ) {
+		await expect( hers.terminal ).toHaveAttribute( 'data-phase', 'result', { timeout: 120_000 } );
 	}
-	await expect( hers.terminal ).toHaveAttribute( 'data-phase', 'betting' );
+	await expect( hers.terminal ).toHaveAttribute( 'data-phase', 'betting', { timeout: 20_000 } );
 	await expect( hers.round ).toHaveText( /^Place your bets: \d:\d\d$/ );
 	await expect( hers.coins ).toHaveText( String( credits ) );
 	// Walking gives way to the terminal; the layout is this table's (the zones only on the French one).
@@ -290,11 +320,12 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( his.bet ).toHaveText( '10' );
 	await expect( hers.others( 'color-black' ) ).toHaveText( '1' );
 
-	// Ana's page is made to believe it is eight seconds earlier than it is: her board stays open after the lock.
+	// Ana's page is made to believe it is twenty seconds earlier than it is: her board stays open after the lock.
+	let behindMs = 20_000;
 	await ana.page.route( '**/api/roulette-room/state', async ( route ) => {
 		const response = await route.fetch();
 		const json = await response.json();
-		await route.fulfill( { response, json: { ...json, now_ms: json.now_ms - 8000 } } );
+		await route.fulfill( { response, json: { ...json, now_ms: json.now_ms - behindMs } } );
 	} );
 	await ana.page.reload();
 	await expect( hers.mine( 'straight-7' ) ).toHaveText( '20' ); // her chips are the server's: there again after a reload
@@ -302,49 +333,45 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	// Bob's page follows the clock: the warning counts down, then the board is locked.
 	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'warning', { timeout: 150_000 } );
 	await expect( his.round ).toHaveText( /^The ball is thrown in [1-5] seconds?$/ );
-	await expect( his.board ).toBeEnabled();
+	await expect( his.field( 'straight-7' ) ).toBeEnabled();
 	await expect( his.terminal ).toHaveAttribute( 'data-phase', /locked|spinning/ );
-	await expect( his.board ).toBeDisabled();
-	await expect( his.terminal.getByRole( 'button', { name: 'Clear' } ) ).toBeDisabled();
 	// Ana's late chip goes to the server, which refuses it: said in the server's words, and nothing is placed.
+	behindMs = 0; // the next state tells her page the right time
 	await hers.field( 'straight-9' ).click();
 	await expect( hers.refused ).toHaveText( 'Bets are closed for this round.' );
+	await expect( his.field( 'straight-7' ) ).toBeDisabled(); // a field of the layout: the whole fieldset is disabled
+	await expect( his.terminal.getByRole( 'button', { name: 'Clear' } ) ).toBeDisabled();
 	await expect( hers.mine( 'straight-9' ) ).toBeHidden();
 	await expect( his.others( 'straight-9' ) ).toBeHidden();
 
+	// The refusal told her page that its clock is wrong: it asked the time anew, and is in the spin with Bob's.
+	await expect( hers.terminal ).toHaveAttribute( 'data-phase', /locked|spinning/ );
 	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'spinning' );
 	await expect( his.terminal.locator( '.hud-win-note' ) ).toHaveText( 'Spinning' );
-	// With her clock right again, Ana's page opens in the middle of the spin (or, on a slow machine, just after it).
-	await ana.page.unroute( '**/api/roulette-room/state' );
-	const reopened = ana.page.reload();
 
 	// The ball lands: both are told the same number, and on both pages the ball lies in that number's pocket.
-	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'result', { timeout: 60_000 } );
-	await expect( his.said ).toHaveText( /^\d+, (red|black|green)\. / );
-	await reopened;
-	const [ , number, colour ] = ( await his.said.textContent() ).match( /^(\d+), (\w+)\./ );
-	await expect( hers.said ).toHaveText( new RegExp( `^${ number }, ${ colour }\\. ` ) );
-	for ( const theirs of [ his, hers ] ) {
-		await expect( theirs.terminal ).toHaveAttribute( 'data-ball', number );
-		await expect( theirs.terminal.locator( '.hud-win-number' ) ).toHaveText( number );
-		await expect( theirs.terminal.locator( '.hud-history-number' ).first() ).toHaveText( number );
-		await expect( theirs.field( `straight-${ number }` ) ).toHaveAttribute( 'data-won', '' );
+	const [ hisEnd, herEnd ] = await Promise.all( [ bob, ana ].map( landing ) );
+	const [ , number, colour ] = hisEnd.said.match( /^(\d+), (\w+)\./ );
+	for ( const end of [ hisEnd, herEnd ] ) {
+		expect( end.said.startsWith( `${ number }, ${ colour }. ` ), end.said ).toBe( true );
+		expect( end ).toMatchObject( { ball: number, shown: number, last: number } );
+		expect( end.won ).toContain( `straight-${ number }` );
 	}
 	// What each won and has now is the server's count: Bob's red or black paid 10 back unless a zero came.
-	await expect( his.said ).toContainText( colour === 'green' ? 'No win this round.' : 'You won 10.' );
-	await expect( hers.said ).toContainText( number === '7' ? 'You won 720.' : 'No win this round.' );
-	for ( const [ who, theirs ] of [ [ ana, hers ], [ bob, his ] ] ) {
+	expect( hisEnd.said ).toContain( colour === 'green' ? 'No win this round.' : 'You won 10.' );
+	expect( herEnd.said ).toContain( number === '7' ? 'You won 720.' : 'No win this round.' );
+	for ( const [ who, end ] of [ [ ana, herEnd ], [ bob, hisEnd ] ] ) {
 		const now = ( await hallState( who ) ).me.credits;
-		await expect( theirs.coins ).toHaveText( String( now ) );
-		await expect( theirs.said ).toContainText( `Your credits: ${ now }.` );
+		expect( end.coins ).toBe( String( now ) );
+		expect( end.said ).toContain( `Your credits: ${ now }.` );
 	}
 	if ( colour !== 'green' ) {
-		await expect( his.field( `color-${ colour }` ) ).toHaveAttribute( 'data-won', '' );
+		expect( hisEnd.won ).toContain( `color-${ colour }` );
 	}
 
 	// The next round: the table is empty and open again.
 	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'betting', { timeout: 30_000 } );
-	await expect( his.board ).toBeEnabled();
+	await expect( his.field( 'straight-7' ) ).toBeEnabled();
 	await expect( his.terminal.locator( '.room-board__chip:visible' ) ).toHaveCount( 0 );
 	await expect( his.bet ).toHaveText( '0' );
 
