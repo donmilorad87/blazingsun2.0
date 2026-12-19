@@ -39,7 +39,7 @@ final class GdprAccountTest extends GdprTestCase
         self::assertFalse($page['details']['marketing_opt_in']);
         self::assertSame('gdpr-export/1', $page['data']['schema']);
         self::assertSame(['id' => (int) ($this->users->byUsername('ana_dev')['id'] ?? 0), 'email' => 'ana@example.test'], $page['data']['subject']);
-        self::assertSame(['account', 'profile', 'credits', 'slot_machine', 'roulette', 'payments', 'stripe', 'cv_content', 'consents', 'acceptances', 'requests'], array_column($page['data']['groups'], 'key'));
+        self::assertSame(['account', 'profile', 'credits', 'slot_machine', 'roulette', 'roulette_room', 'roulette_room_winnings', 'roulette_room_seat', 'payments', 'stripe', 'cv_content', 'consents', 'acceptances', 'requests'], array_column($page['data']['groups'], 'key'));
         self::assertSame('Ana <b>Dev</b>', $page['data']['groups'][1]['items'][0]['full_name']);
         self::assertSame("Main street 1\nBelgrade", $page['data']['groups'][1]['items'][0]['address']);
         self::assertSame(['rectification', 'restriction', 'objection', 'other'], $page['request_types']);
