@@ -7,7 +7,8 @@
  *
  *   GET  /listen?topic=NAME  stays open; every message of the topic arrives as a server-sent event, and a comment
  *                            line (": ping") every two seconds shows that the hub is alive; with &max=N it is
- *                            refused (503) while N already listen to the topic
+ *                            refused (503) while N already listen to the topic, and with &who=NAME&per=N while N
+ *                            of them gave the same who
  *   POST /send?topic=NAME    hands the body (one line, at most 2000 bytes) to everybody who listens to the topic;
  *                            answers how many listen
  *   GET  /health             "ok"
@@ -37,6 +38,10 @@ final class HubServer
     private array $topics = [];
     /** @var array<int, string> connection => its topic */
     private array $listeners = [];
+    /** @var array<int, string> connection => its topic and who it said it is (only those that said so) */
+    private array $who = [];
+    /** @var array<string, int> topic and who => their open connections */
+    private array $shares = [];
 
     public function __construct(private string $socket, private int $pingMs)
     {
@@ -89,24 +94,34 @@ final class HubServer
         parse_str((string) parse_url($target, PHP_URL_QUERY), $query);
         $topic = is_string($query['topic'] ?? null) ? $query['topic'] : '';
         $max = $query['max'] ?? '0';
+        $who = $query['who'] ?? '';
+        $per = $query['per'] ?? '0';
 
         match (true) {
             $method === 'GET' && $path === '/health' => $this->answer($connection, 200, "ok\n"),
             preg_match(self::TOPIC, $topic) !== 1 => $this->answer($connection, 422, "bad topic\n"),
             $method === 'GET' && $path === '/listen' && (!is_string($max) || !ctype_digit($max) || (int) $max > self::MAX_LISTENERS) => $this->answer($connection, 422, "bad max\n"),
-            $method === 'GET' && $path === '/listen' => $this->listen($connection, $topic, (int) $max),
+            $method === 'GET' && $path === '/listen' && (!is_string($per) || !ctype_digit($per) || (int) $per > self::MAX_LISTENERS || !is_string($who) || ((int) $per > 0 && preg_match(self::TOPIC, $who) !== 1)) => $this->answer($connection, 422, "bad who or per\n"),
+            $method === 'GET' && $path === '/listen' => $this->listen($connection, $topic, (int) $max, (int) $per > 0 ? "$topic|$who" : '', (int) $per),
             $method === 'POST' && $path === '/send' => $this->send($connection, $topic, $body),
             default => $this->answer($connection, 404, "not found\n"),
         };
     }
 
-    /** $max: how many may listen to this topic at once (0: as many as the hub takes). */
-    private function listen(int $connection, string $topic, int $max): void
+    /**
+     * $max: how many may listen to this topic at once (0: as many as the hub takes). $share: the topic and who
+     * listens ('' when it did not say), of whom $per may listen at once.
+     */
+    private function listen(int $connection, string $topic, int $max, string $share, int $per): void
     {
-        if (count($this->listeners) >= self::MAX_LISTENERS || ($max > 0 && count($this->topics[$topic] ?? []) >= $max)) {
+        if (count($this->listeners) >= self::MAX_LISTENERS || ($max > 0 && count($this->topics[$topic] ?? []) >= $max) || ($share !== '' && ($this->shares[$share] ?? 0) >= $per)) {
             $this->answer($connection, 503, "full\n");
 
             return;
+        }
+        if ($share !== '') {
+            $this->who[$connection] = $share;
+            $this->shares[$share] = ($this->shares[$share] ?? 0) + 1;
         }
         $this->topics[$topic][$connection] = true;
         $this->listeners[$connection] = $topic;
@@ -160,6 +175,11 @@ final class HubServer
             return;
         }
         unset($this->listeners[$connection], $this->topics[$topic][$connection]);
+        $share = $this->who[$connection] ?? null;
+        if ($share !== null && --$this->shares[$share] <= 0) {
+            unset($this->shares[$share]);
+        }
+        unset($this->who[$connection]);
         if (($this->topics[$topic] ?? []) === []) {
             unset($this->topics[$topic]);
         }

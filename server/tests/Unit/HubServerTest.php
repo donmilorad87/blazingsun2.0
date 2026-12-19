@@ -238,4 +238,29 @@ final class HubServerTest extends TestCase
         fclose($other);
         fclose($again);
     }
+
+    public function testOneListenerTakesOnlyItsShareOfATopicsPlaces(): void
+    {
+        $topic = Hub::topic('roulette-room', 'hall');
+        $tabs = [$this->hub()->listen($topic, 40, 'u7', 2), $this->hub()->listen($topic, 40, 'u7', 2)];
+        self::assertIsResource($tabs[0]);
+        self::assertIsResource($tabs[1]);
+        self::assertNull($this->hub()->listen($topic, 40, 'u7', 2), 'the third stream of one account is refused');
+        self::assertStringContainsString('503', $this->logged[0] ?? '');
+        $other = $this->hub()->listen($topic, 40, 'u8', 2);
+        self::assertIsResource($other, 'another account still gets in');
+        $elsewhere = $this->hub()->listen(Hub::topic('chat', 'room'), 40, 'u7', 2);
+        self::assertIsResource($elsewhere, 'the share is per topic');
+        fclose($tabs[0]);
+        usleep(200_000);
+        $again = $this->hub()->listen($topic, 40, 'u7', 2);
+        self::assertIsResource($again, 'a place that was given back can be taken again');
+        self::assertStatus(422, (string) $this->raw('GET', '/listen?topic=abc&who=u+7&per=2'));
+        self::assertStatus(422, (string) $this->raw('GET', '/listen?topic=abc&who=u7&per=x'));
+        self::assertStatus(422, (string) $this->raw('GET', '/listen?topic=abc&per=2'));
+        fclose($tabs[1]);
+        fclose($other);
+        fclose($elsewhere);
+        fclose($again);
+    }
 }

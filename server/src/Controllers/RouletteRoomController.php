@@ -157,12 +157,13 @@ final readonly class RouletteRoomController
     /**
      * GET /api/roulette-room/events — the hall as server-sent events: every event of RoomEvents as it happens, one
      * JSON line each, and a ping every two seconds. Nothing is read from the database while it runs. Refused with
-     * 503 while the hub is down (the page then asks `state` now and then) and with 409 while the hall is full.
+     * 503 while the hub is down (the page then asks `state` now and then) and with 409 while the hall is full
+     * or the account holds RoomHall::MAX_STREAMS streams already.
      */
     public function events(Request $request): never
     {
-        $this->accounts->require();
-        $hub = $this->hub->listen(self::topic(), RoomHall::MAX_PEOPLE);
+        $user = $this->accounts->require();
+        $hub = $this->hub->listen(self::topic(), RoomHall::MAX_PEOPLE, 'u' . $user['id'], RoomHall::MAX_STREAMS);
         if ($hub === null) {
             throw $this->hub->healthy() ? new HttpException(409, 'The hall is full.') : new HttpException(503, 'The live hub is not running.');
         }

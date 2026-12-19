@@ -32,6 +32,8 @@ final readonly class RoomHall
     public const int MOVES_PER_SEC = 6;
     /** Pages that listen to the hall at once (measured in card #19). */
     public const int MAX_PEOPLE = 40;
+    /** Of those, the streams one account may hold (its tabs, and a reload whose old stream is not gone yet). */
+    public const int MAX_STREAMS = 3;
 
     /** The floor of the hall in metres, as src/room/roomData.js (HALL) draws it. */
     public const float MIN_X = -22.0;

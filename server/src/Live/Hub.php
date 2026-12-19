@@ -55,14 +55,16 @@ final readonly class Hub
 
     /**
      * Starts listening to a topic. With $max, only while fewer than $max listen to it already (a full topic is
-     * refused like a hub that is down, and logged; healthy() tells the two apart).
+     * refused like a hub that is down, and logged; healthy() tells the two apart). With $who and $share, only while
+     * fewer than $share of the topic's listeners gave the same $who (what the hub accepts in an address): one
+     * account cannot take every place.
      *
      * @return resource|null the hub's lines as they come (a message or a ping; fgets() is false once the hub is
      *   gone); the caller closes it. Null: the hub does not answer (logged).
      */
-    public function listen(string $topic, int $max = 0)
+    public function listen(string $topic, int $max = 0, string $who = '', int $share = 0)
     {
-        $answer = $this->ask('GET', '/listen?topic=' . $topic . ($max > 0 ? '&max=' . $max : ''), '');
+        $answer = $this->ask('GET', '/listen?topic=' . $topic . ($max > 0 ? '&max=' . $max : '') . ($share > 0 ? '&who=' . $who . '&per=' . $share : ''), '');
         if ($answer !== null) {
             stream_set_timeout($answer, self::SILENCE_SEC);
         }
