@@ -1,0 +1,119 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BetBatch, MAX_BATCH, TableBets } from '../../src/room/roomBets.js';
+import { boardFields } from '../../src/room/roomBoard.js';
+
+const MINI = [ '0', '5', '12', '3', '10', '1', '8', '9', '2', '7', '6', '11', '4' ];
+const FIELDS = boardFields( 'mini', MINI );
+const field = ( key ) => FIELDS.find( ( one ) => one.key === key );
+const ME = 12;
+const straight = ( number, chip, tokens, stake ) => ( { type: 'straight', value: null, targets: [ number ], tokens, chip, ...( stake && { stake } ) } );
+// A state of the hall with this table in round 50: seat 3 (account 7) has chips on it, and so have I.
+const state = ( overrides = {} ) => ( {
+	tables: [ { key: 'mini', round_no: 50, bets: [
+		{ e: 'bets', table: 'mini', seat: 3, id: 7, round_no: 50, bets: [ straight( '5', 10, 2 ), { type: 'color', value: 'red', targets: [ '1' ], tokens: 1, chip: 100 } ] },
+		{ e: 'bets', table: 'mini', seat: 0, id: ME, round_no: 50, bets: [ straight( '5', 5, 1 ) ] },
+	] } ],
+	me: { id: ME, credits: 995, seat: { table: 'mini', seat: 0 }, bets: [ straight( '5', 5, 1, 5 ) ] },
+	...overrides,
+} );
+
+test( 'chips clicked together go as one request: the same chip on the same field is one bet of more chips', () => {
+	const batch = new BetBatch();
+	batch.add( field( 'straight-5' ), 10 );
+	batch.add( field( 'straight-5' ), 10 );
+	batch.add( field( 'straight-5' ), 20 );
+	batch.add( field( 'color-red' ), 10 );
+	assert.equal( batch.size, 3 );
+	assert.deepEqual( batch.take(), [
+		{ type: 'straight', key: 'straight-5', tokens: 2, multiplier: 10, targets: [ '5' ] },
+		{ type: 'straight', key: 'straight-5', tokens: 1, multiplier: 20, targets: [ '5' ] },
+		{ type: 'color', key: 'color-red', tokens: 1, multiplier: 10, value: 'red' },
+	] );
+	assert.equal( batch.size, 0, 'taken once' );
+	assert.deepEqual( batch.take(), [] );
+} );
+
+test( 'a request carries no more bets than the server takes; the rest go with the next one', () => {
+	const batch = new BetBatch();
+	for ( let chip = 1; chip <= MAX_BATCH + 5; chip++ ) {
+		batch.add( field( 'straight-5' ), chip );
+	}
+	assert.equal( batch.take().length, MAX_BATCH );
+	assert.equal( batch.take().length, 5 );
+	batch.add( field( 'straight-5' ), 1 );
+	batch.clear();
+	assert.equal( batch.size, 0 );
+} );
+
+test( 'the state puts everybody\'s chips on the table: mine with my stake, the others\' marked as theirs', () => {
+	const bets = new TableBets( 'mini', ME );
+	assert.equal( bets.credits, null );
+	bets.state( state() );
+	assert.deepEqual( [ bets.roundNo, bets.credits, bets.stake ], [ 50, 995, 5 ] );
+	assert.deepEqual( Object.fromEntries( bets.fields() ), {
+		'straight-5': { stake: 5, chip: 5, others: 2, othersChip: 10 },
+		'color-red': { stake: 0, chip: 0, others: 1, othersChip: 100 },
+	} );
+	// Seated at another table, my bets of the state are not this table's.
+	const elsewhere = new TableBets( 'mini', ME );
+	elsewhere.state( state( { me: { id: ME, credits: 995, seat: { table: 'french', seat: 0 }, bets: [ straight( '5', 5, 1, 5 ) ] } } ) );
+	assert.equal( elsewhere.stake, 0 );
+	// A state without this table changes nothing.
+	bets.state( { tables: [] } );
+	bets.state( null );
+	assert.equal( bets.stake, 5 );
+} );
+
+test( 'only what the server answered is mine: its list of my bets and its credits', () => {
+	const bets = new TableBets( 'mini', ME );
+	bets.state( state() );
+	bets.placed( { round_no: 50, credits: 975, stake: 25, bets: [ straight( '5', 5, 1, 5 ), straight( '7', 20, 1, 20 ) ] } );
+	assert.deepEqual( [ bets.credits, bets.stake ], [ 975, 25 ] );
+	assert.deepEqual( bets.fields().get( 'straight-7' ), { stake: 20, chip: 20, others: 0, othersChip: 0 } );
+	bets.cleared( { round_no: 50, credits: 1000, refunded: 25 } );
+	assert.deepEqual( [ bets.credits, bets.stake ], [ 1000, 0 ] );
+	assert.equal( bets.fields().get( 'straight-5' ).others, 2, 'the others\' chips stay' );
+	// An answer of a round that is over says nothing about this one; neither does one that is not an answer.
+	bets.placed( { round_no: 49, credits: 1, bets: [ straight( '1', 1, 1, 1 ) ] } );
+	bets.placed( null );
+	bets.cleared( { round_no: 49, credits: 2 } );
+	assert.deepEqual( [ bets.credits, bets.stake ], [ 1000, 0 ] );
+	bets.paid( { won: 396, credits: 1396 } );
+	bets.paid( { credits: 'many' } );
+	assert.equal( bets.credits, 1396 );
+} );
+
+test( 'the hall\'s events add and take back the other seats\' chips; my own events and other tables\' are let pass', () => {
+	const bets = new TableBets( 'mini', ME );
+	bets.state( state() );
+	bets.hear( { e: 'bets', table: 'mini', seat: 5, id: 9, round_no: 50, bets: [ straight( '5', 1, 3 ) ] } );
+	bets.hear( { e: 'bets', table: 'mini', seat: 3, id: 7, round_no: 50, bets: [ straight( '9', 2, 1 ) ] } );
+	assert.equal( bets.fields().get( 'straight-5' ).others, 5 );
+	assert.deepEqual( bets.fields().get( 'straight-9' ), { stake: 0, chip: 0, others: 1, othersChip: 2 } );
+	bets.hear( { e: 'clear', table: 'mini', seat: 3, id: 7, round_no: 50 } );
+	assert.equal( bets.fields().get( 'straight-5' ).others, 3 );
+	assert.equal( bets.fields().has( 'straight-9' ), false );
+	for ( const passed of [ { e: 'bets', table: 'mini', seat: 0, id: ME, round_no: 50, bets: [ straight( '5', 1, 9 ) ] }, { e: 'bets', table: 'french', seat: 1, id: 8, round_no: 50, bets: [ straight( '5', 1, 9 ) ] }, { e: 'bets', table: 'mini', seat: 1, id: 8, round_no: 49, bets: [ straight( '5', 1, 9 ) ] }, { e: 'bets', table: 'mini', id: 'x', round_no: 50, bets: [] }, { e: 'pos', id: 8 }, null ] ) {
+		bets.hear( passed );
+	}
+	assert.equal( bets.fields().get( 'straight-5' ).others, 3 );
+	// A bet with no field on the terminal lies nowhere on it.
+	bets.hear( { e: 'bets', table: 'mini', seat: 1, id: 8, round_no: 50, bets: [ { type: 'split', value: null, targets: [ '1', '2' ], tokens: 1, chip: 5 } ] } );
+	assert.equal( bets.fields().size, 1 );
+} );
+
+test( 'the next round starts with an empty table, whoever tells of it first', () => {
+	const bets = new TableBets( 'mini', ME );
+	bets.state( state() );
+	bets.round( 50 );
+	assert.equal( bets.stake, 5, 'the same round: nothing is cleared' );
+	bets.round( 51 );
+	assert.deepEqual( [ bets.roundNo, bets.stake, bets.fields().size, bets.credits ], [ 51, 0, 0, 995 ] );
+	// A state asked before the round turned does not bring the old chips back, but its credits are news.
+	bets.state( state( { me: { id: ME, credits: 990, seat: { table: 'mini', seat: 0 }, bets: [ straight( '5', 5, 1, 5 ) ] } } ) );
+	assert.deepEqual( [ bets.roundNo, bets.stake, bets.fields().size, bets.credits ], [ 51, 0, 0, 990 ] );
+	// An event of a later round clears the table too.
+	bets.hear( { e: 'bets', table: 'mini', seat: 3, id: 7, round_no: 52, bets: [ straight( '1', 1, 1 ) ] } );
+	assert.deepEqual( [ bets.roundNo, bets.fields().size ], [ 52, 1 ] );
+} );
