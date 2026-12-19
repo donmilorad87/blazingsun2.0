@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.23] - 2026-12-19
 ### Security
 - Roulette Room: the limit of 16 chips on one field holds for every way a bet can be written, and a bet keeps only the details the rules read.
 - Roulette Room: one account can hold at most 3 of the hall's 40 live streams, so its tabs cannot keep other players out.
@@ -216,7 +218,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.22...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.23...HEAD
+[1.2.23]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.22...v1.2.23
 [1.2.22]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.21...v1.2.22
 [1.2.21]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.20...v1.2.21
 [1.2.20]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.19...v1.2.20
