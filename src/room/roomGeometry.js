@@ -55,7 +55,7 @@ function polygon( mesh, corners, paint, uvs = null ) {
 }
 
 /** A solid between four corners below and the four above them (a box that may lean or slope). */
-export function solid( mesh, below, above, paint ) {
+function solid( mesh, below, above, paint ) {
 	polygon( mesh, above, paint );
 	polygon( mesh, [ ...below ].reverse(), paint );
 	for ( let index = 0; index < 4; index++ ) {
@@ -108,7 +108,7 @@ function tube( mesh, from, to, radius, paint, sides = 8 ) {
 }
 
 /** A shape of shapes3d.js (a turned profile, a ball) put into a mesh: so much larger, there, and with this paint. */
-export function shaped( mesh, { vertices, indices }, paint, { scale = 1, at = [ 0, 0, 0 ], picture = null } = {} ) {
+function shaped( mesh, { vertices, indices }, paint, { scale = 1, at = [ 0, 0, 0 ], picture = null } = {} ) {
 	const first = mesh.vertices.length / STRIDE;
 	for ( let index = 0; index < vertices.length; index += 8 ) {
 		const uv = picture ? [ ( picture[ 0 ] + vertices[ index + 6 ] * picture[ 2 ] ) / ATLAS.size, ( picture[ 1 ] + vertices[ index + 7 ] * picture[ 3 ] ) / ATLAS.size ] : NO_PICTURE;

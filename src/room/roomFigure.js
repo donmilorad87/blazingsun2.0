@@ -1,11 +1,13 @@
-// The people of the hall of roulettes: two low-poly mannequins of one tone each, a man (broad shoulders, straight
-// jacket, short hair) and a woman (narrow shoulders, a flared dress to the knee, long hair). Both are the same
-// pieces with other measures, so both have as many vertices and the same indices: the renderer draws everybody in
-// one call. A figure is built once, standing at rest and looking along -z; poseFigure() writes it walking or
-// seated at a place of the hall into the renderer's vertices, without allocating anything.
-import { ballMesh } from '../space/shapes3d.js';
+// The people of the hall of roulettes: two smooth mannequins of one tone each, a man (broad shoulders, straight
+// jacket, short hair) and a woman (narrow shoulders, a flared dress to the knee, long hair). Each is a few rounded
+// pieces: a head, and a trunk and limbs that taper (rings of ellipses under one skin, with the normals of a round
+// body, so the light runs softly over them). Both are the same pieces with other measures, so both have as many
+// vertices and the same indices: the renderer draws everybody in one call. A figure is built once, standing at rest
+// and looking along -z; poseFigure() writes it walking or seated at a place of the hall into the renderer's
+// vertices, without allocating anything.
+import { gridIndices } from '../space/shapes3d.js';
 import { STOOL } from './roomData.js';
-import { KIND, STRIDE, shaped, solid } from './roomGeometry.js';
+import { KIND, STRIDE } from './roomGeometry.js';
 
 export const FIGURES = Object.freeze( [ 'male', 'female' ] );
 
@@ -14,7 +16,9 @@ const PART = Object.freeze( { body: 0, lap: 1, thighL: 2, shinL: 3, thighR: 4, s
 const PARTS = 8;
 const HEAD = 0.11; // its radius
 const ARM_LENGTH = 0.62;
+const ARM_DROP = 0.075; // the arm turns in the shoulder, this far under the shoulders' line
 const QUARTER = Math.PI / 2;
+const NO_PICTURE = -1;
 // The gait: how far a thigh and an arm swing, how far the knee of the leg behind bends; seated: the arms on the table.
 const GAIT = Object.freeze( { thigh: 0.6, knee: 0.35, arm: 0.5, bob: 0.02, seatedArm: 0.95, seatedShin: 0.12 } );
 
@@ -28,10 +32,47 @@ const BUILDS = Object.freeze( {
 	female: { tone: [ 0.82, 0.24, 0.5 ], height: 1.68, hip: 0.88, knee: 0.47, shoulder: 0.185, waist: 0.12, hips: 0.165, hem: [ 0.31, 0.2, 0.46 ], flows: true, leg: [ 0.062, 0.045 ], legApart: 0.08, arm: [ 0.045, 0.036 ], hair: [ 0.135, 0.5 ] },
 } );
 
-/** A solid between two levels, each [y, half width, half depth], round x and z. */
-function slab( mesh, [ lowY, lowWidth, lowDepth ], [ highY, highWidth, highDepth ], paint, x = 0, z = 0 ) {
-	const level = ( y, width, depth ) => [ [ x - width, y, z - depth ], [ x + width, y, z - depth ], [ x + width, y, z + depth ], [ x - width, y, z + depth ] ];
-	solid( mesh, level( lowY, lowWidth, lowDepth ), level( highY, highWidth, highDepth ), paint );
+/**
+ * A skin over rings of ellipses, from the bottom up: each ring [y, half width, half depth], round x and z. The
+ * normals are a round body's (out of the ellipse, tilted where the skin widens or narrows), so it is shaded smooth.
+ * A small first or last ring closes that end like the end of a capsule.
+ */
+function skin( mesh, rings, paint, { x = 0, z = 0, sides = 8 } = {} ) {
+	const first = mesh.vertices.length / STRIDE;
+	rings.forEach( ( [ y, width, depth ], ring ) => {
+		const [ below, above ] = [ rings[ Math.max( 0, ring - 1 ) ], rings[ Math.min( rings.length - 1, ring + 1 ) ] ];
+		// How fast the skin widens going up: the more, the more its normal looks down.
+		const widening = ( above[ 1 ] + above[ 2 ] - below[ 1 ] - below[ 2 ] ) / 2 / Math.max( 1e-6, above[ 0 ] - below[ 0 ] );
+		for ( let side = 0; side <= sides; side++ ) {
+			const angle = side / sides * Math.PI * 2;
+			const [ cos, sin ] = [ Math.cos( angle ), Math.sin( angle ) ];
+			const flat = Math.hypot( cos * depth, sin * width ) || 1;
+			const [ nx, nz ] = [ cos * depth / flat, sin * width / flat ];
+			const length = Math.hypot( 1, widening );
+			mesh.vertices.push( x + cos * width, y, z + sin * depth, nx / length, -widening / length, nz / length, NO_PICTURE, NO_PICTURE, ...paint );
+		}
+	} );
+	gridIndices( rings.length, sides ).forEach( ( index ) => mesh.indices.push( first + index ) );
+}
+
+/** A ball pressed to these half sizes [x, y, z] round its middle: a head, a head of hair, a shoe. */
+function ball( mesh, [ cx, cy, cz ], [ rx, ry, rz ], paint, rings = 4, sides = 6 ) {
+	const first = mesh.vertices.length / STRIDE;
+	for ( let ring = 0; ring <= rings; ring++ ) {
+		const tilt = ring / rings * Math.PI;
+		for ( let side = 0; side <= sides; side++ ) {
+			const turn = side / sides * Math.PI * 2;
+			const [ x, y, z ] = [ Math.sin( tilt ) * Math.cos( turn ), Math.cos( tilt ), Math.sin( tilt ) * Math.sin( turn ) ];
+			const length = Math.hypot( x / rx, y / ry, z / rz );
+			mesh.vertices.push( cx + x * rx, cy + y * ry, cz + z * rz, x / rx / length, y / ry / length, z / rz / length, NO_PICTURE, NO_PICTURE, ...paint );
+		}
+	}
+	gridIndices( rings + 1, sides ).forEach( ( index ) => mesh.indices.push( first + index ) );
+}
+
+/** A limb hanging from its joint (at 0) down to -length: thick at the top, thin at the end, round at both. */
+function limb( mesh, length, [ thick, thin ], paint ) {
+	skin( mesh, [ [ -length, thin * 0.55, thin * 0.55 ], [ 0.03 - length, thin, thin ], [ -0.03, thick, thick ], [ 0, thick * 0.6, thick * 0.6 ] ], paint, { sides: 6 } );
 }
 
 /** The pieces of a figure, each drawn round its own joint: [part, mesh, the joint's place in the figure]. */
@@ -41,31 +82,36 @@ function pieces( build ) {
 	const dark = [ ...build.tone.map( ( value ) => value * 0.45 ), KIND.paint ];
 	const piece = () => ( { vertices: [], indices: [] } );
 	const shoulderY = height - 0.31;
+	const headY = height - HEAD;
+	const kneeWidth = ( leg[ 0 ] + leg[ 1 ] ) / 2;
 
 	const body = piece();
-	slab( body, [ hip, waist, 0.095 ], [ shoulderY, shoulder, 0.115 ], paint );
-	slab( body, [ shoulderY, 0.048, 0.048 ], [ height - 2 * HEAD + 0.02, 0.045, 0.045 ], paint ); // the neck
-	shaped( body, ballMesh( 5, 8 ), paint, { scale: HEAD, at: [ 0, height - HEAD, 0 ] } );
-	slab( body, [ height - HEAD - hair[ 1 ], hair[ 0 ], 0.06 ], [ height + 0.012, hair[ 0 ] - 0.012, 0.075 ], dark, 0, 0.062 );
+	// The trunk, from the hips over the waist and the chest to the shoulders, and on into the neck.
+	skin( body, [ [ hip - 0.03, hips * 0.7, 0.07 ], [ hip + 0.04, hips, 0.105 ], [ hip + ( shoulderY - hip ) * 0.42, waist, 0.092 ], [ shoulderY - 0.13, shoulder * 0.94, 0.115 ], [ shoulderY, shoulder, 0.1 ], [ shoulderY + 0.045, shoulder * 0.5, 0.07 ], [ height - 2 * HEAD + 0.02, 0.046, 0.046 ] ], paint );
+	ball( body, [ 0, headY, 0 ], [ HEAD * 0.93, HEAD, HEAD ], paint, 5, 8 );
+	// The hair: a cap over the top and the back of the head, and what hangs from it down the back.
+	ball( body, [ 0, headY + 0.022, 0.03 ], [ hair[ 0 ] - 0.012, HEAD - 0.012, HEAD + 0.005 ], dark );
+	skin( body, [ [ headY - hair[ 1 ], hair[ 0 ] * 0.7, 0.03 ], [ headY - hair[ 1 ] * 0.5, hair[ 0 ] * 0.85, 0.04 ], [ headY, hair[ 0 ] - 0.02, 0.045 ] ], dark, { z: 0.085, sides: 6 } );
 
+	// The hem of a jacket, or a dress that flares out to the knee.
 	const lap = piece();
-	slab( lap, [ -hem[ 2 ], hem[ 0 ], hem[ 1 ] ], [ 0, hips, 0.11 ], paint );
+	skin( lap, [ [ -hem[ 2 ], hem[ 0 ] * 0.8, hem[ 1 ] * 0.8 ], [ -hem[ 2 ], hem[ 0 ], hem[ 1 ] ], [ -hem[ 2 ] * 0.45, ( hem[ 0 ] + hips ) / 2, ( hem[ 1 ] + 0.11 ) / 2 ], [ 0.02, hips, 0.108 ] ], paint );
 
 	const thigh = piece();
-	slab( thigh, [ knee - hip, ( leg[ 0 ] + leg[ 1 ] ) / 2, ( leg[ 0 ] + leg[ 1 ] ) / 2 ], [ 0, leg[ 0 ], leg[ 0 ] ], paint );
+	limb( thigh, hip - knee, [ leg[ 0 ], kneeWidth ], paint );
 	const shin = piece();
-	slab( shin, [ 0.06 - knee, leg[ 1 ], leg[ 1 ] ], [ 0, ( leg[ 0 ] + leg[ 1 ] ) / 2, ( leg[ 0 ] + leg[ 1 ] ) / 2 ], paint );
-	slab( shin, [ -knee, leg[ 1 ] + 0.012, 0.125 ], [ 0.07 - knee, leg[ 1 ] + 0.005, 0.11 ], dark, 0, -0.05 ); // the shoe, toes forward
+	limb( shin, knee - 0.05, [ kneeWidth, leg[ 1 ] ], paint );
+	ball( shin, [ 0, 0.035 - knee, -0.05 ], [ leg[ 1 ] + 0.012, 0.035, 0.125 ], dark ); // the shoe, toes forward
 
-	const limb = piece();
-	slab( limb, [ -ARM_LENGTH, arm[ 1 ], arm[ 1 ] ], [ 0, arm[ 0 ], arm[ 0 ] ], paint );
+	const arms = piece();
+	limb( arms, ARM_LENGTH, arm, paint );
 
 	const armAt = shoulder + arm[ 0 ] - 0.012;
 	return [
 		[ PART.body, body, [ 0, 0, 0 ] ], [ PART.lap, lap, [ 0, hip, 0 ] ],
 		[ PART.thighL, thigh, [ -legApart, hip, 0 ] ], [ PART.shinL, shin, [ -legApart, knee, 0 ] ],
 		[ PART.thighR, thigh, [ legApart, hip, 0 ] ], [ PART.shinR, shin, [ legApart, knee, 0 ] ],
-		[ PART.armL, limb, [ -armAt, shoulderY - 0.045, 0 ] ], [ PART.armR, limb, [ armAt, shoulderY - 0.045, 0 ] ],
+		[ PART.armL, arms, [ -armAt, shoulderY - ARM_DROP, 0 ] ], [ PART.armR, arms, [ armAt, shoulderY - ARM_DROP, 0 ] ],
 	];
 }
 

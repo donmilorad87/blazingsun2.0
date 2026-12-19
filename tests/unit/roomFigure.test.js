@@ -103,3 +103,22 @@ test( 'seated, a figure sits on its stool, facing the wheel, knees towards the t
 		assert.ok( thighs.length > 0 && bounds( thighs, 'y' )[ 0 ] >= STOOL.seatY - 0.13 && bounds( thighs, 'y' )[ 1 ] <= TABLE.rimY + 0.16, name );
 	}
 } );
+
+test( 'the figures are smooth: every point of their skin has one normal, and round a limb the normals turn evenly', () => {
+	for ( const name of FIGURES ) {
+		const { rest, count } = FIGURE_MESHES[ name ];
+		// Points that lie in the same place (a skin's seam, a ball's pole, one piece's twin) are lit alike: no hard edges.
+		const normals = new Map();
+		for ( let index = 0; index < count * STRIDE; index += STRIDE ) {
+			const place = Array.from( rest.subarray( index, index + 3 ), ( value ) => value.toFixed( 4 ) ).join();
+			const normal = Array.from( rest.subarray( index + 3, index + 6 ) );
+			const before = normals.get( place ) ?? normal;
+			assert.ok( Math.hypot( ...normal.map( ( value, axis ) => value - before[ axis ] ) ) < 1e-3, `${ name }: two normals at ${ place }` );
+			normals.set( place, normal );
+		}
+		// More than the six directions of a box: the light runs round the body.
+		const directions = new Set( Array.from( { length: count }, ( _, vertex ) => Array.from( rest.subarray( vertex * STRIDE + 3, vertex * STRIDE + 6 ), ( value ) => value.toFixed( 1 ) ).join() ) );
+		assert.ok( directions.size > 60, `${ name }: ${ directions.size } directions of the skin` );
+	}
+	assert.ok( FIGURE_VERTICES <= 480, `${ FIGURE_VERTICES } vertices a figure: about what the boxes took` );
+} );
