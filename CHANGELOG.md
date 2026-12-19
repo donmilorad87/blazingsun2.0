@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Added
+- Roulette Room: a logged-in player is in the hall as a figure, a man or a woman as chosen (remembered for the next visit), and walks it with W, A, S, D or the arrow keys, with the camera following, or with an on-screen stick on touch screens. The other players are seen walking and sitting, each with their name; next to a free stool E (or the Sit down button) takes the seat, and Escape (or Stand up) gives it up. Visitors who are not logged in still look round with the free camera.
 
 ## [1.2.22] - 2026-12-19
 ### Added

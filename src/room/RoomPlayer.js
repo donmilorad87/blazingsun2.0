@@ -66,6 +66,8 @@ export class RoomPlayer {
 		app.camera.place( { position: [ this.me.x, FOLLOW.height, this.me.z + FOLLOW.behind ], yaw: 0, pitch: FOLLOW.pitch } );
 		this.#listen();
 		this.link.open();
+		// A tab in the background draws no frames: the heartbeat that keeps the place and the seat goes on from here.
+		this.heartbeat = setInterval( () => document.hidden && this.#report( performance.now() ), TIDY_MS );
 	}
 
 	/**
@@ -110,9 +112,11 @@ export class RoomPlayer {
 			return;
 		}
 		this.busy = true;
+		// Asked now: the hall's own 'sit' event can hide the button (and take the focus off it) before the answer comes.
+		const fromButton = document.activeElement === this.parts.sit;
 		try {
 			await this.link.sit( SEATS[ index ].table, SEATS[ index ].seat, me.figure );
-			this.#seated( SEATS[ index ] );
+			this.#seated( SEATS[ index ], fromButton );
 		} catch ( error ) {
 			console.warn( '[Roulette room] the seat was refused:', error );
 			this.#say( error.message ); // the server's own words: "This seat is taken."
@@ -127,9 +131,10 @@ export class RoomPlayer {
 			return;
 		}
 		this.busy = true;
+		const fromButton = document.activeElement === this.parts.stand;
 		try {
 			await this.link.stand();
-			this.#stood( '' );
+			this.#stood( '', fromButton );
 		} catch ( error ) {
 			console.warn( '[Roulette room] standing up was refused:', error );
 			this.#say( error.message );
@@ -189,6 +194,7 @@ export class RoomPlayer {
 
 	/** Stops listening and asking (the page is left). */
 	destroy() {
+		clearInterval( this.heartbeat );
 		this.link.close();
 		this.listeners.abort();
 	}
@@ -253,7 +259,7 @@ export class RoomPlayer {
 	}
 
 	/** The seat is mine: the figure sits, the camera goes to its eyes, and whoever listens is told. */
-	#seated( seat ) {
+	#seated( seat, fromButton = false ) {
 		const { parts, app } = this;
 		Object.assign( this.me, { seat, x: seat.x - seat.facing[ 0 ] * BEHIND_STOOL, z: seat.z - seat.facing[ 1 ] * BEHIND_STOOL } );
 		this.offered = NO_SEAT;
@@ -263,7 +269,6 @@ export class RoomPlayer {
 		} else {
 			app.camera.flyTo( view );
 		}
-		const fromButton = document.activeElement === parts.sit;
 		parts.sit.hidden = true;
 		parts.stand.hidden = false;
 		if ( fromButton ) {
@@ -276,14 +281,13 @@ export class RoomPlayer {
 	}
 
 	/** The seat is given up (asked for, or the server let it go): the figure stands behind its stool. */
-	#stood( message ) {
+	#stood( message, fromButton = false ) {
 		const { parts, app } = this;
 		if ( ! this.me.seat ) {
 			return;
 		}
 		this.me.seat = null;
 		app.camera.pitch = FOLLOW.pitch;
-		const fromButton = document.activeElement === parts.stand;
 		parts.stand.hidden = true;
 		if ( fromButton ) {
 			app.canvas.focus();
