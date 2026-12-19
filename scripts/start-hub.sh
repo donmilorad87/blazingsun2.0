@@ -36,6 +36,9 @@ rsync -z --chmod=F700 -e "ssh ${ssh_opts[*]}" scripts/hub-keepalive.sh "$SSH_USE
 remote "$(cat <<HUB
 socket="\$PWD/api/storage/hub.sock"
 cd "\$HOME/$HUB_DIR"
+# One hub start at a time: keepalive.sh (the cron, every minute) skips while this holds hub.lock; this waits for it.
+exec 9>> hub.lock
+flock --wait 30 9 || { echo "another hub start held hub.lock for 30 s" >&2; exit 1; }
 healthy() { [[ "\$(curl --silent --max-time 5 --unix-socket "\$socket" http://hub/health || true)" == ok ]]; }
 # Not \`php -r\`: the host forbids eval (DISEVAL), which made this check fail and the hub never start (2026-12-18).
 [[ \$'\\n'"\$(php -m)"\$'\\n' == *\$'\\nswoole\\n'* ]] || { echo "the host's PHP has no swoole extension" >&2; exit 1; }
@@ -56,7 +59,7 @@ if ! healthy || ! cmp --silent hub.php.new hub.php; then
 	fi
 	# The Node hub's runtime and code are not needed any more.
 	rm -rf node server.mjs server.mjs.new
-	nohup php hub.php "\$socket" >> hub.log 2>&1 < /dev/null &
+	nohup php hub.php "\$socket" >> hub.log 2>&1 < /dev/null 9>&- &
 	echo \$! > hub.pid
 	sleep 2
 fi

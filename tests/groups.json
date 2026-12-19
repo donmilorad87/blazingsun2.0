@@ -82,8 +82,8 @@
 			"e2e": [ "tests/e2e/ticket-buddy.spec.js" ]
 		},
 		"hub": {
-			"description": "Live hub on the host: the every-minute keepalive cron, the deploy's hub health check",
-			"ci": [ "tests/ci/hub-keepalive.test.sh", "tests/ci/hub-health.test.sh" ]
+			"description": "Live hub on the host: the every-minute keepalive cron, the deploy's hub start and health check",
+			"ci": [ "tests/ci/hub-keepalive.test.sh", "tests/ci/start-hub.test.sh", "tests/ci/hub-health.test.sh" ]
 		},
 		"release": {
 			"description": "Release rules: tag matches the version, is newer than every release, is on master",
