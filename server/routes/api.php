@@ -28,6 +28,7 @@ use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
 use BlazingSun\Api\Controllers\RouletteController;
 use BlazingSun\Api\Controllers\RoulettePhysicsController;
+use BlazingSun\Api\Controllers\RouletteRoomController;
 use BlazingSun\Api\Controllers\SpaceController;
 use BlazingSun\Api\Controllers\SpacePageController;
 use BlazingSun\Api\Controllers\VisitController;
@@ -61,9 +62,11 @@ use BlazingSun\Api\Models\GdprSubjects;
 use BlazingSun\Api\Models\LoginFailures;
 use BlazingSun\Api\Models\PageVisit;
 use BlazingSun\Api\Models\Profiles;
+use BlazingSun\Api\Models\RoomRouletteStore;
 use BlazingSun\Api\Models\SpaceStore;
 use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
+use BlazingSun\Api\Space\RoomRoulette;
 use BlazingSun\Api\Space\RouletteGame;
 use BlazingSun\Api\Space\RoulettePhysics;
 use BlazingSun\Api\Space\Stripe;
@@ -298,6 +301,11 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/space/games/slot-machine/history', [$space, 'spins']);
     // The roulette (/games/roulette/): its page posts every action as form fields to this one address.
     $router->add('POST', '/space/games/roulette', [new RouletteController($accounts, $users, $store, random_int(...)), 'play']);
+    // The Roulette Room (docs/roulette-room.md): the four tables' clock-driven rounds, everybody's bets and their settlement.
+    $room = new RouletteRoomController($accounts, new RoomRoulette(new RoomRouletteStore($connection), $users, static fn (): int => (int) (microtime(true) * 1000), random_int(...)), new LoginFailures($connection), $hub);
+    foreach (RouletteRoomController::ROUTES as [$method, $path, $action]) {
+        $router->add($method, $path, [$room, $action]);
+    }
     $router->add('GET', '/space/wallet', [$space, 'wallet']);
     $router->add('GET', '/space/wallet/balance', [$space, 'balance']);
     $router->add('GET', '/space/wallet/transactions', [$space, 'transactions']);

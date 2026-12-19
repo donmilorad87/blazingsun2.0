@@ -92,6 +92,8 @@ final class Connection
      * Runs $work in a transaction: committed if it returns, rolled back (and rethrown) if it throws. A transaction
      * the database gave up to end a deadlock with another one (two registrations in the same instant) changed
      * nothing and is run again, a few times at most. So $work must do nothing but database work.
+     * Called inside a transaction, $work joins it: the outer one commits or rolls back everything (a bet's debit
+     * with its rows).
      *
      * @template T
      * @param callable(): T $work
@@ -99,6 +101,9 @@ final class Connection
      */
     public function transaction(callable $work): mixed
     {
+        if ($this->pdo->inTransaction()) {
+            return $work();
+        }
         for ($attempt = 1; ; $attempt++) {
             $this->pdo->beginTransaction();
             try {

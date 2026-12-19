@@ -52,6 +52,11 @@
 			"unit": [ "tests/unit/BallPhysics.test.js", "tests/unit/PhysicsSettings.test.js", "tests/unit/Wheel3D.test.js", "tests/unit/RouletteHud.test.js" ],
 			"e2e": [ "tests/e2e/space.spec.js", "tests/e2e/bingo.spec.js" ]
 		},
+		"roulette-room": {
+			"description": "Roulette Room (multiplayer): clock-driven rounds, one result per round, everybody's bets and their settlement, the settle cron",
+			"php": [ "server/tests/Unit/RoomClockTest.php", "server/tests/Integration/RouletteRoomTest.php", "server/tests/Integration/MigrationsTest.php" ],
+			"ci": [ "tests/ci/hub-keepalive.test.sh" ]
+		},
 		"snow": {
 			"description": "Snow scene product page: sky, snowflakes, parameter panel, disco ball, record player",
 			"unit": [ "tests/unit/DiscoBallFlat.test.js" ],

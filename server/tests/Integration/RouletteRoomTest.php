@@ -1,0 +1,493 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BlazingSun\Api\Tests\Integration;
+
+use BlazingSun\Api\Account\AccountMails;
+use BlazingSun\Api\Account\Accounts;
+use BlazingSun\Api\Application;
+use BlazingSun\Api\Auth\ArraySession;
+use BlazingSun\Api\Controllers\RouletteRoomController;
+use BlazingSun\Api\Http\HttpException;
+use BlazingSun\Api\Http\JsonResponse;
+use BlazingSun\Api\Http\Request;
+use BlazingSun\Api\Http\Router;
+use BlazingSun\Api\Live\Hub;
+use BlazingSun\Api\Mail\NoMailer;
+use BlazingSun\Api\Models\LoginFailures;
+use BlazingSun\Api\Models\RoomRouletteStore;
+use BlazingSun\Api\Models\Users;
+use BlazingSun\Api\Space\RoomClock;
+use BlazingSun\Api\Space\RoomRoulette;
+use BlazingSun\Api\Space\RouletteGame;
+use BlazingSun\Api\View\Templates;
+
+/**
+ * The Roulette Room's rounds and money on the test database, wired as routes/api.php wires it, with the clock, the
+ * session and the wheel's draw replaced: requests go through Application like real ones.
+ */
+final class RouletteRoomTest extends DatabaseTestCase
+{
+    private const int ROUND = 10;
+    private const int CREDITS = 1000;
+
+    private int $nowMs;
+
+    /** The pocket (its place on the wheel) the next draw lands in, and how many draws were made. */
+    private int $pick = 0;
+    private int $draws = 0;
+
+    private Users $users;
+    private RoomRoulette $room;
+    private ArraySession $session;
+    private Application $app;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->users = new Users($this->connection);
+        foreach (['one' => 'a', 'two' => 'b'] as $name => $letter) {
+            $this->users->create("player_$name", "$name@example.test", 'hash', str_repeat($letter, 64));
+            $this->users->activate(str_repeat($letter, 64), self::CREDITS);
+        }
+        $this->nowMs = self::at('american', 0);
+        $this->session = new ArraySession();
+        $accounts = new Accounts($this->users, $this->session, new LoginFailures($this->connection), new AccountMails(new NoMailer(), new Templates(dirname(__DIR__, 2) . '/templates'), 'https://example.test'), fn (): int => intdiv($this->nowMs, 1000));
+        $this->room = new RoomRoulette(new RoomRouletteStore($this->connection), $this->users, fn (): int => $this->nowMs, function (int $min, int $max): int {
+            $this->draws++;
+
+            return $this->pick;
+        });
+        $controller = new RouletteRoomController($accounts, $this->room, new LoginFailures($this->connection), new Hub('/nonexistent/hub.sock', static function (string $message): void {
+        }));
+        $router = new Router();
+        foreach (RouletteRoomController::ROUTES as [$method, $path, $action]) {
+            $router->add($method, $path, [$controller, $action]);
+        }
+        $this->app = new Application($router, static function (string $message): void {
+            self::fail($message);
+        });
+        $this->login(1);
+        $this->seat(1, 'american', 0);
+    }
+
+    /** Server time (ms) at $seconds into round ROUND of a table. */
+    private static function at(string $table, float $seconds, int $round = self::ROUND): int
+    {
+        $index = array_search($table, array_keys(RouletteGame::TABLES), true);
+        self::assertIsInt($index);
+
+        return (RoomClock::EPOCH + $index * RoomClock::SHIFT_SEC + $round * RoomClock::CYCLE_SEC) * 1000 + (int) round($seconds * 1000);
+    }
+
+    private function login(int $userId): void
+    {
+        $this->session->data = ['user' => $userId, 'seen' => intdiv($this->nowMs, 1000)];
+    }
+
+    private function seat(int $userId, string $table, int $seat, int $forSeconds = 3600): void
+    {
+        $this->connection->execute('REPLACE INTO room_roulette_seats (table_key, seat, user_id, figure, expires_at) VALUES (?, ?, ?, ?, ?)', [$table, $seat, $userId, 'astronaut', intdiv($this->nowMs, 1000) + $forSeconds]);
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     * @param array<string, string> $headers
+     */
+    private function call(string $method, string $path, ?array $body = null, array $headers = []): JsonResponse
+    {
+        return $this->app->handle(new Request($method, "/api/roulette-room/$path", $headers, $body === null ? '' : json_encode($body, JSON_THROW_ON_ERROR)));
+    }
+
+    /**
+     * @param list<array<string, mixed>> $bets
+     * @return array<string, mixed> the answer of a bet that must be accepted
+     */
+    private function bet(string $table, array $bets): array
+    {
+        $response = $this->call('POST', 'bets', ['table' => $table, 'bets' => $bets]);
+        self::assertSame(200, $response->status(), $response->body());
+
+        return $response->payload();
+    }
+
+    /**
+     * @param list<string> $targets
+     * @return array<string, mixed> one bet as the page sends it
+     */
+    private static function chip(string $type, array $targets = [], ?string $value = null, int $tokens = 1, int $multiplier = 10): array
+    {
+        return ['type' => $type, 'key' => $type . '-' . ($value ?? implode('-', $targets)), 'tokens' => $tokens, 'multiplier' => $multiplier, 'targets' => $targets, 'value' => $value];
+    }
+
+    private function credits(int $userId): int
+    {
+        return $this->users->byId($userId)['credits'] ?? -1;
+    }
+
+    private function rows(string $table): int
+    {
+        return (int) $this->connection->scalar("SELECT COUNT(*) FROM $table");
+    }
+
+    public function testStateCarriesTheServerClockTheTablesAndTheCaller(): void
+    {
+        $this->nowMs = self::at('american', 100);
+        $this->bet('american', [self::chip('straight', ['17'])]);
+        $state = $this->call('GET', 'state');
+
+        self::assertSame(200, $state->status(), $state->body());
+        $payload = $state->payload();
+        self::assertSame($this->nowMs, $payload['now_ms']);
+        self::assertSame(['bet' => 120, 'warning' => 114, 'lock' => 119, 'spin' => 20, 'rest' => 5, 'cycle' => 145, 'shift' => 30], $payload['clock']);
+        self::assertSame(['chips' => RouletteGame::CHIPS, 'max_tokens' => 16, 'max_round_stake' => RoomRoulette::MAX_ROUND_STAKE], $payload['limits']);
+        self::assertSame(['american', 'french', 'triple-zero', 'mini'], array_column($payload['tables'], 'key'));
+        self::assertSame(['american', 'french', 'triple', 'mini'], array_column($payload['tables'], 'wheel'));
+        $american = $payload['tables'][0];
+        self::assertSame([self::ROUND, 'betting', self::at('american', 0), self::at('american', 120), self::at('american', 145)], [$american['round_no'], $american['phase'], $american['starts_ms'], $american['throw_ms'], $american['ends_ms']]);
+        self::assertSame([['seat' => 0, 'username' => 'player_one', 'figure' => 'astronaut']], $american['seats']);
+        self::assertSame([], $american['results']);
+        // The French table started 30 s later.
+        self::assertSame([self::ROUND, 'betting', self::at('american', 150)], [$payload['tables'][1]['round_no'], $payload['tables'][1]['phase'], $payload['tables'][1]['throw_ms']]);
+        self::assertSame(self::CREDITS - 10, $payload['me']['credits']);
+        self::assertSame(['table' => 'american', 'seat' => 0], $payload['me']['seat']);
+        self::assertSame([['type' => 'straight', 'value' => null, 'targets' => ['17'], 'tokens' => 1, 'chip' => 10, 'stake' => 10]], $payload['me']['bets']);
+    }
+
+    public function testGuestsAndWritesFromAnotherSiteAreRefused(): void
+    {
+        $bets = ['table' => 'american', 'bets' => [self::chip('straight', ['17'])]];
+        foreach (['same-site', 'cross-site'] as $site) {
+            self::assertSame(403, $this->call('POST', 'bets', $bets, ['Sec-Fetch-Site' => $site])->status());
+            self::assertSame(403, $this->call('POST', 'bets/clear', ['table' => 'american'], ['Sec-Fetch-Site' => $site])->status());
+        }
+        self::assertSame(200, $this->call('POST', 'bets', $bets, ['Sec-Fetch-Site' => 'same-origin'])->status());
+
+        $this->session->data = [];
+        self::assertSame(401, $this->call('GET', 'state')->status());
+        self::assertSame(401, $this->call('POST', 'bets', $bets)->status());
+        self::assertSame(401, $this->call('POST', 'bets/clear', ['table' => 'american'])->status());
+        self::assertSame(401, $this->call('GET', 'result?table=american&round=' . self::ROUND)->status());
+        self::assertSame(1, $this->rows('room_roulette_bets'));
+    }
+
+    public function testABetIsDebitedAtOnceAndRecordedWithItsRoundAndSeat(): void
+    {
+        $answer = $this->bet('american', [self::chip('straight', ['17'], null, 2, 5), self::chip('color', [], 'red')]);
+
+        self::assertSame(self::ROUND, $answer['round_no']);
+        self::assertSame(self::CREDITS - 20, $answer['credits']);
+        self::assertSame(20, $answer['stake']);
+        self::assertCount(2, $answer['bets']);
+        self::assertSame(self::CREDITS - 20, $this->credits(1));
+        self::assertSame(['kind' => 'roulette-room', 'amount' => -20, 'balance' => self::CREDITS - 20], array_intersect_key($this->users->transactions(1, 1)[0], ['kind' => 0, 'amount' => 0, 'balance' => 0]));
+        $rows = $this->connection->select('SELECT b.user_id, b.seat, b.bet_type, b.bet_value, b.targets_json, b.tokens, b.chip, b.stake, r.table_key, r.round_no, r.result_number FROM room_roulette_bets b JOIN room_roulette_rounds r ON r.id = b.round_id ORDER BY b.id');
+        self::assertSame(['user_id' => 1, 'seat' => 0, 'bet_type' => 'straight', 'bet_value' => null, 'targets_json' => '["17"]', 'tokens' => 2, 'chip' => 5, 'stake' => 10, 'table_key' => 'american', 'round_no' => self::ROUND, 'result_number' => null], $rows[0]);
+        self::assertSame(['color', 'red', 10], [$rows[1]['bet_type'], $rows[1]['bet_value'], $rows[1]['stake']]);
+        self::assertCount(18, json_decode((string) $rows[1]['targets_json'], true));
+    }
+
+    public function testBetsAreTakenUntilOneSecondBeforeTheThrowAndNotAfter(): void
+    {
+        $bets = ['table' => 'american', 'bets' => [self::chip('straight', ['17'])]];
+        $this->nowMs = self::at('american', 118.9);
+        self::assertSame(200, $this->call('POST', 'bets', $bets)->status(), 'the warning phase still takes bets');
+
+        foreach ([119.0, 119.9, 120.0, 139.9, 140.0, 144.9] as $seconds) {
+            $this->nowMs = self::at('american', $seconds);
+            $refused = $this->call('POST', 'bets', $bets);
+            self::assertSame(409, $refused->status(), "at $seconds s");
+            self::assertSame('Bets are closed for this round.', $refused->payload()['error']);
+        }
+        self::assertSame(1, $this->rows('room_roulette_bets'));
+        self::assertSame(self::CREDITS - 10, $this->credits(1));
+
+        $this->nowMs = self::at('american', 145);
+        self::assertSame(self::ROUND + 1, $this->bet('american', $bets['bets'])['round_no']);
+    }
+
+    public function testABetThatWaitedPastTheLockForTheRoundIsRefused(): void
+    {
+        // The request arrived in time, but the clock passed the lock while it waited for the round's row.
+        $moments = [self::at('american', 118.9), self::at('american', 119.1)];
+        $room = new RoomRoulette(new RoomRouletteStore($this->connection), $this->users, static function () use (&$moments): int {
+            return count($moments) > 1 ? (int) array_shift($moments) : $moments[0];
+        }, random_int(...));
+        $user = $this->users->byId(1);
+        self::assertNotNull($user);
+
+        try {
+            $room->placeBets($user, 'american', [self::chip('straight', ['17'])]);
+            self::fail('accepted after the lock');
+        } catch (HttpException $error) {
+            self::assertSame(409, $error->getCode());
+        }
+        self::assertSame(0, $this->rows('room_roulette_bets'));
+        self::assertSame(self::CREDITS, $this->credits(1));
+    }
+
+    public function testABetThatCostsMoreThanTheBalancePlacesNothing(): void
+    {
+        $refused = $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('straight', ['17'], null, 1, 500), self::chip('straight', ['18'], null, 2, 500)]]);
+
+        self::assertSame(400, $refused->status());
+        self::assertSame('Not enough credits for this bet.', $refused->payload()['error']);
+        self::assertSame(0, $this->rows('room_roulette_bets'));
+        self::assertSame(self::CREDITS, $this->credits(1));
+        self::assertCount(1, $this->users->transactions(1, 10), 'only the welcome credits');
+    }
+
+    public function testBetsComeOnlyFromTheCallersOwnSeatAtThatTable(): void
+    {
+        $this->login(2);
+        // Naming player one's seat does not make it one's own.
+        $stranger = $this->call('POST', 'bets', ['table' => 'american', 'seat' => 0, 'user_id' => 1, 'bets' => [self::chip('straight', ['17'])]]);
+        self::assertSame(403, $stranger->status());
+        self::assertSame('Take a seat at this table first.', $stranger->payload()['error']);
+
+        $this->seat(2, 'french', 3);
+        self::assertSame(403, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('straight', ['17'])]])->status(), 'seated at another table');
+        self::assertSame(403, $this->call('POST', 'bets/clear', ['table' => 'american'])->status());
+
+        $this->seat(2, 'american', 5, -1);
+        self::assertSame(403, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('straight', ['17'])]])->status(), 'a seat that expired');
+
+        $this->seat(2, 'american', 5);
+        $this->bet('american', [self::chip('straight', ['17'])]);
+        self::assertSame([2, 5], array_values($this->connection->select('SELECT user_id, seat FROM room_roulette_bets')[0]));
+        self::assertSame(self::CREDITS, $this->credits(1));
+        self::assertSame(self::CREDITS - 10, $this->credits(2));
+    }
+
+    public function testTheRulesOfTheTableAndTheLimitsOfARoundHold(): void
+    {
+        self::assertSame(404, $this->call('POST', 'bets', ['table' => 'vip', 'bets' => [self::chip('straight', ['17'])]])->status());
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => []])->status());
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => 'all in'])->status());
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('straight', ['37'])]])->status(), 'not a pocket');
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('straight', ['17'], null, 1, 7)]])->status(), 'not a chip');
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('straight', ['17'], null, -1)]])->status());
+        $this->seat(1, 'french', 0);
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'french', 'bets' => [self::chip('straight', ['00'])]])->status(), 'the French wheel has no 00');
+        $this->seat(1, 'american', 0);
+        $many = array_map(static fn (int $bet): array => ['key' => "chip-$bet"] + self::chip('straight', ['17'], null, 1, 1), range(0, RoomRoulette::MAX_REQUEST_BETS));
+        self::assertSame('Too many bets in one request.', $this->call('POST', 'bets', ['table' => 'american', 'bets' => $many])->payload()['error']);
+        self::assertSame(0, $this->rows('room_roulette_bets'));
+
+        // 16 chips on one field, over several requests and whatever key the page gives the field.
+        $this->bet('american', [self::chip('straight', ['17'], null, 10, 1)]);
+        $this->bet('american', [['key' => 'another-name'] + self::chip('straight', ['17'], null, 6, 1)]);
+        $this->bet('american', [self::chip('split', ['17', '20'], null, 16, 1)]);
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [['key' => 'turned'] + self::chip('split', ['20', '17'], null, 1, 1)]])->status(), 'the same field, its numbers the other way round');
+        $full = $this->call('POST', 'bets', ['table' => 'american', 'bets' => [['key' => 'third-name'] + self::chip('straight', ['17'], null, 1, 1)]]);
+        self::assertSame(400, $full->status());
+        self::assertSame('Maximum chips reached for one field.', $full->payload()['error']);
+        self::assertSame(self::CREDITS - 32, $this->credits(1));
+    }
+
+    public function testARoundTakesAtMostItsMaximumStakeFromOnePlayer(): void
+    {
+        $this->users->changeCredits(1, 'add', 0, 1_000_000, 'test', PHP_INT_MAX);
+        $field = static fn (int $number): array => self::chip('straight', [(string) $number], null, 16, 500);
+        self::assertSame(104_000, 13 * 16 * 500);
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => array_map($field, range(1, 13))])->status());
+
+        $this->bet('american', array_map($field, range(1, 12)));
+        $over = $this->call('POST', 'bets', ['table' => 'american', 'bets' => [$field(13)]]);
+        self::assertSame(400, $over->status());
+        self::assertSame('The most one player can stake in a round is 100,000 credits.', $over->payload()['error']);
+        self::assertSame(12, $this->rows('room_roulette_bets'));
+        self::assertSame(self::CREDITS + 1_000_000 - 96_000, $this->credits(1));
+    }
+
+    public function testClearingOwnBetsBeforeTheLockRefundsThem(): void
+    {
+        $this->login(2);
+        $this->seat(2, 'american', 1);
+        $this->bet('american', [self::chip('straight', ['5'])]);
+        $this->login(1);
+        $this->bet('american', [self::chip('straight', ['17'], null, 2), self::chip('color', [], 'red')]);
+
+        $this->nowMs = self::at('american', 118.9);
+        $cleared = $this->call('POST', 'bets/clear', ['table' => 'american']);
+        self::assertSame(200, $cleared->status(), $cleared->body());
+        self::assertSame(['round_no' => self::ROUND, 'credits' => self::CREDITS, 'refunded' => 30], $cleared->payload());
+        self::assertSame(self::CREDITS, $this->credits(1));
+        self::assertSame(['kind' => 'roulette-room', 'amount' => 30], array_intersect_key($this->users->transactions(1, 1)[0], ['kind' => 0, 'amount' => 0]));
+        self::assertSame([2], array_column($this->connection->select('SELECT user_id FROM room_roulette_bets'), 'user_id'), "the other player's bet stays");
+        self::assertSame(['round_no' => self::ROUND, 'credits' => self::CREDITS, 'refunded' => 0], $this->call('POST', 'bets/clear', ['table' => 'american'])->payload(), 'nothing is refunded twice');
+        self::assertCount(3, $this->users->transactions(1, 10));
+
+        $this->bet('american', [self::chip('straight', ['17'])]);
+        $this->nowMs = self::at('american', 119);
+        self::assertSame(409, $this->call('POST', 'bets/clear', ['table' => 'american'])->status());
+        self::assertSame(self::CREDITS - 10, $this->credits(1));
+    }
+
+    public function testTheResultIsNotDrawnBeforeTheThrow(): void
+    {
+        $this->bet('american', [self::chip('straight', ['0'])]);
+        foreach ([[self::ROUND, 119.999], [self::ROUND + 1, 130.0]] as [$round, $seconds]) {
+            $this->nowMs = self::at('american', $seconds);
+            $early = $this->call('GET', "result?table=american&round=$round");
+            self::assertSame(409, $early->status());
+            self::assertSame('The ball has not been thrown yet.', $early->payload()['error']);
+        }
+        $this->nowMs = self::at('american', 119.999);
+        self::assertSame(0, $this->room->settleDue());
+        self::assertSame(0, $this->draws);
+        self::assertNull($this->connection->scalar('SELECT result_number FROM room_roulette_rounds'));
+
+        self::assertSame(404, $this->call('GET', 'result?table=vip&round=1')->status());
+        self::assertSame(422, $this->call('GET', 'result?table=american&round=-1')->status());
+        self::assertSame(422, $this->call('GET', 'result?table=american&round=abc')->status());
+        self::assertSame(404, $this->call('GET', 'result?table=american&round=3')->status(), 'a round nobody played');
+    }
+
+    public function testTheResultIsDrawnOnceAndSettlementPaysOnce(): void
+    {
+        $this->login(2);
+        $this->seat(2, 'american', 1);
+        $this->bet('american', [self::chip('color', [], 'red', 1, 50)]);
+        $this->login(1);
+        // The 0 is the first pocket of the wheel: a straight pays 35 to 1, a split 17 to 1, both with their stake.
+        $this->bet('american', [self::chip('straight', ['0']), self::chip('split', ['0', '00'], null, 1, 2), self::chip('color', [], 'black', 1, 5)]);
+        self::assertSame(self::CREDITS - 17, $this->credits(1));
+
+        $this->nowMs = self::at('american', 120);
+        $first = $this->call('GET', 'result?table=american&round=' . self::ROUND);
+        self::assertSame(200, $first->status(), $first->body());
+        self::assertSame(['table' => 'american', 'round_no' => self::ROUND, 'number' => '0', 'color' => 'green', 'won' => 396, 'credits' => self::CREDITS - 17 + 396], $first->payload());
+
+        // A second request, with a wheel that would now land elsewhere, gets the same number and pays nothing more.
+        $this->pick = 5;
+        $second = $this->call('GET', 'result?table=american&round=' . self::ROUND);
+        self::assertSame($first->payload(), $second->payload());
+        self::assertSame(0, $this->room->settleDue());
+        self::assertSame(1, $this->draws);
+        self::assertSame(self::CREDITS - 17 + 396, $this->credits(1));
+        self::assertSame(self::CREDITS - 50, $this->credits(2));
+
+        $round = $this->connection->select('SELECT id, result_number, thrown_at IS NOT NULL AS thrown, settled_at IS NOT NULL AS settled FROM room_roulette_rounds');
+        self::assertSame([['id' => 1, 'result_number' => '0', 'thrown' => 1, 'settled' => 1]], $round);
+        // One winnings row per winning bet, one credit transaction per winner.
+        self::assertSame([['round_id' => 1, 'bet_id' => 2, 'user_id' => 1, 'amount' => 360], ['round_id' => 1, 'bet_id' => 3, 'user_id' => 1, 'amount' => 36]], $this->connection->select('SELECT round_id, bet_id, user_id, amount FROM room_roulette_winnings ORDER BY id'));
+        $history = $this->users->transactions(1, 10);
+        self::assertCount(3, $history, 'welcome credits, the bet, the winnings');
+        self::assertSame(['kind' => 'roulette-room', 'amount' => 396, 'balance' => self::CREDITS - 17 + 396, 'note' => 'Roulette Room: won 396 at american, round 10'], array_diff_key($history[0], ['at' => 0]));
+        self::assertCount(2, $this->users->transactions(2, 10), 'the loser gets no transaction');
+
+        // The other player sees the same number and their own (missing) winnings.
+        $this->login(2);
+        self::assertSame(['number' => '0', 'won' => 0, 'credits' => self::CREDITS - 50], array_intersect_key($this->call('GET', 'result?table=american&round=' . self::ROUND)->payload(), ['number' => 0, 'won' => 0, 'credits' => 0]));
+        // The round's result is the table's newest one.
+        self::assertSame([['round_no' => self::ROUND, 'number' => '0', 'color' => 'green']], $this->call('GET', 'state')->payload()['tables'][0]['results']);
+    }
+
+    public function testTheMiniWheelGivesHalfOfAnEvenMoneyBetBackOnZero(): void
+    {
+        $this->seat(1, 'mini', 2);
+        $this->nowMs = self::at('mini', 10);
+        $this->bet('mini', [self::chip('color', [], 'red', 3, 5), self::chip('straight', ['7'])]);
+
+        $this->nowMs = self::at('mini', 121);
+        $result = $this->call('GET', 'result?table=mini&round=' . self::ROUND)->payload();
+        self::assertSame(['number' => '0', 'won' => 7], array_intersect_key($result, ['number' => 0, 'won' => 0]), 'half of 15, rounded down');
+        self::assertSame([['bet_id' => 1, 'amount' => 7]], $this->connection->select('SELECT bet_id, amount FROM room_roulette_winnings'));
+        self::assertSame(self::CREDITS - 25 + 7, $this->credits(1));
+        self::assertSame(7, $this->users->transactions(1, 1)[0]['amount']);
+    }
+
+    public function testEveryBetOfEveryTableSettlesAsTheRouletteGamePaysIt(): void
+    {
+        $this->users->changeCredits(1, 'add', 0, 10_000_000, 'test', PHP_INT_MAX);
+        $inside = [self::chip('straight', ['7']), self::chip('split', ['8', '11']), self::chip('street', ['1', '2', '3']), self::chip('corner', ['1', '2', '4', '5']), self::chip('line', ['1', '2', '3', '4', '5', '6'])];
+        $even = [self::chip('column', [], 'col1'), self::chip('color', [], 'red'), self::chip('color', [], 'black'), self::chip('parity', [], 'odd'), self::chip('range', [], 'high')];
+        $dozens = [self::chip('dozen', [], '1st12'), self::chip('dozen', [], '3rd12')];
+        $basket = [self::chip('basket', ['0', '00', '1', '2', '3'])];
+        $zones = array_map(static fn (string $zone): array => self::chip('sector', [], $zone, 2), ['voisins', 'tiers', 'orphelins', 'zero']);
+        $tables = [
+            'american' => [...$inside, ...$even, ...$dozens, ...$basket, self::chip('sector', ['5', '22', '34'], null, 2)],
+            'french' => [...$inside, ...$even, ...$dozens, ...$zones],
+            'triple-zero' => [...$inside, ...$even, ...$dozens, ...$basket, self::chip('sector', ['000', '00', '32'])],
+            'mini' => [...$inside, ...$even, self::chip('sector', ['5', '12'])],
+        ];
+        $user = $this->users->byId(1);
+        self::assertNotNull($user);
+        foreach ($tables as $table => $raw) {
+            $wheel = RouletteGame::wheel(RouletteGame::TABLES[$table]);
+            $bets = RouletteGame::bets($raw, $wheel);
+            $this->seat(1, $table, 0, 100_000);
+            foreach ($wheel as $pocket => $number) {
+                $this->nowMs = self::at($table, 0, self::ROUND + $pocket);
+                $this->room->placeBets($user, $table, $raw);
+                $this->pick = $pocket;
+                $this->nowMs = self::at($table, 120, self::ROUND + $pocket);
+                $result = $this->room->result($user, $table, self::ROUND + $pocket);
+
+                self::assertSame($number, $result['number']);
+                self::assertSame(RouletteGame::winnings($bets, $number), $result['won'], "$table, $number");
+            }
+        }
+        self::assertSame(38 + 37 + 39 + 13, $this->rows('room_roulette_rounds'));
+        self::assertSame((int) $this->connection->scalar('SELECT SUM(amount) FROM room_roulette_winnings') - (int) $this->connection->scalar('SELECT SUM(stake) FROM room_roulette_bets'), $this->credits(1) - self::CREDITS - 10_000_000, 'the balance moved by exactly the winnings minus the stakes');
+    }
+
+    public function testRoundsNobodyWatchedAreSettledByTheNextRequestOrTheCron(): void
+    {
+        $this->seat(1, 'french', 0);
+        $this->nowMs = self::at('french', 5);
+        $this->bet('french', [self::chip('straight', ['0'])]);
+        $this->seat(1, 'american', 0);
+        $this->nowMs = self::at('american', 50, self::ROUND + 1);
+        $this->bet('american', [self::chip('straight', ['28'])]);
+
+        // The French round was thrown long ago; the American one is still taking bets.
+        self::assertSame(1, $this->room->settleDue());
+        self::assertSame(0, $this->room->settleDue());
+        self::assertSame(['french' => '0', 'american' => null], array_column($this->connection->select('SELECT table_key, result_number FROM room_roulette_rounds'), 'result_number', 'table_key'));
+        self::assertSame(self::CREDITS - 20 + 360, $this->credits(1));
+
+        // The next request settles what is due by then (here: asking for the state, two rounds later).
+        $this->pick = 1;
+        $this->nowMs = self::at('american', 0, self::ROUND + 3);
+        $state = $this->call('GET', 'state')->payload();
+        self::assertSame([['round_no' => self::ROUND + 1, 'number' => '28', 'color' => 'black']], $state['tables'][0]['results']);
+        self::assertSame(self::CREDITS - 20 + 360 + 360, $state['me']['credits']);
+        self::assertSame([], $state['me']['bets']);
+        self::assertSame(2, $this->draws);
+    }
+
+    public function testBettingIsLimitedToSixtyRequestsAMinute(): void
+    {
+        $bets = ['table' => 'american', 'bets' => [self::chip('straight', ['17'], null, 1, 1)]];
+        for ($request = 0; $request < RouletteRoomController::MAX_WRITES; $request++) {
+            // Mostly refused by the table (the field is full after 16 chips): refused requests count too.
+            self::assertContains($this->call('POST', $request % 2 === 0 ? 'bets' : 'bets/clear', $bets)->status(), [200, 400]);
+        }
+        $limited = $this->call('POST', 'bets', $bets);
+        self::assertSame(429, $limited->status());
+        self::assertSame(429, $this->call('POST', 'bets/clear', $bets)->status());
+        // Another account is not held back by it.
+        $this->login(2);
+        $this->seat(2, 'american', 1);
+        self::assertSame(200, $this->call('POST', 'bets', $bets)->status());
+    }
+
+    public function testATransactionInsideAnotherIsUndoneWithIt(): void
+    {
+        try {
+            $this->connection->transaction(function (): void {
+                $this->users->changeCredits(1, 'roulette-room', 100, 0, 'a bet', PHP_INT_MAX);
+                throw new \RuntimeException('the bets could not be stored');
+            });
+        } catch (\RuntimeException $error) {
+            self::assertSame('the bets could not be stored', $error->getMessage());
+        }
+
+        self::assertSame(self::CREDITS, $this->credits(1));
+        self::assertCount(1, $this->users->transactions(1, 10));
+        self::assertFalse($this->connection->pdo->inTransaction());
+    }
+}
