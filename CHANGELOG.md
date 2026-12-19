@@ -9,6 +9,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room: a click in the hall takes the mouse, which then looks round with no button held, as in a first-person game; Escape gives it back, and sitting down frees it for the terminal. Touch screens keep dragging.
 - Roulette Room: the man and the woman are smooth figures now (a rounded head, a trunk and limbs that taper, soft shading) instead of boxes, in the same poses.
 - Roulette Room: a bet the server refuses because the round has closed also sets the page's clock right again, and the terminal fits low windows and phones without its bars overlapping.
+### Changed
+- CI: every push to master is tested to the end. A newer push no longer cancels the waiting run of the commit before it (each run on master has its own concurrency group); deploys still run one at a time.
 
 ## [1.2.23] - 2026-12-19
 ### Security
