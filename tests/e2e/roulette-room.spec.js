@@ -132,13 +132,14 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await expect.poll( async () => ( await place() )[ 1 ], { message: 'Ana, as Bob sees her, walks away from the entrance' } ).toBeLessThan( startZ - 0.5 );
 	await ana.page.keyboard.up( 'KeyW' );
 	// A key with Ctrl is the browser's, not a step, and neither is a key typed while another control has the focus.
-	// First her last steps reach Bob (within a heartbeat): where he sees her comes to rest.
+	// First her last steps reach Bob (a busy test server answers one request at a time, so a step can be seconds
+	// late): where he sees her comes to rest.
 	let stoppedZ = NaN;
 	await expect.poll( async () => {
 		const before = stoppedZ;
 		[ , stoppedZ ] = await place();
 		return stoppedZ === before;
-	}, { intervals: [ 1500 ], timeout: 30_000 } ).toBe( true );
+	}, { intervals: [ 5000 ], timeout: 60_000 } ).toBe( true );
 	await ana.page.keyboard.press( 'Control+ArrowUp' );
 	await ana.page.getByLabel( 'Woman' ).focus();
 	await ana.page.keyboard.press( 'KeyW' );
@@ -241,20 +242,51 @@ function terminalOf( { page } ) {
 }
 
 /**
- * What a terminal shows at the moment it tells where the ball landed, read in one go: the result stays for five
- * seconds only, too short to ask a page drawn in software for it piece by piece.
+ * Has a page note by itself what its terminal shows, at every change of it. A page drawn in software can take
+ * seconds to answer one question, longer than a phase of the round lasts (the board is locked for one second before
+ * the throw, the result stays for five): what happened is read from the notes afterwards, see notesOf().
  */
-async function landing( { page } ) {
-	const shown = await page.waitForFunction( () => {
+async function takeNotes( { page } ) {
+	await page.evaluate( () => {
 		const terminal = document.querySelector( '[data-room-terminal]' );
 		const text = ( selector ) => terminal.querySelector( selector )?.textContent ?? '';
-		const said = text( '[data-terminal-say]' );
-		if ( ! /^\d+, \w+\. /.test( said ) || ! terminal.dataset.ball ) {
-			return null;
-		}
-		return { said, ball: terminal.dataset.ball, shown: text( '.hud-win-number' ), last: text( '.hud-history-number' ), coins: text( '.hud-stat-value' ), won: Array.from( terminal.querySelectorAll( '[data-won]' ), ( field ) => field.dataset.field ) };
-	}, null, { timeout: 90_000, polling: 100 } );
-	return shown.jsonValue();
+		const notes = [];
+		let last = '';
+		const note = () => {
+			const said = text( '[data-terminal-say]' );
+			const ball = terminal.dataset.ball ?? '';
+			const now = {
+				phase: terminal.dataset.phase ?? '',
+				round: text( '[data-terminal-round]' ),
+				said,
+				refused: text( '.hud-message' ),
+				spinNote: text( '.hud-win-note' ),
+				boardOff: terminal.querySelector( '[data-field="straight-7"]' ).matches( ':disabled' ),
+				clearOff: terminal.querySelector( 'button[data-action="clear"]' ).disabled,
+				lateChips: Array.from( terminal.querySelectorAll( '[data-field="straight-9"] .room-board__chip' ), ( chip ) => chip.textContent ).join( '' ),
+				ball,
+				landed: /^\d+, \w+\. /.test( said ) && ball !== '',
+				shown: text( '.hud-win-number' ),
+				last: text( '.hud-history-number' ),
+				coins: text( '.hud-stat-value' ),
+				won: Array.from( terminal.querySelectorAll( '[data-won]' ), ( field ) => field.dataset.field ),
+			};
+			const line = JSON.stringify( now );
+			if ( line !== last ) {
+				last = line;
+				notes.push( now );
+			}
+		};
+		new MutationObserver( note ).observe( terminal, { attributes: true, childList: true, characterData: true, subtree: true } );
+		note();
+		window.roomNotes = notes;
+	} );
+}
+
+/** A page's notes, once it has told where the ball landed. */
+async function notesOf( { page } ) {
+	const notes = await page.waitForFunction( () => window.roomNotes?.some( ( { landed } ) => landed ) && window.roomNotes, null, { timeout: 240_000, polling: 500 } );
+	return notes.jsonValue();
 }
 
 // The rounds run on the server's clock, which a test cannot turn (and must not be able to): this one test waits for
@@ -285,81 +317,59 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	const [ hers, his ] = [ terminalOf( ana ), terminalOf( bob ) ];
 	await expect( hers.terminal ).toBeVisible();
 	await expect( his.terminal ).toBeVisible();
-	// Should sitting down have taken most of the round, the test starts with the next one.
+	// Walking gives way to the terminal; the layout is this table's (the zones only on the French one).
+	await expect( ana.page.getByRole( 'navigation', { name: 'Go to' } ) ).toBeHidden();
+	await expect( hers.field( 'sector-voisins' ) ).toHaveCount( table.key === 'french' ? 1 : 0 );
+	await expect( hers.field( 'straight-00' ) ).toHaveCount( [ 'american', 'triple-zero' ].includes( table.key ) ? 1 : 0 );
+	await expect( hers.terminal.getByRole( 'button', { name: 'Chip of 10', exact: true } ) ).toHaveAttribute( 'aria-pressed', 'true' );
+
+	// The first round is watched to its end, and little is asked of the pages while its bets are open (a page drawn
+	// in software answers slowly): only the chips it is played with. Should sitting down have taken most of the round,
+	// it is the next one.
 	const seated = await hallState( ana );
 	if ( seated.tables.find( ( { key } ) => key === table.key ).throw_ms - seated.now_ms < 80_000 ) {
 		await expect( hers.terminal ).toHaveAttribute( 'data-phase', 'result', { timeout: 120_000 } );
 	}
 	await expect( hers.terminal ).toHaveAttribute( 'data-phase', 'betting', { timeout: 20_000 } );
-	await expect( hers.round ).toHaveText( /^Place your bets: \d:\d\d$/ );
-	await expect( hers.coins ).toHaveText( String( credits ) );
-	// Walking gives way to the terminal; the layout is this table's (the zones only on the French one).
-	await expect( ana.page.getByRole( 'navigation', { name: 'Go to' } ) ).toBeHidden();
-	await expect( hers.field( 'sector-voisins' ) ).toHaveCount( table.key === 'french' ? 1 : 0 );
-	await expect( hers.field( 'straight-00' ) ).toHaveCount( [ 'american', 'triple-zero' ].includes( table.key ) ? 1 : 0 );
-
-	// Ana puts two chips of 10 on the 7 with the keyboard: her stake and credits are the server's, and Bob sees her chips.
-	await expect( hers.terminal.getByRole( 'button', { name: 'Chip of 10', exact: true } ) ).toHaveAttribute( 'aria-pressed', 'true' );
+	// Ana puts two chips of 10 on the 7 with the keyboard, Bob a chip of 5 on red and one on black.
 	await hers.field( 'straight-7' ).focus();
 	await ana.page.keyboard.press( 'Enter' );
 	await ana.page.keyboard.press( 'Enter' );
-	await expect( hers.mine( 'straight-7' ) ).toHaveText( '20' );
-	await expect( hers.bet ).toHaveText( '20' );
-	await expect( hers.coins ).toHaveText( String( credits - 20 ) );
-	await expect( hers.field( 'straight-7' ) ).toHaveAccessibleName( /^7 (red|black), your stake 20$/ );
-	await expect( his.others( 'straight-7' ) ).toHaveText( '2' );
-	await expect( his.mine( 'straight-7' ) ).toBeHidden();
-	expect( ( await hallState( ana ) ).me.credits ).toBe( credits - 20 );
-
-	// Bob bets on red and takes it back; then he bets on red and on black, a chip of 5 each.
 	await his.terminal.getByRole( 'button', { name: 'Chip of 5', exact: true } ).click();
 	await his.field( 'color-red' ).click();
-	await expect( his.mine( 'color-red' ) ).toHaveText( '5' );
-	await expect( hers.others( 'color-red' ) ).toHaveText( '1' );
-	await his.terminal.getByRole( 'button', { name: 'Clear' } ).click();
-	await expect( his.mine( 'color-red' ) ).toBeHidden();
-	await expect( his.coins ).toHaveText( String( credits ) );
-	await expect( hers.others( 'color-red' ) ).toBeHidden();
-	await his.field( 'color-red' ).click();
 	await his.field( 'color-black' ).click();
+	await expect( hers.mine( 'straight-7' ) ).toHaveText( '20' );
 	await expect( his.bet ).toHaveText( '10' );
-	await expect( hers.others( 'color-black' ) ).toHaveText( '1' );
 
-	// Ana's page is made to believe it is twenty seconds earlier than it is: her board stays open after the lock.
-	let behindMs = 20_000;
+	// From here to the landing each page notes what its terminal shows by itself; the notes are read afterwards.
+	await takeNotes( bob );
+	// Ana's page is made to believe it is twenty seconds earlier than it is, until the bets have really closed: her
+	// board stays open after the lock.
+	const before = await hallState( bob );
+	const closesMs = before.tables.find( ( { key } ) => key === table.key ).throw_ms - 1000;
+	expect( closesMs - before.now_ms, 'time to open her page again before the bets close' ).toBeGreaterThan( 15_000 );
 	await ana.page.route( '**/api/roulette-room/state', async ( route ) => {
 		const response = await route.fetch();
 		const json = await response.json();
-		await route.fulfill( { response, json: { ...json, now_ms: json.now_ms - behindMs } } );
+		await route.fulfill( { response, json: { ...json, now_ms: json.now_ms - ( json.now_ms < closesMs + 1000 ? 20_000 : 0 ) } } );
 	} );
 	await ana.page.reload();
 	await expect( hers.mine( 'straight-7' ) ).toHaveText( '20' ); // her chips are the server's: there again after a reload
-
-	// Bob's page follows the clock: the warning counts down, then the board is locked.
-	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'warning', { timeout: 150_000 } );
-	await expect( his.round ).toHaveText( /^The ball is thrown in [1-5] seconds?$/ );
-	await expect( his.field( 'straight-7' ) ).toBeEnabled();
-	await expect( his.terminal ).toHaveAttribute( 'data-phase', /locked|spinning/ );
-	// Ana's late chip goes to the server, which refuses it: said in the server's words, and nothing is placed.
-	behindMs = 0; // the next state tells her page the right time
-	await hers.field( 'straight-9' ).click();
-	await expect( hers.refused ).toHaveText( 'Bets are closed for this round.' );
-	await expect( his.field( 'straight-7' ) ).toBeDisabled(); // a field of the layout: the whole fieldset is disabled
-	await expect( his.terminal.getByRole( 'button', { name: 'Clear' } ) ).toBeDisabled();
-	await expect( hers.mine( 'straight-9' ) ).toBeHidden();
-	await expect( his.others( 'straight-9' ) ).toBeHidden();
-
-	// The refusal told her page that its clock is wrong: it asked the time anew, and is in the spin with Bob's.
-	await expect( hers.terminal ).toHaveAttribute( 'data-phase', /locked|spinning/ );
-	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'spinning' );
-	await expect( his.terminal.locator( '.hud-win-note' ) ).toHaveText( 'Spinning' );
+	await takeNotes( ana );
+	// Her late chip is pressed by her page itself, two seconds after the bets closed (it cannot be timed from here).
+	const { now_ms: nowMs } = await hallState( bob );
+	expect( closesMs - nowMs, 'the bets are still open' ).toBeGreaterThan( 0 );
+	await ana.page.evaluate( ( wait ) => {
+		setTimeout( () => document.querySelector( '[data-field="straight-9"]' ).click(), wait );
+	}, closesMs - nowMs + 2000 );
 
 	// The ball lands: both are told the same number, and on both pages the ball lies in that number's pocket.
-	const [ hisEnd, herEnd ] = await Promise.all( [ bob, ana ].map( landing ) );
+	const [ hisNotes, herNotes ] = await Promise.all( [ bob, ana ].map( notesOf ) );
+	const [ hisEnd, herEnd ] = [ hisNotes, herNotes ].map( ( notes ) => notes.find( ( { landed } ) => landed ) );
 	const [ , number, colour ] = hisEnd.said.match( /^(\d+), (\w+)\./ );
 	for ( const end of [ hisEnd, herEnd ] ) {
 		expect( end.said.startsWith( `${ number }, ${ colour }. ` ), end.said ).toBe( true );
-		expect( end ).toMatchObject( { ball: number, shown: number, last: number } );
+		expect( end ).toMatchObject( { phase: 'result', ball: number, shown: number, last: number } );
 		expect( end.won ).toContain( `straight-${ number }` );
 	}
 	// What each won and has now is the server's count: Bob's red or black paid 10 back unless a zero came.
@@ -374,11 +384,48 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 		expect( hisEnd.won ).toContain( `color-${ colour }` );
 	}
 
-	// The next round: the table is empty and open again.
+	// On the way, Bob's page followed the clock: the warning counted down over an open board, the board was locked
+	// before the throw (and Clear with it), and nothing was shown of the number while the ball rolled.
+	const during = ( notes, ...phases ) => notes.filter( ( { phase } ) => phases.includes( phase ) );
+	expect( during( hisNotes, 'warning' ).map( ( { round } ) => round ).join() ).toMatch( /The ball is thrown in [1-5] seconds?/ );
+	expect( during( hisNotes, 'betting', 'warning' ).every( ( { boardOff } ) => ! boardOff ), 'open while bets are taken' ).toBe( true );
+	const closed = during( hisNotes, 'locked', 'spinning' );
+	expect( closed.length ).toBeGreaterThan( 0 );
+	expect( closed.every( ( { boardOff, clearOff } ) => boardOff && clearOff ), 'locked from a second before the throw' ).toBe( true );
+	expect( during( hisNotes, 'spinning' ).some( ( { spinNote } ) => spinNote === 'Spinning' ) ).toBe( true );
+	expect( during( hisNotes, 'locked', 'spinning' ).every( ( { landed, won } ) => ! landed && won.length === 0 ), 'no number before the ball lies' ).toBe( true );
+	// Ana's late chip went to the server, which refused it: said in the server's words, and nothing was placed, on
+	// her page or on Bob's. The refusal also set her page's clock right: it was in the spin, and landed with Bob's.
+	expect( herNotes.some( ( { refused } ) => refused === 'Bets are closed for this round.' ), JSON.stringify( herNotes.map( ( { phase, refused } ) => [ phase, refused ] ) ) ).toBe( true );
+	expect( [ ...herNotes, ...hisNotes ].every( ( { lateChips } ) => lateChips === '' ) ).toBe( true );
+	expect( during( herNotes, 'spinning' ).length ).toBeGreaterThan( 0 );
+
+	// The next round: the table is empty and open again, and has all its time for a closer look at the chips.
 	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'betting', { timeout: 30_000 } );
 	await expect( his.field( 'straight-7' ) ).toBeEnabled();
 	await expect( his.terminal.locator( '.room-board__chip:visible' ) ).toHaveCount( 0 );
 	await expect( his.bet ).toHaveText( '0' );
+	const [ herCredits, hisCredits ] = [ ( await hallState( ana ) ).me.credits, ( await hallState( bob ) ).me.credits ];
+	// Ana's two chips on the 7 again: her stake and credits are the server's, and Bob sees her chips as another's.
+	await expect( hers.round ).toHaveText( /^Place your bets: \d:\d\d$/ );
+	await hers.field( 'straight-7' ).focus();
+	await ana.page.keyboard.press( 'Enter' );
+	await ana.page.keyboard.press( 'Enter' );
+	await expect( hers.mine( 'straight-7' ) ).toHaveText( '20' );
+	await expect( hers.bet ).toHaveText( '20' );
+	await expect( hers.coins ).toHaveText( String( herCredits - 20 ) );
+	await expect( hers.field( 'straight-7' ) ).toHaveAccessibleName( /^7 (red|black), your stake 20$/ );
+	await expect( his.others( 'straight-7' ) ).toHaveText( '2' );
+	await expect( his.mine( 'straight-7' ) ).toBeHidden();
+	expect( ( await hallState( ana ) ).me.credits ).toBe( herCredits - 20 );
+	// Bob bets on red and takes it back with Clear.
+	await his.field( 'color-red' ).click();
+	await expect( his.mine( 'color-red' ) ).toHaveText( '5' );
+	await expect( hers.others( 'color-red' ) ).toHaveText( '1' );
+	await his.terminal.getByRole( 'button', { name: 'Clear' } ).click();
+	await expect( his.mine( 'color-red' ) ).toBeHidden();
+	await expect( his.coins ).toHaveText( String( hisCredits ) );
+	await expect( hers.others( 'color-red' ) ).toBeHidden();
 
 	// Bob bets and stands up with Escape from the terminal: it closes, the focus is back in the hall, and he is told his bets stay.
 	await his.field( 'straight-1' ).click();
