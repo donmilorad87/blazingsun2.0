@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { betsOpen, readClock, roundAt, roundText, throwMsOf } from '../../src/room/roomRound.js';
+import { ASK_AFTER_THROW_MS, ASK_AGAIN_MS, betsOpen, publicAskIn, readClock, roundAt, roundText, throwMsOf } from '../../src/room/roomRound.js';
 
 // The clock as GET state gives it (docs/roulette-room.md), and a table whose round 7 started at second 1000.
 const CLOCK = { bet: 120, warning: 114, lock: 119, spin: 20, rest: 5, cycle: 145, shift: 30 };
@@ -65,4 +65,31 @@ test( 'the line of the round: the time left to bet, the warning counting down fr
 	assert.equal( said( 125 ), 'The ball is rolling' );
 	assert.equal( said( 140 ), 'Next round in 5 seconds' );
 	assert.equal( said( 144.5 ), 'Next round in 1 second' );
+} );
+
+// A visitor's page and the public feed (docs/roulette-room.md, GET public): asked once per table and round, a moment
+// after the throw, and again while the thrown round's number is not there yet.
+test( 'a visitor\'s page asks the public feed a moment after the next throw of any table', () => {
+	const clock = readClock( CLOCK );
+	const second = { round_no: 7, starts_ms: TABLE.starts_ms + 30_000, results: [ { round_no: 6 } ] };
+	const first = { ...TABLE, results: [ { round_no: 6 } ] };
+	const askIn = ( seconds, tables = [ first, second ] ) => publicAskIn( tables, clock, TABLE.starts_ms + seconds * 1000 );
+	assert.equal( askIn( 10 ), 110_000 + ASK_AFTER_THROW_MS, 'the first table throws at second 120' );
+	assert.equal( askIn( 10, [ second, first ] ), 110_000 + ASK_AFTER_THROW_MS, 'whichever table throws first' );
+	// Thrown, and its number not told yet: asked again soon, until the ball would lie.
+	assert.equal( askIn( 121.5 ), ASK_AGAIN_MS );
+	assert.equal( askIn( 139 ), ASK_AGAIN_MS );
+	// Told (somebody played the round), or never drawn in time: the next throw is the second table's, at second 150.
+	const told = { ...TABLE, results: [ { round_no: 7 }, { round_no: 6 } ] };
+	assert.equal( askIn( 121.5, [ told, second ] ), 28_500 + ASK_AFTER_THROW_MS );
+	assert.equal( askIn( 141 ), 9000 + ASK_AFTER_THROW_MS );
+	// A table without results yet (a new hall) is asked for like any other.
+	assert.equal( askIn( 121.5, [ { ...TABLE, results: [] } ] ), ASK_AGAIN_MS );
+	assert.equal( askIn( 130, [ { ...TABLE } ] ), ASK_AGAIN_MS );
+} );
+
+test( 'without a table it can tell the time of, the feed is asked again in half a minute', () => {
+	assert.equal( publicAskIn( [], readClock( CLOCK ), 5 ), 30_000 );
+	assert.equal( publicAskIn( [ { round_no: 'x' }, null ], readClock( CLOCK ), 5 ), 30_000 );
+	assert.equal( publicAskIn( undefined, null, 5 ), 30_000 );
 } );

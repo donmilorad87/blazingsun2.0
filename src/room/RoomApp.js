@@ -8,6 +8,7 @@ import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
 import { drawAtlas } from './roomTextures.js';
 import { TABLE, TABLES } from './roomData.js';
 import { RoomGame } from './RoomGame.js';
+import { RoomVisitor } from './RoomVisitor.js';
 import { SPIN_MS, ballAt, pocketAngle, pocketUnder, wheelTurn } from './roomWheel.js';
 
 const TURN = Math.PI * 2;
@@ -58,11 +59,14 @@ export class RoomApp {
 		this.atlas = drawAtlas( wheels );
 		this.player = null; // the account's figure in the hall; visitors fly the camera freely
 		this.game = null; // the rounds and, for a seated player, the betting terminal
+		this.visitor = null; // without an account: the rounds' balls from the public feed
 		if ( this.#startRenderer() ) {
 			const id = Number( root.dataset.userId );
 			if ( Number.isInteger( id ) && id > 0 ) {
 				this.player = new RoomPlayer( this, id );
 				this.game = new RoomGame( this, id );
+			} else {
+				this.visitor = new RoomVisitor( this );
 			}
 			this.#listen();
 			this.#resize();
@@ -125,6 +129,7 @@ export class RoomApp {
 	destroy() {
 		cancelAnimationFrame( this.frame );
 		this.game?.destroy();
+		this.visitor?.destroy();
 		this.player?.destroy();
 		this.observer?.disconnect();
 		this.listeners?.abort();

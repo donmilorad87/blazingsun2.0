@@ -356,7 +356,7 @@ body {
 	place-self: end center;
 	box-sizing: border-box;
 	width: min(100% - 16px, 1040px);
-	max-height: min(100%, max(58vh, 450px)); // a low window still shows the whole desktop layout
+	max-height: min(100%, max(58vh, 460px)); // a low window still shows the whole desktop layout
 	margin-bottom: calc(8px + env(safe-area-inset-bottom));
 	overflow: hidden auto;
 	border: 2px solid var(--gold);

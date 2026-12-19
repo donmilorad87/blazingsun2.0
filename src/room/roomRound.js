@@ -91,3 +91,32 @@ export function roundText( round, nowMs ) {
 	}
 	return `Next round in ${ counted( wholeSeconds( round.endsMs - nowMs ) ) }`;
 }
+
+export const ASK_AFTER_THROW_MS = 1500; // a visitor's page asks for a round's number this long after its throw
+export const ASK_AGAIN_MS = 6000; // and again this often while the number is not there (nobody played the round yet)
+const ASK_LOST_MS = 30_000; // nothing to tell the time by: tried again then
+
+/**
+ * How long a visitor's page waits before it asks the public feed again (GET public): until a moment after the next
+ * throw of any table; sooner while a table's ball is in the air and the feed has not told its number yet (it is
+ * drawn by a player's page or, within a minute, by the server's own task).
+ *
+ * @param {{round_no: number, starts_ms: number, results: {round_no: number}[]}[]} tables the feed's tables
+ * @param {Object} clock readClock()'s
+ * @param {number} nowMs the server's clock
+ * @return {number} milliseconds
+ */
+export function publicAskIn( tables, clock, nowMs ) {
+	let wait = Infinity;
+	for ( const table of Array.isArray( tables ) ? tables : [] ) {
+		const round = roundAt( table, clock, nowMs );
+		if ( ! round ) {
+			continue;
+		}
+		const told = table.results?.[ 0 ]?.round_no >= round.roundNo;
+		const rolling = nowMs >= round.throwMs && nowMs < round.landsMs;
+		const nextThrowMs = nowMs < round.throwMs ? round.throwMs : round.throwMs + clock.cycle * 1000;
+		wait = Math.min( wait, rolling && ! told ? ASK_AGAIN_MS : nextThrowMs - nowMs + ASK_AFTER_THROW_MS );
+	}
+	return Number.isFinite( wait ) ? wait : ASK_LOST_MS;
+}

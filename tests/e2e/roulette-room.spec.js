@@ -22,8 +22,14 @@ test.use( { trace: 'off' } );
 test( 'the hall opens, draws its picture and is used with the keyboard and the mouse; no menu leads to it yet', async ( { page, isMobile } ) => {
 	test.setTimeout( 120_000 );
 	const errors = problems( page );
+	// A visitor's page asks the public feed of the rounds (and nothing of an account): its wheels spin with the players'.
+	const asked = [];
+	page.on( 'request', ( request ) => request.url().includes( '/api/roulette-room/' ) && asked.push( new URL( request.url() ).pathname ) );
+	const feed = page.waitForResponse( ( response ) => response.url().endsWith( '/api/roulette-room/public' ) );
 	await page.goto( '/games/roulette-room/' );
 	await expect( page.getByRole( 'heading', { level: 1, name: 'Roulette Room' } ) ).toBeVisible();
+	const told = await ( await feed ).json();
+	expect( told.tables.map( ( { key } ) => key ) ).toEqual( [ 'american', 'french', 'triple-zero', 'mini' ] );
 	// The loading screen goes when the first picture is drawn.
 	await expect( page.locator( '.roulette-loading' ) ).toHaveCount( 0 );
 	const canvas = page.locator( '[data-room-canvas]' );
@@ -48,6 +54,7 @@ test( 'the hall opens, draws its picture and is used with the keyboard and the m
 	// A visitor looks round; walking the hall as a figure needs the account, and nothing of it is asked of the server.
 	await expect( page.getByRole( 'link', { name: 'Log in' } ) ).toHaveAttribute( 'href', '/login/?next=/games/roulette-room/' );
 	await expect( page.locator( '[data-room-figure], [data-room-sit], [data-room-stick]' ) ).toHaveCount( 0 );
+	expect( [ ...new Set( asked ) ] ).toEqual( [ '/api/roulette-room/public' ] );
 	await expect( views.first() ).toHaveAttribute( 'aria-pressed', 'true' );
 	await page.getByRole( 'link', { name: '← All games' } ).focus();
 	await page.keyboard.press( 'Tab' );
@@ -457,8 +464,9 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( his.others( 'corner-8-9-11-12' ) ).toHaveText( '1' );
 	await expect( his.field( 'corner-8-9-11-12' ) ).toHaveAccessibleName( 'Corner 8, 9, 11 and 12, 1 chip of other players' );
 	await expect( his.mine( 'split-8-11' ) ).toBeHidden();
-	const herBets = ( await hallState( ana ) ).me.bets.map( ( { type, value, targets } ) => [ type, value, targets.join( ' ' ) ] );
-	expect( herBets, 'as the server has them' ).toEqual( [ [ 'straight', null, '7' ], [ 'split', null, '8 11' ], [ 'corner', null, '8 9 11 12' ] ] );
+	// As the server has them (two presses on the 7 are one bet or two, as fast as they came).
+	const herBets = ( await hallState( ana ) ).me.bets.map( ( { type, value, targets } ) => `${ type } ${ value } ${ targets.join( '-' ) }` );
+	expect( [ ...new Set( herBets ) ] ).toEqual( [ 'straight null 7', 'split null 8-11', 'corner null 8-9-11-12' ] );
 	// Bob bets on red and takes it back with Clear.
 	await his.field( 'color-red' ).click();
 	await expect( his.mine( 'color-red' ) ).toHaveText( '5' );
