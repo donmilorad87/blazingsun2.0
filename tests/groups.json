@@ -53,8 +53,10 @@
 			"e2e": [ "tests/e2e/space.spec.js", "tests/e2e/bingo.spec.js" ]
 		},
 		"roulette-room": {
-			"description": "Roulette Room (multiplayer): clock-driven rounds, one result per round, everybody's bets and their settlement, the settle cron, seats, positions and the hall's live events",
+			"description": "Roulette Room (multiplayer): the 3D hall with four electronic roulettes (plain WebGL) and its page /games/roulette-room/, clock-driven rounds, one result per round, everybody's bets and their settlement, the settle cron, seats, positions and the hall's live events",
 			"php": [ "server/tests/Unit/RoomClockTest.php", "server/tests/Integration/RouletteRoomTest.php", "server/tests/Integration/RoomHallTest.php", "server/tests/Integration/MigrationsTest.php" ],
+			"unit": [ "tests/unit/roomData.test.js", "tests/unit/roomWheel.test.js", "tests/unit/roomGeometry.test.js", "tests/unit/FreeCamera.test.js" ],
+			"e2e": [ "tests/e2e/roulette-room.spec.js" ],
 			"ci": [ "tests/ci/hub-keepalive.test.sh" ]
 		},
 		"snow": {

@@ -7,6 +7,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 ### Added
 - Roulette Room, server side (not linked from the site yet): four tables play the same clock-driven rounds for everybody, each round's number is drawn once at the throw, every player's bets are recorded and taken from their credits at once, and each round is paid out exactly once, with the winnings kept per player. API: `docs/roulette-room.md`.
 - Roulette Room seats and live hall (server side): players sit down at one of 8 seats per table (a seat is freed 30 seconds after its owner goes silent), everybody's position, seat changes, chips and results reach the other players at once over one live stream, and the hall takes 40 people at a time.
+- Roulette Room (`/games/roulette-room/`, not in the menus yet): a 3D hall with four eight-seat electronic roulettes (French, American, triple-zero and mini), each with its wheel under a glass dome, to walk through with the keyboard, by dragging, or with the buttons that fly to a table. Without WebGL the page describes the hall in words.
 ### Changed
 - The every-minute hub keepalive also settles Roulette Room rounds that nobody was watching, so a bet is paid within about a minute of the throw.
 

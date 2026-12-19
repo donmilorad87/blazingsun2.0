@@ -105,14 +105,14 @@ void main() {
 		// The floor is darker under a table and its stools.
 		shade *= mix(0.4, 1.0, smoothstep(1.2, 2.9, distance(vPosition.xz, uTables[table])));
 	}
-	vec3 light = vec3(0.2, 0.17, 0.16) + vec3(1.0, 0.9, 0.74) * lamps * 1.55 + vec3(0.85, 0.8, 0.76) * (0.5 + 0.5 * normal.y) * 0.4;
+	vec3 light = vec3(0.27, 0.23, 0.21) + vec3(1.0, 0.9, 0.74) * lamps * 1.55 + vec3(0.85, 0.8, 0.76) * (0.5 + 0.5 * normal.y) * 0.6;
 	float above = ceilingLight(vPosition, mirrored);
 	vec3 colour = vPaint.rgb * light;
 	float alpha = 1.0;
 	if (kind > ${ KIND.glass - 0.5 }) {
 		// Clear glass: seen through, but for what it mirrors (most at its edge) and the lamps' gleam.
 		float glint = fresnel * 0.45 + above * (0.2 + fresnel) + shine * 0.12 + gleam * 1.5;
-		alpha = clamp(0.05 + glint, 0.0, 0.95);
+		alpha = clamp(0.08 + glint, 0.0, 0.95);
 		colour = vec3(0.92, 0.96, 1.0) * (0.3 + glint);
 	} else if (kind > ${ KIND.leather - 0.5 }) {
 		colour *= 0.85 + 0.3 * noise(vPosition.xz * 140.0 + vPosition.y * 90.0);
@@ -138,7 +138,7 @@ void main() {
 		colour += vec3(1.0, 0.92, 0.8) * (shine * 0.5 + above * (0.03 + fresnel * 0.3));
 	}
 	// The far end of the hall sinks into its dusk.
-	colour = mix(colour, vec3(0.05, 0.03, 0.03), 1.0 - exp(-far * 0.011));
+	colour = mix(colour, vec3(0.05, 0.03, 0.03), 1.0 - exp(-far * 0.007));
 	gl_FragColor = vec4(colour * alpha, alpha);
 }`;
 

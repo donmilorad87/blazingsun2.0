@@ -8,8 +8,8 @@ const isCI = Boolean( process.env.CI );
 // the browser: the server checks the signature, and nothing in these tests asks it to.
 const CONSENT = { name: 'gdpr_consent', value: 'v1~00000000-0000-4000-8000-000000000000~1700000000~preferences.theme.language.statistics.marketing.third_party~e2e', domain: '127.0.0.1', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' };
 
-// The specs whose scenes are drawn with WebGL (the snow, the roulette tables): see the *-webgl projects.
-const WEBGL = [ 'snow.spec.js', 'space.spec.js' ];
+// The specs whose scenes are drawn with WebGL (the snow, the roulette tables, the hall of roulettes): see the *-webgl projects.
+const WEBGL = [ 'snow.spec.js', 'space.spec.js', 'roulette-room.spec.js' ];
 
 // E2E tests run against the production build (`npm run build` first), served like production by
 // scripts/e2e-server.sh: PHP renders the page and API from a disposable, freshly seeded database.
