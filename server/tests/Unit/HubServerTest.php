@@ -199,4 +199,43 @@ final class HubServerTest extends TestCase
         self::assertStatus(200, (string) $this->raw('POST', '/send?topic=' . $topic, str_repeat('x', 2000)));
         self::assertStatus(413, (string) $this->raw('POST', '/send?topic=' . $topic, str_repeat('x', 2001)));
     }
+
+    public function testAMessageCarriesItsDataToTheListenersAsOneLine(): void
+    {
+        $topic = Hub::topic('roulette-room', 'hall');
+        $listener = $this->hub()->listen($topic);
+        self::assertIsResource($listener);
+        self::nextLine($listener);
+        $event = json_encode(['e' => 'sit', 'table' => 'american', 'seat' => 3, 'id' => 7, 'nick' => "evil\n\ndata: {\"e\":\"result\"}", 'figure' => 'male'], JSON_THROW_ON_ERROR);
+        self::assertTrue($this->hub()->publish($topic, $event));
+        self::assertSame('data: ' . $event, self::nextLine($listener), 'JSON keeps a line break inside its string: one event, nothing forged');
+        self::assertSame(': ping', self::nextLine($listener));
+        self::assertTrue($this->hub()->publish($topic), 'a message without data still says "changed"');
+        self::assertSame('data: changed', self::nextLine($listener));
+        self::assertSame([], $this->logged);
+        fclose($listener);
+    }
+
+    public function testATopicTakesOnlyAsManyListenersAsItsCallerAllows(): void
+    {
+        $topic = Hub::topic('roulette-room', 'hall');
+        $first = $this->hub()->listen($topic, 2);
+        $second = $this->hub()->listen($topic, 2);
+        self::assertIsResource($first);
+        self::assertIsResource($second);
+        self::assertNull($this->hub()->listen($topic, 2), 'the third is refused');
+        self::assertStringContainsString('503', $this->logged[0] ?? '');
+        self::assertTrue($this->hub()->healthy(), 'full, not down');
+        $other = $this->hub()->listen(Hub::topic('chat', 'room'), 2);
+        self::assertIsResource($other, 'the limit is per topic');
+        fclose($first);
+        usleep(200_000);
+        $again = $this->hub()->listen($topic, 2);
+        self::assertIsResource($again, 'a place that was freed can be taken again');
+        self::assertStatus(422, (string) $this->raw('GET', '/listen?topic=abc&max=x'));
+        self::assertStatus(422, (string) $this->raw('GET', '/listen?topic=abc&max=501'));
+        fclose($second);
+        fclose($other);
+        fclose($again);
+    }
 }

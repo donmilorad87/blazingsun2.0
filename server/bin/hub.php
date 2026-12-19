@@ -6,7 +6,8 @@
  * only client (server/src/Live/Hub.php):
  *
  *   GET  /listen?topic=NAME  stays open; every message of the topic arrives as a server-sent event, and a comment
- *                            line (": ping") every two seconds shows that the hub is alive
+ *                            line (": ping") every two seconds shows that the hub is alive; with &max=N it is
+ *                            refused (503) while N already listen to the topic
  *   POST /send?topic=NAME    hands the body (one line, at most 2000 bytes) to everybody who listens to the topic;
  *                            answers how many listen
  *   GET  /health             "ok"
@@ -87,19 +88,22 @@ final class HubServer
         $path = (string) parse_url($target, PHP_URL_PATH);
         parse_str((string) parse_url($target, PHP_URL_QUERY), $query);
         $topic = is_string($query['topic'] ?? null) ? $query['topic'] : '';
+        $max = $query['max'] ?? '0';
 
         match (true) {
             $method === 'GET' && $path === '/health' => $this->answer($connection, 200, "ok\n"),
             preg_match(self::TOPIC, $topic) !== 1 => $this->answer($connection, 422, "bad topic\n"),
-            $method === 'GET' && $path === '/listen' => $this->listen($connection, $topic),
+            $method === 'GET' && $path === '/listen' && (!is_string($max) || !ctype_digit($max) || (int) $max > self::MAX_LISTENERS) => $this->answer($connection, 422, "bad max\n"),
+            $method === 'GET' && $path === '/listen' => $this->listen($connection, $topic, (int) $max),
             $method === 'POST' && $path === '/send' => $this->send($connection, $topic, $body),
             default => $this->answer($connection, 404, "not found\n"),
         };
     }
 
-    private function listen(int $connection, string $topic): void
+    /** $max: how many may listen to this topic at once (0: as many as the hub takes). */
+    private function listen(int $connection, string $topic, int $max): void
     {
-        if (count($this->listeners) >= self::MAX_LISTENERS) {
+        if (count($this->listeners) >= self::MAX_LISTENERS || ($max > 0 && count($this->topics[$topic] ?? []) >= $max)) {
             $this->answer($connection, 503, "full\n");
 
             return;

@@ -17,6 +17,8 @@ final readonly class Hub
     /** The hub pings every two seconds: longer silence means it is gone. */
     private const int SILENCE_SEC = 20;
     private const int MAX_HEADER_LINES = 50;
+    /** The longest message the hub passes on (HubServer::MAX_MESSAGE_BYTES). */
+    public const int MAX_MESSAGE_BYTES = 2000;
     /** errno ECONNREFUSED on Linux. */
     private const int CONNECTION_REFUSED = 111;
 
@@ -31,10 +33,18 @@ final readonly class Hub
         return sha1($kind . ':' . $name);
     }
 
-    /** Tells everybody who listens to the topic that it changed. False: the hub did not take it (logged). */
-    public function publish(string $topic): bool
+    /**
+     * Tells everybody who listens to the topic that it changed, or hands them $message: one line (JSON) of at most
+     * MAX_MESSAGE_BYTES. False: the hub did not take it (logged).
+     */
+    public function publish(string $topic, string $message = 'changed'): bool
     {
-        $answer = $this->ask('POST', '/send?topic=' . $topic, 'changed');
+        if (strlen($message) > self::MAX_MESSAGE_BYTES || strpbrk($message, "\r\n") !== false) {
+            ($this->log)(sprintf('[hub] message not sent: %d bytes, not one line of at most %d', strlen($message), self::MAX_MESSAGE_BYTES));
+
+            return false;
+        }
+        $answer = $this->ask('POST', '/send?topic=' . $topic, $message);
         if ($answer === null) {
             return false;
         }
@@ -44,14 +54,15 @@ final readonly class Hub
     }
 
     /**
-     * Starts listening to a topic.
+     * Starts listening to a topic. With $max, only while fewer than $max listen to it already (a full topic is
+     * refused like a hub that is down, and logged; healthy() tells the two apart).
      *
      * @return resource|null the hub's lines as they come (a message or a ping; fgets() is false once the hub is
      *   gone); the caller closes it. Null: the hub does not answer (logged).
      */
-    public function listen(string $topic)
+    public function listen(string $topic, int $max = 0)
     {
-        $answer = $this->ask('GET', '/listen?topic=' . $topic, '');
+        $answer = $this->ask('GET', '/listen?topic=' . $topic . ($max > 0 ? '&max=' . $max : ''), '');
         if ($answer !== null) {
             stream_set_timeout($answer, self::SILENCE_SEC);
         }

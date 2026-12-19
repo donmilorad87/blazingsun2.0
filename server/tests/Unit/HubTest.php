@@ -63,4 +63,19 @@ final class HubTest extends TestCase
         fclose($server);
         unlink($socket);
     }
+
+    public function testAMessageTheHubWouldRefuseIsNotSentAtAll(): void
+    {
+        $socket = sys_get_temp_dir() . '/hub-' . bin2hex(random_bytes(4)) . '.sock';
+        $server = stream_socket_server('unix://' . $socket);
+        self::assertNotFalse($server);
+        $hub = $this->hub($socket);
+        self::assertFalse($hub->publish(Hub::topic('roulette-room', 'hall'), str_repeat('x', Hub::MAX_MESSAGE_BYTES + 1)));
+        self::assertFalse($hub->publish(Hub::topic('roulette-room', 'hall'), "two\nlines"));
+        self::assertCount(2, $this->logged);
+        self::assertStringContainsString('[hub] message not sent', $this->logged[0]);
+        self::assertFalse(@stream_socket_accept($server, 0), 'nothing was sent to the hub');
+        fclose($server);
+        unlink($socket);
+    }
 }
