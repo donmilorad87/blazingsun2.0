@@ -469,15 +469,19 @@ body {
 }
 
 // The layout. On a narrow screen the table stands upright, three numbers a row; from 760px it lies as on a real
-// table: the zeros at its head, twelve columns of three with 1 at the bottom, "2 to 1" at its foot.
+// table: the zeros at its head, twelve columns of three with 1 at the bottom, "2 to 1" at its foot. The zeros and
+// the numbers are cells of one grid, six half rows across (0 and 00 take three each), and the bets between the
+// numbers are points on its lines: RoomGame.js tells each cell its grid lines and each point its place in per cent.
 .room-board {
+	--spot: 24px; // a point between the numbers: the least a finger hits, and its neighbours lie no closer
+
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	order: 3;
 	gap: 4px;
 	min-width: 0;
 	margin: 0;
-	padding: 0 8px 8px;
+	padding: 0 14px 8px; // room for the points on the table's edge
 	border: 0;
 
 	&:disabled {
@@ -495,8 +499,6 @@ body {
 	}
 
 	&__zones,
-	&__zeros,
-	&__numbers,
 	&__columns,
 	&__dozens,
 	&__chances {
@@ -505,14 +507,96 @@ body {
 		gap: 2px;
 	}
 
+	// The racetrack of the French table: its zones in the order they lie on it, in one oval.
 	&__zones {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0;
+		overflow: hidden;
+		border: 2px solid var(--gold);
+		border-radius: 22px;
 	}
 
-	&__zeros {
-		grid-auto-columns: minmax(0, 1fr);
-		grid-auto-flow: column;
-		grid-template-columns: none;
+	&__zones &__field {
+		border-radius: 0;
+
+		&:focus-visible,
+		&[data-won] {
+			outline-offset: -3px; // inside the oval, which cuts off what lies outside it
+		}
+
+		&[data-won] {
+			box-shadow: inset 0 0 14px var(--win);
+		}
+	}
+
+	// Two half rows a number, and a row of 48px a street: the points on its lines are a finger apart.
+	&__table {
+		position: relative;
+		display: grid;
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-auto-rows: calc(var(--spot) * 2);
+	}
+
+	&__zeros,
+	&__numbers,
+	&__inside {
+		display: contents;
+	}
+
+	&__table &__field {
+		grid-row: var(--a) / span var(--da);
+		grid-column: var(--v) / span var(--dv);
+		min-height: 0;
+		border-radius: 0;
+	}
+
+	// A bet between the numbers: a point on their border or corner, as large as a finger needs; a chip covers it.
+	&__spot {
+		position: absolute;
+		top: var(--along);
+		left: var(--across);
+		z-index: 2;
+		width: var(--spot);
+		height: var(--spot);
+		padding: 0;
+		transform: translate(-50%, -50%);
+		border: 0;
+		border-radius: 50%;
+		background: transparent;
+		color: var(--cream);
+		font: inherit;
+		cursor: pointer;
+
+		&::before {
+			content: "";
+			position: absolute;
+			inset: 9px;
+			border-radius: 50%;
+			background: var(--cream);
+			opacity: 0.45;
+		}
+
+		&:hover:not(:disabled)::before,
+		&:focus-visible::before {
+			inset: 5px;
+			background: var(--win);
+			opacity: 1;
+		}
+
+		&:focus-visible {
+			z-index: 3;
+			outline: 2px solid var(--win);
+			outline-offset: 0;
+		}
+
+		&:disabled {
+			cursor: not-allowed;
+		}
+
+		&[data-won] {
+			z-index: 3;
+			box-shadow: 0 0 0 3px var(--win), 0 0 14px var(--win);
+		}
 	}
 
 	&__field {
@@ -586,41 +670,62 @@ body {
 		}
 	}
 
+	// On a point: my chip on it, the other players' at its shoulder.
+	&__spot &__chip {
+		top: 0;
+		right: 0;
+		min-width: var(--spot);
+		transform: none;
+		pointer-events: none;
+
+		&--others {
+			top: -7px;
+			right: auto;
+			left: -7px;
+			min-width: 16px;
+			height: 16px;
+			padding: 0;
+		}
+	}
+
 	@media (width >= 760px) {
 		grid-template-areas:
-			"zones zones zones"
-			"zeros numbers columns"
-			". dozens ."
-			". chances .";
-		grid-template-columns: minmax(48px, 1fr) minmax(0, 12fr) minmax(56px, 1fr);
+			"zones zones"
+			"table columns"
+			"dozens ."
+			"chances .";
+		grid-template-columns: minmax(0, 1fr) minmax(56px, 76px);
 
 		&__zones {
 			grid-area: zones;
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
 
-		&__zeros {
-			grid-area: zeros;
-			grid-auto-flow: row;
+		// The table lies: a street is a column, with 1 at the bottom.
+		&__table {
+			grid-area: table;
+			grid-template-rows: repeat(6, var(--spot));
+			grid-template-columns: none;
+			grid-auto-columns: minmax(0, 1fr);
+			grid-auto-flow: column;
 		}
 
-		// Filled column by column from the bottom: 1, 2, 3, then 4, 5, 6 beside them.
-		&__numbers {
-			display: flex;
-			flex-flow: column-reverse wrap;
-			grid-area: numbers;
-			gap: 0;
-			height: 132px;
+		&__table &__field {
+			grid-row: var(--w) / span var(--dv);
+			grid-column: var(--a) / span var(--da);
 		}
 
-		&__numbers &__field {
-			flex: 0 0 33.34%;
-			width: 8.333%;
-			min-height: 0;
+		&__spot {
+			top: auto;
+			bottom: var(--across);
+			left: var(--along);
+			transform: translate(-50%, 50%);
 		}
 
-		&[data-wheel="mini"] &__numbers &__field {
-			width: 25%;
+		// Under the numbers, not under the zeros.
+		&__dozens,
+		&__chances {
+			margin-left: calc(var(--depth) / (var(--depth) + var(--streets)) * 100%);
 		}
 
 		&__columns {

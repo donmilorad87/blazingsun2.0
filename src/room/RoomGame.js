@@ -19,7 +19,9 @@ const RESULT_TRIES = 6; // GET result right at the throw can be a moment early b
 const RESULT_RETRY_MS = 500;
 const NOTE_MS = 10_000; // how long the note about one's bets stays after standing up
 const HISTORY = 10;
-const GROUPS = [ 'zones', 'zeros', 'numbers', 'columns', 'dozens', 'chances' ];
+// The parts of the layout in the order they are read; the zeros, the numbers and the fields between them share the table.
+const GROUPS = [ 'zones', [ 'zeros', 'numbers', 'inside' ], 'columns', 'dozens', 'chances' ];
+const STEPS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -Infinity, End: Infinity };
 const SAID = { betting: 'Place your bets.', warning: 'The ball is thrown in 5 seconds.', locked: 'No more bets.', spinning: 'The ball is rolling.' };
 const element = ( tag, className, text ) => Object.assign( document.createElement( tag ), { className, ...( text === undefined ? {} : { textContent: text } ) } );
 const capital = ( word ) => word.charAt( 0 ).toUpperCase() + word.slice( 1 );
@@ -56,9 +58,7 @@ export class RoomGame {
 		this.hud = null;
 		this.chip = 0; // the chip that is placed with a click
 		this.round = null; // the round that runs at the seat's table (roundAt)
-		this.payout = null; // what GET result answered for it: { number, color, won }
-		this.landed = false; // its ball lies still
-		this.heldCredits = null; // the credits shown while the ball rolls (what the round paid is told when it lies)
+		this.landed = false; // its ball lies still, and what it threw and paid was told
 		this.asked = -1; // the round whose result was asked for
 		this.sending = false;
 		this.timers = { batch: 0, note: 0 };
@@ -103,13 +103,13 @@ export class RoomGame {
 				if ( game.round?.phase === 'spinning' && ! game.landed ) {
 					return 'spinning';
 				}
-				return game.landed && game.payout ? 'result' : 'welcome';
+				return game.#payout() ? 'result' : 'welcome';
 			},
 			get lastWinningNumber() {
-				return game.payout?.number ?? null;
+				return game.#payout()?.number ?? null;
 			},
 			get lastWonCredits() {
-				return game.payout?.won ?? 0;
+				return game.#payout()?.won ?? 0;
 			},
 			get winningHistory() {
 				return game.#history();
@@ -121,8 +121,14 @@ export class RoomGame {
 		};
 	}
 
+	/** The credits the page may show: the table keeps back what a round paid until its ball lies (TableBets.hold). */
 	#credits() {
-		return this.heldCredits ?? this.table?.bets.credits ?? 0;
+		return this.table?.bets.credits ?? 0;
+	}
+
+	/** What the round threw and paid, once its ball lies; null before. */
+	#payout() {
+		return this.table?.bets.payout ?? null;
 	}
 
 	#stake() {
@@ -154,11 +160,29 @@ export class RoomGame {
 		app.root.addEventListener( 'roulette-room:seated', ( { detail } ) => this.#sat( detail.table ), { signal } );
 		app.root.addEventListener( 'roulette-room:stood', () => this.#stood(), { signal } );
 		parts.board.addEventListener( 'click', ( event ) => this.#place( event.target.closest( 'button[data-field]' ) ), { signal } );
+		parts.board.addEventListener( 'keydown', ( event ) => this.#step( event ), { signal } );
 		parts.terminal.addEventListener( 'keydown', ( event ) => {
 			if ( event.key === 'Escape' ) {
 				app.player.stand();
 			}
 		}, { signal } );
+	}
+
+	/**
+	 * An arrow key on a field: the focus goes to the next or the previous field of its part of the layout (Home and
+	 * End to its first and last). Each part is one stop of the Tab key: the field that had the focus last.
+	 */
+	#step( event ) {
+		const button = event.target.closest( 'button[data-field]' );
+		if ( ! button || ! Object.hasOwn( STEPS, event.key ) || event.altKey || event.ctrlKey || event.metaKey ) {
+			return;
+		}
+		const fields = Array.from( button.parentElement.children );
+		const index = Math.min( fields.length - 1, Math.max( 0, fields.indexOf( button ) + STEPS[ event.key ] ) );
+		event.preventDefault(); // an arrow would scroll the terminal
+		button.tabIndex = -1;
+		fields[ index ].tabIndex = 0;
+		fields[ index ].focus();
 	}
 
 	/** GET state: the clock, every table's round and last numbers, and for the seat's table everybody's chips. */
@@ -188,6 +212,7 @@ export class RoomGame {
 		if ( this.seat && ! this.table ) {
 			this.#openTerminal();
 		}
+		this.#tick(); // first the clock: a state that comes while the ball rolls has what the round paid already
 		this.table?.bets.state( state );
 		this.#tick();
 		this.#render();
@@ -247,7 +272,7 @@ export class RoomGame {
 		}
 		const fields = boardFields( place.wheel, app.wheels[ place.wheel ] );
 		this.table = { wheel: place.wheel, fields, buttons: new Map(), bets: new TableBets( place.key, this.id ), batch: new BetBatch() };
-		Object.assign( this, { round: null, payout: null, landed: false, heldCredits: null, asked: -1 } );
+		Object.assign( this, { round: null, landed: false, asked: -1 } );
 		if ( ! this.hud ) {
 			document.head.append( element( 'style', '', HUD_STYLE ) );
 			this.chip = this.chips.includes( 10 ) ? 10 : this.chips[ 0 ] ?? 0;
@@ -255,22 +280,49 @@ export class RoomGame {
 		}
 		parts.title.textContent = `${ place.name }: your terminal`;
 		parts.board.dataset.wheel = place.wheel;
-		parts.board.replaceChildren( parts.board.querySelector( 'legend' ), ...GROUPS.map( ( group ) => this.#group( group, fields.filter( ( field ) => field.group === group ) ) ).filter( Boolean ) );
+		// The table's measure, for the styles that place its cells and the fields between them (roomBoard.js).
+		const cells = fields.filter( ( field ) => field.cell ).map( ( field ) => field.cell );
+		const size = { depth: -Math.min( ...cells.map( ( cell ) => cell.u ) ), streets: Math.max( ...cells.map( ( cell ) => cell.u ) ) + 1 };
+		parts.board.style.setProperty( '--depth', size.depth );
+		parts.board.style.setProperty( '--streets', size.streets );
+		const group = ( name ) => this.#group( name, fields.filter( ( field ) => field.group === name ), size );
+		const boxes = GROUPS.map( ( name ) => {
+			if ( ! Array.isArray( name ) ) {
+				return group( name );
+			}
+			const table = element( 'div', 'room-board__table' );
+			table.append( ...name.map( group ) );
+			return table;
+		} );
+		parts.board.replaceChildren( parts.board.querySelector( 'legend' ), ...boxes.filter( Boolean ) );
 		parts.terminal.hidden = false;
 		this.#tick();
 		this.#render();
 	}
 
-	/** One part of the layout with its fields as buttons; nothing for a part this table does not have. */
-	#group( group, fields ) {
+	/**
+	 * One part of the layout with its fields as buttons (the first of them is the part's stop of the Tab key, see
+	 * #step); nothing for a part this table does not have. A zero and a number are told their place on the table,
+	 * a field between the numbers the point it lies on.
+	 */
+	#group( group, fields, { depth, streets } ) {
 		if ( fields.length === 0 ) {
 			return null;
 		}
 		const box = element( 'div', `room-board__${ group }` );
 		for ( const field of fields ) {
-			const button = Object.assign( element( 'button', 'room-board__field' ), { type: 'button' } );
+			const button = Object.assign( element( 'button', field.spot ? 'room-board__spot' : 'room-board__field' ), { type: 'button', tabIndex: box.childElementCount === 0 ? 0 : -1 } );
 			button.dataset.field = field.key;
 			button.dataset.colour = field.colour;
+			const places = field.spot ? {
+				along: `${ ( field.spot.u + depth ) / ( streets + depth ) * 100 }%`, across: `${ field.spot.v / 6 * 100 }%`,
+			} : field.cell && {
+				// Grid lines, counted from 1: along the table, across it from the streets' edge, and from the far edge.
+				a: field.cell.u + depth + 1, da: field.cell.du, v: field.cell.v + 1, dv: field.cell.dv, w: 7 - field.cell.v - field.cell.dv,
+			};
+			for ( const [ name, value ] of Object.entries( places ?? {} ) ) {
+				button.style.setProperty( `--${ name }`, value );
+			}
 			const mine = element( 'span', 'room-board__chip' );
 			const others = element( 'span', 'room-board__chip room-board__chip--others' );
 			button.append( element( 'span', 'room-board__label', field.label ), others, mine );
@@ -373,8 +425,9 @@ export class RoomGame {
 			// A new round: the table is empty, the board opens.
 			table.bets.round( round.roundNo );
 			table.batch.clear();
-			Object.assign( this, { payout: null, landed: false, heldCredits: null } );
+			this.landed = false;
 		}
+		table.bets.hold( now >= round.throwMs && now < round.landsMs );
 		if ( before?.roundNo !== round.roundNo || before.phase !== round.phase ) {
 			this.#phase( round );
 		}
@@ -386,8 +439,8 @@ export class RoomGame {
 			this.asked = round.roundNo;
 			this.#askResult( this.seat, round.roundNo, RESULT_TRIES );
 		}
-		if ( ! this.landed && this.payout && now >= round.landsMs ) {
-			this.#land();
+		if ( ! this.landed && table.bets.payout ) {
+			this.#land( table.bets.payout );
 		}
 		const pocket = app.ballPocket( this.seat ) ?? '';
 		if ( parts.terminal.dataset.ball !== pocket ) {
@@ -418,17 +471,11 @@ export class RoomGame {
 			if ( this.seat !== key ) {
 				return; // stood up
 			}
-			if ( this.round?.roundNo !== roundNo ) {
-				// The answer came after the next round began (a slow line): the credits are news all the same.
-				this.table.bets.paid( answer );
-				this.#render();
-				return;
-			}
-			// What the round paid is in the credits already; it is shown when the ball lies.
-			this.heldCredits = this.landed ? null : this.#credits();
+			// What the round paid is in the credits already: the table shows it when the ball lies. An answer that came
+			// after the next round began (a slow line) is news of the credits only.
 			this.table.bets.paid( answer );
-			this.payout = { number: String( answer.number ), color: answer.color, won: Number.isFinite( answer.won ) ? answer.won : 0 };
 			this.#tick();
+			this.#render();
 		} catch ( error ) {
 			if ( error.status === 409 && tries > 1 && this.seat === key ) {
 				setTimeout( () => this.#askResult( key, roundNo, tries - 1 ), RESULT_RETRY_MS ); // a moment early by the server's clock
@@ -443,10 +490,9 @@ export class RoomGame {
 	}
 
 	/** The ball lies still: the number, its colour and what it paid are told, and the fields that won are marked. */
-	#land() {
-		const { payout, parts } = this;
+	#land( payout ) {
+		const { parts } = this;
 		this.landed = true;
-		this.heldCredits = null;
 		const told = [ `${ payout.number }, ${ payout.color }.` ];
 		if ( payout.won > 0 ) {
 			told.push( `You won ${ payout.won }.` );
@@ -465,11 +511,12 @@ export class RoomGame {
 			return;
 		}
 		const chips = table.bets.fields();
-		const won = this.landed && this.payout ? this.payout.number : null;
+		const won = this.#payout()?.number ?? null;
 		for ( const field of table.fields ) {
 			const part = table.buttons.get( field.key );
 			const { stake = 0, chip = 0, others = 0, othersChip = 0 } = chips.get( field.key ) ?? {};
-			const wins = won !== null && field.covers.includes( won );
+			// A field between the numbers is marked when chips lie on it: round a number there are a dozen of them.
+			const wins = won !== null && field.covers.includes( won ) && ( ! field.spot || stake > 0 || others > 0 );
 			const shown = `${ stake }|${ chip }|${ others }|${ othersChip }|${ wins }`;
 			if ( shown === part.shown ) {
 				continue;

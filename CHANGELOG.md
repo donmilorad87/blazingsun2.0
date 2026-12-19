@@ -5,6 +5,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
 ### Added
+- Roulette Room: the betting terminal has the bets between the numbers: a split on the border of two numbers, a corner where four meet, a street and a line at the table's edge, and round the zeros their splits, the trios and the first four (the top line 0-00-1-2-3 on the American and triple-zero tables). They are points on the layout, large enough for a finger on a phone, show one's own chips and the other players', light up when they win, and are named for screen readers ("Split 8 and 11"). On the French table the four zones lie in the oval of the racetrack, in its order, and light up when one of their numbers wins. With the keyboard each part of the layout is one stop of the Tab key and the arrow keys go through its fields.
 - Roulette Room: sitting down opens the table's betting terminal over the view of the wheel: the layout of that wheel (with the racetrack zones on the French table), the chips, Clear, the stake and the credits. Only what the server accepted is shown, a refusal is said in plain words, and the other seats' chips are marked on the layout. The round follows the server's clock for everybody: a countdown, the warning "The ball is thrown in 5 seconds", the board locked a second before the throw and open again with the next round. At the throw every page spins the same wheel and a ball rolls under the glass dome into the round's number, also on a page opened in the middle of the spin; then the number and its colour, the winnings, the new credits and the table's last numbers are shown and the winning fields light up. Standing up closes the terminal; bets already placed stay and are settled with the round.
 - Roulette Room: a click in the hall takes the mouse, which then looks round with no button held, as in a first-person game; Escape gives it back, and sitting down frees it for the terminal. Touch screens keep dragging.
 - Roulette Room: the man and the woman are smooth figures now (a rounded head, a trunk and limbs that taper, soft shading) instead of boxes, in the same poses.
@@ -15,6 +16,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room: a round is kept for 30 days after it was settled, then it and its bets are deleted (a few at a time, by the every-minute task). Winnings and the credits history are kept, and the data export still lists every winning with its table, round and number.
 - Roulette Room: the hall's state lists a bounded number of chips, and always all of the caller's own.
 - CI: every push to master is tested to the end. A newer push no longer cancels the waiting run of the commit before it (each run on master has its own concurrency group); deploys still run one at a time.
+### Fixed
+- Roulette Room: while the ball rolls, a player's credits no longer jump to what the round paid when the page is reloaded or fetches the hall's state again; the number, the winnings and the new credits all show when the ball lies.
 
 ## [1.2.23] - 2026-12-19
 ### Security

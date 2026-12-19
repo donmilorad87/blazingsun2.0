@@ -213,13 +213,34 @@ test( 'on a touch screen the stick walks the figure, and a seat\'s terminal fits
 	const terminal = page.locator( '[data-room-terminal]' );
 	await expect( terminal ).toBeVisible();
 	await expect( stick ).toBeHidden();
-	await expect( terminal.locator( '[data-field]' ) ).toHaveCount( 4 + 37 + 3 + 3 + 6 );
+	await expect( terminal.locator( '[data-field]' ) ).toHaveCount( 4 + 37 + 108 + 3 + 3 + 6 ); // 108 bets between the numbers
 	const width = page.viewportSize().width;
 	const [ one, three, four ] = await Promise.all( [ 1, 3, 4 ].map( ( number ) => terminal.locator( `[data-field="straight-${ number }"]` ).boundingBox() ) );
 	expect( one.x ).toBeGreaterThanOrEqual( 0 );
 	expect( three.x + three.width ).toBeLessThanOrEqual( width );
 	expect( [ three.y, four.x ], '1, 2 and 3 in a row, 4 under 1' ).toEqual( [ one.y, one.x ] );
 	expect( four.y ).toBeGreaterThan( one.y );
+	// The bets between the numbers are points on their borders and corners: the split of 8 and 11 on the line
+	// between the two, the corner of 8, 9, 11 and 12 beside it. Each is as large as a finger needs, and none lies
+	// on another.
+	const spot = ( key ) => terminal.locator( `[data-field="${ key }"]` );
+	const [ eight, eleven, split, corner ] = await Promise.all( [ 'straight-8', 'straight-11', 'split-8-11', 'corner-8-9-11-12' ].map( ( key ) => spot( key ).boundingBox() ) );
+	expect( Math.abs( split.y + split.height / 2 - eleven.y ), 'on the line between 8 and 11' ).toBeLessThan( 2 );
+	expect( Math.abs( split.x + split.width / 2 - ( eight.x + eight.width / 2 ) ), 'in the middle of it' ).toBeLessThan( 2 );
+	expect( Math.abs( corner.x + corner.width / 2 - ( eight.x + eight.width ) ), 'where the four meet' ).toBeLessThan( 2 );
+	const spots = await terminal.locator( '.room-board__spot' ).evaluateAll( ( all ) => all.map( ( one ) => one.getBoundingClientRect() ).map( ( { left, right, top, bottom } ) => ( { left, right, top, bottom } ) ) );
+	expect( spots ).toHaveLength( 108 );
+	expect( spots.every( ( { left, right, top, bottom } ) => right - left >= 24 && bottom - top >= 24 ), 'no point under 24 px' ).toBe( true );
+	const overlapping = spots.filter( ( a, index ) => spots.slice( index + 1 ).some( ( b ) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5 ) );
+	expect( overlapping ).toEqual( [] );
+	// They are called by what they are, and the arrow keys go from one to the next.
+	await expect( spot( 'split-8-11' ) ).toHaveAccessibleName( 'Split 8 and 11' );
+	await expect( spot( 'street-7-8-9' ) ).toHaveAccessibleName( 'Street 7, 8 and 9' );
+	await spot( 'split-8-11' ).focus();
+	await page.keyboard.press( 'ArrowRight' );
+	await expect( spot( 'corner-8-9-11-12' ) ).toBeFocused();
+	await page.keyboard.press( 'ArrowLeft' );
+	await expect( spot( 'split-8-11' ) ).toBeFocused();
 	expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
 	expect( errors ).toEqual( [] );
 } );
@@ -394,6 +415,11 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	expect( closed.every( ( { boardOff, clearOff } ) => boardOff && clearOff ), 'locked from a second before the throw' ).toBe( true );
 	expect( during( hisNotes, 'spinning' ).some( ( { spinNote } ) => spinNote === 'Spinning' ) ).toBe( true );
 	expect( during( hisNotes, 'locked', 'spinning' ).every( ( { landed, won } ) => ! landed && won.length === 0 ), 'no number before the ball lies' ).toBe( true );
+	// Nor anything of what it paid: his coins stood still from the lock until the ball lay, though the server paid at the throw.
+	expect( [ ...new Set( closed.map( ( { coins } ) => coins ) ) ], 'the coins while the ball rolls' ).toHaveLength( 1 );
+	if ( colour !== 'green' ) {
+		expect( Number( hisEnd.coins ) - Number( closed[ 0 ].coins ), 'paid when the ball lies' ).toBe( 10 );
+	}
 	// Ana's late chip went to the server, which refused it: said in the server's words, and nothing was placed, on
 	// her page or on Bob's. The refusal also set her page's clock right: it was in the spin, and landed with Bob's.
 	expect( herNotes.some( ( { refused } ) => refused === 'Bets are closed for this round.' ), JSON.stringify( herNotes.map( ( { phase, refused } ) => [ phase, refused ] ) ) ).toBe( true );
@@ -418,6 +444,21 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( his.others( 'straight-7' ) ).toHaveText( '2' );
 	await expect( his.mine( 'straight-7' ) ).toBeHidden();
 	expect( ( await hallState( ana ) ).me.credits ).toBe( herCredits - 20 );
+	// Between the numbers: her chip on the split of 8 and 11 with the mouse and on the corner of 8, 9, 11 and 12 with
+	// the keyboard. Both lie on their points, and Bob sees them there as another's.
+	await hers.field( 'split-8-11' ).click();
+	await hers.field( 'corner-8-9-11-12' ).focus();
+	await ana.page.keyboard.press( 'Enter' );
+	await expect( hers.mine( 'split-8-11' ) ).toHaveText( '10' );
+	await expect( hers.mine( 'corner-8-9-11-12' ) ).toHaveText( '10' );
+	await expect( hers.bet ).toHaveText( '40' );
+	await expect( hers.field( 'split-8-11' ) ).toHaveAccessibleName( 'Split 8 and 11, your stake 10' );
+	await expect( his.others( 'split-8-11' ) ).toHaveText( '1' );
+	await expect( his.others( 'corner-8-9-11-12' ) ).toHaveText( '1' );
+	await expect( his.field( 'corner-8-9-11-12' ) ).toHaveAccessibleName( 'Corner 8, 9, 11 and 12, 1 chip of other players' );
+	await expect( his.mine( 'split-8-11' ) ).toBeHidden();
+	const herBets = ( await hallState( ana ) ).me.bets.map( ( { type, value, targets } ) => [ type, value, targets.join( ' ' ) ] );
+	expect( herBets, 'as the server has them' ).toEqual( [ [ 'straight', null, '7' ], [ 'split', null, '8 11' ], [ 'corner', null, '8 9 11 12' ] ] );
 	// Bob bets on red and takes it back with Clear.
 	await his.field( 'color-red' ).click();
 	await expect( his.mine( 'color-red' ) ).toHaveText( '5' );
