@@ -66,6 +66,7 @@ use BlazingSun\Api\Models\RoomRouletteStore;
 use BlazingSun\Api\Models\SpaceStore;
 use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
+use BlazingSun\Api\Space\RoomHall;
 use BlazingSun\Api\Space\RoomRoulette;
 use BlazingSun\Api\Space\RouletteGame;
 use BlazingSun\Api\Space\RoulettePhysics;
@@ -181,10 +182,11 @@ return static function (Router $router, Config $config, string $root): void {
     };
     $users = new Users($connection);
     $templates = new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig');
+    // Path /: the public pages read it too, to render the logged-in account's name (public/page.php).
+    $accountSession = new NativeSession($secure, 'blazing_account', '/', '/api');
     $accounts = new Accounts(
         $users,
-        // Path /: the public pages read it too, to render the logged-in account's name (public/page.php).
-        new NativeSession($secure, 'blazing_account', '/', '/api'),
+        $accountSession,
         new LoginFailures($connection),
         new AccountMails($mailer, $templates, $config->siteUrl()),
         static fn (): int => time(),
@@ -301,8 +303,12 @@ return static function (Router $router, Config $config, string $root): void {
     $router->add('GET', '/space/games/slot-machine/history', [$space, 'spins']);
     // The roulette (/games/roulette/): its page posts every action as form fields to this one address.
     $router->add('POST', '/space/games/roulette', [new RouletteController($accounts, $users, $store, random_int(...)), 'play']);
-    // The Roulette Room (docs/roulette-room.md): the four tables' clock-driven rounds, everybody's bets and their settlement.
-    $room = new RouletteRoomController($accounts, new RoomRoulette(new RoomRouletteStore($connection), $users, static fn (): int => (int) (microtime(true) * 1000), random_int(...)), new LoginFailures($connection), $hub);
+    // The Roulette Room (docs/roulette-room.md): the four tables' clock-driven rounds, everybody's bets and their settlement,
+    // the seats, and the hall's live events (told to the hub, passed on by /roulette-room/events).
+    $roomStore = new RoomRouletteStore($connection);
+    $roomClock = static fn (): int => (int) (microtime(true) * 1000);
+    $tellHall = RouletteRoomController::teller($hub);
+    $room = new RouletteRoomController($accounts, new RoomRoulette($roomStore, $users, $roomClock, random_int(...), $tellHall), new RoomHall($roomStore, $accountSession, $roomClock), new LoginFailures($connection), $hub, $tellHall);
     foreach (RouletteRoomController::ROUTES as [$method, $path, $action]) {
         $router->add($method, $path, [$room, $action]);
     }

@@ -41,12 +41,14 @@ final readonly class RoomRoulette
     /**
      * @param Closure(): int $nowMs the server time, Unix milliseconds
      * @param Closure(int, int): int $randomInt
+     * @param Closure(array<string, mixed>): void|null $tell hands an event (RoomEvents) to the pages in the hall
      */
     public function __construct(
         private RoomRouletteStore $store,
         private UserStore $users,
         private Closure $nowMs,
         private Closure $randomInt,
+        private ?Closure $tell = null,
     ) {
     }
 
@@ -77,7 +79,7 @@ final readonly class RoomRoulette
                 'ends_ms' => $moment['ends_ms'],
                 'results' => array_map(static fn (array $result): array => $result + ['color' => RouletteGame::color($result['number'], self::wheel($table))], $this->store->results($table, self::RESULTS)),
                 'seats' => array_values(array_map(
-                    static fn (array $seat): array => ['seat' => $seat['seat'], 'username' => $seat['username'], 'figure' => $seat['figure']],
+                    static fn (array $seat): array => ['seat' => $seat['seat'], 'id' => $seat['id'], 'username' => $seat['username'], 'figure' => $seat['figure']],
                     array_filter($seats, static fn (array $seat): bool => $seat['table'] === $table),
                 )),
             ];
@@ -93,7 +95,7 @@ final readonly class RoomRoulette
             'limits' => ['chips' => RouletteGame::CHIPS, 'max_tokens' => RouletteGame::MAX_TOKENS, 'max_round_stake' => self::MAX_ROUND_STAKE],
             'tables' => $tables,
             // Read again: settling may just have paid the caller.
-            'me' => ['credits' => $this->users->byId($user['id'])['credits'] ?? $user['credits'], 'seat' => $mine, 'bets' => array_map(self::shown(...), $bets)],
+            'me' => ['id' => $user['id'], 'credits' => $this->users->byId($user['id'])['credits'] ?? $user['credits'], 'seat' => $mine, 'bets' => array_map(self::shown(...), $bets)],
         ];
     }
 
@@ -114,7 +116,7 @@ final readonly class RoomRoulette
         assert($stake > 0, 'every bet costs something');
         [$seat, $roundNo, $roundId] = $this->seatAndRound($user['id'], $table);
 
-        return $this->store->transaction(function () use ($user, $table, $bets, $stake, $seat, $roundNo, $roundId): array {
+        $answer = $this->store->transaction(function () use ($user, $table, $bets, $stake, $seat, $roundNo, $roundId): array {
             $this->lockOpenRound($table, $roundNo, $roundId);
             $placed = $this->store->bets($roundId, $user['id']);
             self::checkLimits($placed, $bets);
@@ -127,6 +129,13 @@ final readonly class RoomRoulette
 
             return ['round_no' => $roundNo, 'credits' => $credits, 'stake' => array_sum(array_column($all, 'stake')), 'bets' => array_map(self::shown(...), $all)];
         });
+        // Told once the bets are in for good: the chips, never what they left of the credits.
+        $chips = array_map(static fn (array $bet): array => ['type' => $bet['type'], 'value' => $bet['value'], 'targets' => $bet['targets'], 'tokens' => $bet['tokens'], 'chip' => $bet['multiplier']], $bets);
+        foreach (RoomEvents::bets($table, $seat, $user['id'], $roundNo, $chips) as $event) {
+            $this->tell($event);
+        }
+
+        return $answer;
     }
 
     /**
@@ -138,9 +147,9 @@ final readonly class RoomRoulette
     public function clearBets(array $user, string $table): array
     {
         self::wheel($table);
-        [, $roundNo, $roundId] = $this->seatAndRound($user['id'], $table);
+        [$seat, $roundNo, $roundId] = $this->seatAndRound($user['id'], $table);
 
-        return $this->store->transaction(function () use ($user, $table, $roundNo, $roundId): array {
+        $answer = $this->store->transaction(function () use ($user, $table, $roundNo, $roundId): array {
             $this->lockOpenRound($table, $roundNo, $roundId);
             $refund = $this->store->clearBets($roundId, $user['id']);
             if ($refund === 0) {
@@ -151,6 +160,11 @@ final readonly class RoomRoulette
 
             return ['round_no' => $roundNo, 'credits' => $credits, 'refunded' => $refund];
         });
+        if ($answer['refunded'] > 0) {
+            $this->tell(['e' => 'clear', 'table' => $table, 'seat' => $seat, 'id' => $user['id'], 'round_no' => $roundNo]);
+        }
+
+        return $answer;
     }
 
     /**
@@ -222,7 +236,7 @@ final readonly class RoomRoulette
         $wheel = self::wheel($table);
         assert(($this->nowMs)() >= RoomClock::throwMs(self::index($table), $roundNo), 'no number before the throw');
 
-        return $this->store->transaction(function () use ($table, $roundNo, $roundId, $wheel): array {
+        $settled = $this->store->transaction(function () use ($table, $roundNo, $roundId, $wheel): array {
             $known = $this->store->lockRound($roundId);
             if ($known !== null) {
                 return ['number' => $known, 'drawn' => false];
@@ -246,6 +260,19 @@ final readonly class RoomRoulette
 
             return ['number' => $number, 'drawn' => true];
         });
+        if ($settled['drawn']) {
+            $this->tell(['e' => 'result', 'table' => $table, 'round_no' => $roundNo, 'number' => $settled['number'], 'color' => RouletteGame::color($settled['number'], $wheel)]);
+        }
+
+        return $settled;
+    }
+
+    /** @param array<string, mixed> $event */
+    private function tell(array $event): void
+    {
+        if ($this->tell !== null) {
+            ($this->tell)($event);
+        }
     }
 
     /**

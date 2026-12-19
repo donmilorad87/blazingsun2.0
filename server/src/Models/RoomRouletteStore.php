@@ -101,13 +101,46 @@ final readonly class RoomRouletteStore
         return $row === null ? null : ['table' => (string) $row['table_key'], 'seat' => (int) $row['seat']];
     }
 
-    /** @return list<array{table: string, seat: int, username: string, figure: string}> every taken seat of the hall */
+    /**
+     * Takes a seat for an account ($now, $expires: Unix time). Rows that expired are in nobody's way; after that
+     * the table's keys decide: a seat has one owner, an account one seat. False: one of the two is taken.
+     */
+    public function takeSeat(string $table, int $seat, int $userId, string $figure, int $now, int $expires): bool
+    {
+        assert($expires > $now && $seat >= 0, 'a seat that lives for a while');
+        // Each statement by itself (no transaction): the INSERT is the whole decision, and nothing can deadlock.
+        $this->connection->execute('DELETE FROM room_roulette_seats WHERE expires_at <= ? AND ((table_key = ? AND seat = ?) OR user_id = ?)', [$now, $table, $seat, $userId]);
+
+        return $this->connection->execute('INSERT IGNORE INTO room_roulette_seats (table_key, seat, user_id, figure, expires_at) VALUES (?, ?, ?, ?, ?)', [$table, $seat, $userId, $figure, $expires]) === 1;
+    }
+
+    /** Keeps an account's seat until $expires. False: it has none (any more). */
+    public function renewSeat(int $userId, int $now, int $expires): bool
+    {
+        assert($expires > $now, 'a seat that lives for a while');
+        $this->connection->execute('UPDATE room_roulette_seats SET expires_at = ? WHERE user_id = ? AND expires_at > ?', [$expires, $userId, $now]);
+
+        // Asked again: a row that already had this value counts as unchanged.
+        return $this->seat($userId, $now) !== null;
+    }
+
+    /** @return array{table: string, seat: int}|null the seat the account just left (null: it had none) */
+    public function leaveSeat(int $userId, int $now): ?array
+    {
+        $seat = $this->seat($userId, $now);
+        $left = $this->connection->execute('DELETE FROM room_roulette_seats WHERE user_id = ?', [$userId]);
+        assert($left <= 1, 'an account sits once');
+
+        return $seat;
+    }
+
+    /** @return list<array{table: string, seat: int, id: int, username: string, figure: string}> every taken seat of the hall */
     public function seats(int $now): array
     {
         return array_map(
-            static fn (array $row): array => ['table' => (string) $row['table_key'], 'seat' => (int) $row['seat'], 'username' => (string) $row['username'], 'figure' => (string) $row['figure']],
+            static fn (array $row): array => ['table' => (string) $row['table_key'], 'seat' => (int) $row['seat'], 'id' => (int) $row['user_id'], 'username' => (string) $row['username'], 'figure' => (string) $row['figure']],
             // At most 4 tables of 8 seats.
-            $this->connection->select('SELECT s.table_key, s.seat, s.figure, u.username FROM room_roulette_seats s JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? ORDER BY s.table_key, s.seat', [$now]),
+            $this->connection->select('SELECT s.table_key, s.seat, s.user_id, s.figure, u.username FROM room_roulette_seats s JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? ORDER BY s.table_key, s.seat', [$now]),
         );
     }
 

@@ -2,12 +2,10 @@
 
 The multiplayer roulette hall: 4 tables, 8 seats each, the same clock-driven rounds for everybody. The server decides
 everything (phase, result, what a bet costs and pays); the page only asks. Code: `server/src/Space/RoomClock.php`
-(the clock), `server/src/Space/RoomRoulette.php` (rounds and money), `server/src/Models/RoomRouletteStore.php` (SQL),
+(the clock), `server/src/Space/RoomRoulette.php` (rounds and money), `server/src/Space/RoomHall.php` (seats and
+positions), `server/src/Space/RoomEvents.php` (the live events), `server/src/Models/RoomRouletteStore.php` (SQL),
 `server/src/Controllers/RouletteRoomController.php` (HTTP), migration `011_create_roulette_room.sql`.
 Tests: `npm run test:groups -- roulette-room`.
-
-Not built yet (card #15): `POST sit`, `POST stand`, `POST move`, `GET events` (SSE) and hub events with a payload.
-Until then a seat exists only as a row in `room_roulette_seats`, and the hub only says "the hall changed".
 
 ## Tables and clock
 
@@ -53,19 +51,28 @@ Also settles the rounds that became due (see Settlement).
       "round_no": 670001, "phase": "betting",
       "starts_ms": 1797549950000, "throw_ms": 1797550070000, "ends_ms": 1797550095000,
       "results": [{"round_no": 670000, "number": "17", "color": "black"}],
-      "seats": [{"seat": 0, "username": "player_one", "figure": "astronaut"}]
+      "seats": [{"seat": 0, "id": 12, "username": "player_one", "figure": "male"}]
     }
   ],
   "me": {
+    "id": 12,
     "credits": 99990,
     "seat": {"table": "american", "seat": 0},
     "bets": [{"type": "straight", "value": null, "targets": ["17"], "tokens": 1, "chip": 10, "stake": 10}]
+  },
+  "hall": {
+    "min_x": -22, "max_x": 22, "min_z": -16, "max_z": 16,
+    "seats": 8, "figures": ["male", "female"], "seat_ttl": 30, "heartbeat": 5, "moves_per_sec": 5, "max_people": 40
   }
 }
 ```
 
 `tables` always has the four tables in index order. `results`: the last 10, newest first. `seats`: the taken ones.
 `me.seat` is `null` without a seat; `me.bets` are the caller's bets in the running round of the table they sit at.
+`id` is the account's id: the same number the live events carry (`me.id` tells a page which events are its own).
+`hall`: the floor in metres (centred on 0, as `src/room/roomData.js` draws it) and the limits of the seats and moves
+below. The state does not list who walks in the hall, nor the other seats' chips: a page learns both from the events
+(everybody's `pos` arrives within `heartbeat` seconds).
 
 ### `POST bets`
 
@@ -121,6 +128,65 @@ What the round threw, and what it paid the caller. The first request at or after
 | 404 | no such table, or an earlier round nobody watched or bet on |
 | 422 | `round` is not a number |
 
+### `POST sit`
+
+Body `{"table": "american", "seat": 3, "figure": "male"}`: `seat` 0–7 (a number), `figure` `male` or `female`.
+Takes the seat if it is free. Answer `{"table": "american", "seat": 3, "figure": "male", "expires_in": 30}`, and the
+hall hears `sit`. Sitting down again on one's own seat is fine (200, nothing is told).
+
+A seat lives for 30 s after its owner's last heartbeat (`POST move`, below); then it is free again without an event:
+the state no longer lists it, and a page drops a seated player it has not heard a `pos` from for 30 s.
+
+| status | when |
+|---|---|
+| 404 | no such table |
+| 409 | `This seat is taken.` — of two requests for one seat exactly one wins (the table's primary key decides) |
+| 409 | `Stand up from your seat first.` — an account has one seat in the hall |
+| 422 | `seat` or `figure` is not one of the above |
+| 429 | more than 60 `sit` + `stand` + `bets` + `bets/clear` requests in a minute |
+
+### `POST stand`
+
+No body. Frees the caller's seat; answer `{"ok": true}` (also without a seat), and the hall hears `stand`.
+**Bets on the running round stay**: they were paid for, and they are settled with the round like every other bet.
+Without a seat they cannot be cleared any more (`bets/clear` answers 403), and the same holds for a seat that expired.
+
+### `POST move`
+
+Body `{"x": 1.25, "z": -3.5, "dir": 1.57, "figure": "female"}`: where the caller's figure stands (metres, within
+`hall`) and where it looks (radians, −π to π); `figure` is optional (`male` when missing). Nothing is stored: the
+position is checked, rounded to the centimetre and told to the hall as `pos`. Answer `{"ok": true, "seated": true}`;
+`seated: false` tells a page that thought it sat that its seat is gone.
+
+A page sends it while its figure moves, at most 5 times a second, and **every 5 seconds when it stands or sits
+still**: this is the caller's presence in the hall and the heartbeat that keeps their seat (the seat's row is
+written once in 10 s, however many moves come; nothing else is written).
+
+| status | when |
+|---|---|
+| 422 | `Invalid position.` — a coordinate that is not a number or lies outside the hall, a `dir` beyond ±3.15; `Invalid figure.` |
+| 429 | more than 6 moves within a second in this session (refused and bad moves count) — the move is dropped, send the next one |
+
+A position can only ever be the sender's own: the event carries the id and name of the session's account.
+
+### `GET events`
+
+The hall's live stream (server-sent events, `EventSource`). Every `data:` line is one event of the list under
+[Live events](#live-events), exactly as it happened and in the order it happened; a comment line (`: ping`) comes
+every two seconds. One answer stays open for 240 s, then the browser opens the next one by itself (`retry: 1000`).
+
+The stream keeps nothing and replays nothing: a page **opens the stream first, then asks `GET state`**, and asks
+`state` again after every reconnect (events of the gap are lost otherwise).
+
+| status | when |
+|---|---|
+| 401 | not logged in |
+| 409 | `The hall is full.` — 40 streams are open (a second tab of the same account counts as one more) |
+| 503 | `The live hub is not running.` — the page asks `GET state` now and then instead (every few seconds), and tries the stream again later |
+
+`EventSource` does not show the status of a refused stream: a page that needs to tell "full" from "down" asks with
+`fetch` once, or simply falls back to asking `state`.
+
 ## Money rules
 
 - **Bet:** in one transaction, behind the round's row lock: the clock is read again, the limits are checked over all
@@ -134,8 +200,36 @@ What the round threw, and what it paid the caller. The first request at or after
   `server/bin/room-roulette-settle.php`, which the hub keepalive cron runs (`scripts/hub-keepalive.sh`).
 - A round's row exists once somebody bet on it or asked for its result at the throw.
 
-## Live hub
+## Live events
 
-`bets`, `bets/clear`, a newly drawn result and the settle task publish to the topic
-`Hub::topic('roulette-room', 'hall')` (`RouletteRoomController::topic()`). The message carries no data yet: a
-listener asks `GET state` again.
+Everything that changes in the hall is published to one topic of the live hub
+(`RouletteRoomController::topic()` = `Hub::topic('roulette-room', 'hall')`) as one line of JSON of at most
+2000 bytes, and `GET events` passes the lines on. The kind is in `e`; `id` is always an account id. No event
+carries credits, a stake or a balance.
+
+| `e` | when | shape |
+|---|---|---|
+| `sit` | a seat was taken | `{"e":"sit","table":"american","seat":3,"id":12,"nick":"player_one","figure":"male"}` |
+| `stand` | a seat was freed by its owner (not when it expires) | `{"e":"stand","table":"american","seat":3,"id":12}` |
+| `bets` | a seat placed chips (only the new ones) | `{"e":"bets","table":"american","seat":3,"id":12,"round_no":670001,"bets":[{"type":"straight","value":null,"targets":["17"],"tokens":1,"chip":10}]}` |
+| `clear` | a seat took all of its chips of the round back | `{"e":"clear","table":"american","seat":3,"id":12,"round_no":670001}` |
+| `result` | a round's number was drawn (once per round, by whoever asked first or by the cron) | `{"e":"result","table":"american","round_no":670001,"number":"17","color":"black"}` |
+| `pos` | somebody sent `move` | `{"e":"pos","id":12,"nick":"player_one","figure":"male","x":1.25,"z":-3.5,"dir":1.57}` |
+
+- `bets` of one request arrive as one event or, when they are many, as several in a row (each within the hub's
+  2000 bytes); a page adds them to the seat's chips of that `round_no` and drops chips of an older round.
+- `result` can come a moment after `throw_ms` (when the first page asks `GET result`) or up to a minute later for a table nobody watches. What the caller won is in `GET result`, never in an event.
+- `pos` is a page's only way to know who walks in the hall: a figure nobody heard from for 15 s (three missed
+  heartbeats) has left. `nick` is the account's username: **a page must write it as text** (`textContent`), never as HTML.
+- The order of the events is the order in which the server published them (the hub is one process). Events are not
+  numbered and not kept: see `GET events` for what a page does after a gap.
+
+## Limits and what they rest on
+
+- **People:** the hub lets 40 listeners onto the hall's topic (`GET /listen?…&max=40`, decided inside the hub, so
+  two requests cannot both take the last place). The number is `RoomHall::MAX_PEOPLE`; card #19 measures what the
+  host really carries. Each stream holds one PHP process for up to 240 s.
+- **Moves:** counted per session in the session itself (no database write, no lock held while the hub is spoken to);
+  an account logged in from two browsers has two counters.
+- **Hub down:** every write still works and is stored; only the events are missing (logged by `Hub`), and pages
+  fall back to `GET state`.

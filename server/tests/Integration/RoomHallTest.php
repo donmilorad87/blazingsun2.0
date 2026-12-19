@@ -1,0 +1,406 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BlazingSun\Api\Tests\Integration;
+
+use BlazingSun\Api\Account\AccountMails;
+use BlazingSun\Api\Account\Accounts;
+use BlazingSun\Api\Application;
+use BlazingSun\Api\Auth\ArraySession;
+use BlazingSun\Api\Controllers\RouletteRoomController;
+use BlazingSun\Api\Http\JsonResponse;
+use BlazingSun\Api\Http\Request;
+use BlazingSun\Api\Http\Router;
+use BlazingSun\Api\Live\Hub;
+use BlazingSun\Api\Mail\NoMailer;
+use BlazingSun\Api\Models\LoginFailures;
+use BlazingSun\Api\Models\RoomRouletteStore;
+use BlazingSun\Api\Models\Users;
+use BlazingSun\Api\Space\RoomClock;
+use BlazingSun\Api\Space\RoomEvents;
+use BlazingSun\Api\Space\RoomHall;
+use BlazingSun\Api\Space\RoomRoulette;
+use BlazingSun\Api\View\Templates;
+
+/**
+ * The Roulette Room's seats, positions and live events on the test database, wired as routes/api.php wires it:
+ * the clock and the session are replaced, and what would go to the live hub is collected in $told.
+ */
+final class RoomHallTest extends DatabaseTestCase
+{
+    private int $nowMs;
+
+    /** @var list<array<string, mixed>> the events told to the hall, in order */
+    private array $told = [];
+
+    private Users $users;
+    private ArraySession $session;
+    private Application $app;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->users = new Users($this->connection);
+        foreach (['one' => 'a', 'two' => 'b'] as $name => $letter) {
+            $this->users->create("player_$name", "$name@example.test", 'hash', str_repeat($letter, 64));
+            $this->users->activate(str_repeat($letter, 64), 1000);
+        }
+        // 10 s into round 10 of the American table: bets are open.
+        $this->nowMs = (RoomClock::EPOCH + 10 * RoomClock::CYCLE_SEC + 10) * 1000;
+        $this->session = new ArraySession();
+        $accounts = new Accounts($this->users, $this->session, new LoginFailures($this->connection), new AccountMails(new NoMailer(), new Templates(dirname(__DIR__, 2) . '/templates'), 'https://example.test'), fn (): int => intdiv($this->nowMs, 1000));
+        $store = new RoomRouletteStore($this->connection);
+        $tell = function (array $event): void {
+            $this->told[] = $event;
+        };
+        $room = new RoomRoulette($store, $this->users, fn (): int => $this->nowMs, static fn (int $min, int $max): int => 0, $tell);
+        $hall = new RoomHall($store, $this->session, fn (): int => $this->nowMs);
+        $hub = new Hub('/nonexistent/hub.sock', static function (string $message): void {
+        });
+        $controller = new RouletteRoomController($accounts, $room, $hall, new LoginFailures($this->connection), $hub, $tell);
+        $router = new Router();
+        foreach (RouletteRoomController::ROUTES as [$method, $path, $action]) {
+            $router->add($method, $path, [$controller, $action]);
+        }
+        $this->app = new Application($router, static function (string $message): void {
+            self::fail($message);
+        });
+        $this->login(1);
+    }
+
+    /** Logs an account in with a session of its own (the hall remembers its moves in it). */
+    private function login(int $userId): void
+    {
+        $this->session->data = ['user' => $userId, 'seen' => intdiv($this->nowMs, 1000)];
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     * @param array<string, string> $headers
+     */
+    private function call(string $method, string $path, ?array $body = null, array $headers = []): JsonResponse
+    {
+        return $this->app->handle(new Request($method, "/api/roulette-room/$path", $headers, $body === null ? '' : json_encode($body, JSON_THROW_ON_ERROR)));
+    }
+
+    /** @return array<string, mixed> the event that was told at this place */
+    private function told(int $index): array
+    {
+        return $this->told[$index] ?? self::fail("No event $index was told");
+    }
+
+    /** How many rows this connection has inserted, changed or deleted so far. */
+    private function writes(): int
+    {
+        return (int) array_sum(array_column($this->connection->select("SHOW SESSION STATUS WHERE Variable_name IN ('Com_insert', 'Com_update', 'Com_delete', 'Com_replace')"), 'Value'));
+    }
+
+    /** @return array<string, mixed> */
+    private function sit(string $table, int $seat, string $figure = 'male'): array
+    {
+        $response = $this->call('POST', 'sit', ['table' => $table, 'seat' => $seat, 'figure' => $figure]);
+        self::assertSame(200, $response->status(), $response->body());
+
+        return $response->payload();
+    }
+
+    /** @return list<array{table: string, seat: int, id: int}> the taken seats the state shows */
+    private function seats(): array
+    {
+        $seats = [];
+        foreach ($this->call('GET', 'state')->payload()['tables'] as $table) {
+            foreach ($table['seats'] as $seat) {
+                $seats[] = ['table' => $table['key'], 'seat' => $seat['seat'], 'id' => $seat['id']];
+            }
+        }
+
+        return $seats;
+    }
+
+    public function testSittingTakesTheSeatAndTellsTheHall(): void
+    {
+        self::assertSame(['table' => 'french', 'seat' => 7, 'figure' => 'female', 'expires_in' => RoomHall::SEAT_TTL_SEC], $this->sit('french', 7, 'female'));
+        self::assertSame([['e' => 'sit', 'table' => 'french', 'seat' => 7, 'id' => 1, 'nick' => 'player_one', 'figure' => 'female']], $this->told);
+
+        $state = $this->call('GET', 'state')->payload();
+        self::assertSame([['seat' => 7, 'id' => 1, 'username' => 'player_one', 'figure' => 'female']], $state['tables'][1]['seats']);
+        self::assertSame(['table' => 'french', 'seat' => 7], $state['me']['seat']);
+        self::assertSame(1, $state['me']['id']);
+        self::assertSame(RoomHall::LIMITS, $state['hall']);
+
+        // Sitting down again where one sits is no change: nothing is told twice.
+        $this->sit('french', 7, 'female');
+        self::assertCount(1, $this->told);
+    }
+
+    public function testASeatHasExactlyOneWinnerAndAnAccountOneSeat(): void
+    {
+        $this->sit('american', 0);
+        // Another seat while sitting: stand up first.
+        self::assertSame(409, $this->call('POST', 'sit', ['table' => 'french', 'seat' => 1, 'figure' => 'male'])->status());
+        self::assertSame(409, $this->call('POST', 'sit', ['table' => 'american', 'seat' => 1, 'figure' => 'male'])->status());
+
+        $this->login(2);
+        $taken = $this->call('POST', 'sit', ['table' => 'american', 'seat' => 0, 'figure' => 'male']);
+        self::assertSame(409, $taken->status());
+        self::assertSame('This seat is taken.', $taken->payload()['error']);
+        $this->sit('american', 1);
+
+        self::assertSame([['table' => 'american', 'seat' => 0, 'id' => 1], ['table' => 'american', 'seat' => 1, 'id' => 2]], $this->seats());
+        self::assertSame(['sit', 'sit'], array_column($this->told, 'e'), 'a refused seat tells nothing');
+    }
+
+    public function testTheSeatRaceIsDecidedByTheDatabase(): void
+    {
+        // What two requests at the same moment come down to: both passed every check, both insert.
+        $store = new RoomRouletteStore($this->connection);
+        $now = intdiv($this->nowMs, 1000);
+        self::assertTrue($store->takeSeat('mini', 3, 1, 'male', $now, $now + 30));
+        self::assertFalse($store->takeSeat('mini', 3, 2, 'male', $now, $now + 30));
+        self::assertFalse($store->takeSeat('mini', 4, 1, 'male', $now, $now + 30), 'an account sits once');
+        self::assertSame(1, (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_seats'));
+    }
+
+    public function testBadSeatsAreRefused(): void
+    {
+        $good = ['table' => 'american', 'seat' => 0, 'figure' => 'male'];
+        self::assertSame(404, $this->call('POST', 'sit', ['table' => 'vegas'] + $good)->status());
+        self::assertSame(404, $this->call('POST', 'sit', ['table' => ['american']] + $good)->status());
+        foreach ([-1, 8, '0', 1.5, null] as $seat) {
+            self::assertSame(422, $this->call('POST', 'sit', ['seat' => $seat] + $good)->status());
+        }
+        foreach (['astronaut', '', '<b>', null, 1] as $figure) {
+            self::assertSame(422, $this->call('POST', 'sit', ['figure' => $figure] + $good)->status());
+        }
+        self::assertSame(403, $this->call('POST', 'sit', $good, ['Sec-Fetch-Site' => 'cross-site'])->status());
+        self::assertSame(403, $this->call('POST', 'stand', [], ['Sec-Fetch-Site' => 'same-site'])->status());
+        self::assertSame(403, $this->call('POST', 'move', ['x' => 0, 'z' => 0, 'dir' => 0], ['Sec-Fetch-Site' => 'cross-site'])->status());
+        $this->session->data = [];
+        self::assertSame(401, $this->call('POST', 'sit', $good)->status());
+        self::assertSame(401, $this->call('POST', 'stand')->status());
+        self::assertSame(401, $this->call('POST', 'move', ['x' => 0, 'z' => 0, 'dir' => 0])->status());
+        self::assertSame(401, $this->call('GET', 'events')->status());
+        self::assertSame([], $this->told);
+        self::assertSame(0, (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_seats'));
+    }
+
+    public function testStandingUpFreesTheSeatAndTheBetsStayOnTheRound(): void
+    {
+        $this->sit('american', 2);
+        $bet = ['type' => 'straight', 'key' => 'straight-0', 'tokens' => 1, 'multiplier' => 10, 'targets' => ['0']];
+        self::assertSame(200, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [$bet]])->status());
+        $this->told = [];
+
+        self::assertSame(['ok' => true], $this->call('POST', 'stand')->payload());
+        self::assertSame([['e' => 'stand', 'table' => 'american', 'seat' => 2, 'id' => 1]], $this->told);
+        self::assertSame([], $this->seats());
+        self::assertSame(['ok' => true], $this->call('POST', 'stand')->payload(), 'standing twice is fine');
+        self::assertCount(1, $this->told);
+
+        // Without a seat no bet is taken (or taken back); the one that was placed is settled with its round.
+        self::assertSame(403, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [$bet]])->status());
+        self::assertSame(403, $this->call('POST', 'bets/clear', ['table' => 'american'])->status());
+        $this->nowMs += 120_000;
+        $result = $this->call('GET', 'result?table=american&round=10')->payload();
+        self::assertSame(['0', 360, 1000 - 10 + 360], [$result['number'], $result['won'], $result['credits']]);
+
+        // The freed seat can be taken by somebody else.
+        $this->login(2);
+        $this->sit('american', 2);
+    }
+
+    public function testASeatExpiresThirtySecondsAfterItsLastHeartbeat(): void
+    {
+        $this->sit('american', 0);
+        $this->nowMs += (RoomHall::SEAT_TTL_SEC - 1) * 1000;
+        self::assertCount(1, $this->seats());
+        $this->nowMs += 1000;
+        self::assertSame([], $this->seats(), 'nobody renewed it');
+        self::assertNull($this->call('GET', 'state')->payload()['me']['seat']);
+        self::assertSame(403, $this->call('POST', 'bets/clear', ['table' => 'american'])->status());
+
+        // Somebody else takes it; its last owner can sit down elsewhere.
+        $this->login(2);
+        $this->sit('american', 0);
+        $this->login(1);
+        $this->sit('american', 1);
+        self::assertSame([['table' => 'american', 'seat' => 0, 'id' => 2], ['table' => 'american', 'seat' => 1, 'id' => 1]], $this->seats());
+    }
+
+    public function testMovingKeepsTheSeatWithOneWriteEveryTenSeconds(): void
+    {
+        $this->sit('american', 0);
+        $expires = fn (): int => (int) $this->connection->scalar('SELECT expires_at FROM room_roulette_seats WHERE user_id = 1');
+        $first = $expires();
+        $move = ['x' => 1, 'z' => 2, 'dir' => 0];
+
+        $this->nowMs += (RoomHall::RENEW_SEC - 1) * 1000;
+        self::assertSame(['ok' => true, 'seated' => true], $this->call('POST', 'move', $move)->payload());
+        self::assertSame($first, $expires(), 'not written at every move');
+
+        // A heartbeat every 5 s keeps the seat for as long as it comes.
+        for ($beat = 0; $beat < 20; $beat++) {
+            $this->nowMs += RoomHall::HEARTBEAT_SEC * 1000;
+            self::assertSame(['ok' => true, 'seated' => true], $this->call('POST', 'move', $move)->payload());
+        }
+        self::assertGreaterThan($first + 90, $expires());
+        self::assertCount(1, $this->seats());
+
+        // Silence for longer than the seat lives: it is gone, and the next move says so.
+        $this->nowMs += (RoomHall::SEAT_TTL_SEC + 1) * 1000;
+        self::assertSame(['ok' => true, 'seated' => false], $this->call('POST', 'move', $move)->payload());
+        self::assertSame([], $this->seats());
+    }
+
+    public function testASeatTakenInAnEarlierSessionIsKeptByTheNextOne(): void
+    {
+        $this->sit('american', 0);
+        $this->nowMs += 20_000;
+        $this->login(1); // a new session: it remembers nothing of the seat
+        self::assertSame(['ok' => true, 'seated' => true], $this->call('POST', 'move', ['x' => 0, 'z' => 0, 'dir' => 0])->payload());
+        $this->nowMs += 20_000;
+        self::assertCount(1, $this->seats());
+    }
+
+    public function testAMoveIsCheckedAndPassedOnWithoutBeingStored(): void
+    {
+        $this->users->rename(2, "evil\n\ndata: {\"e\":\"result\"}\r\n");
+        $this->login(2);
+        // The first move of a session looks once whether its account sits somewhere; no move after it writes anything.
+        self::assertSame(200, $this->call('POST', 'move', ['x' => 0, 'z' => 0, 'dir' => 0])->status());
+        $this->told = [];
+        $writes = $this->writes();
+
+        self::assertSame(['ok' => true, 'seated' => false], $this->call('POST', 'move', ['x' => -21.987, 'z' => 15.5, 'dir' => 3.14159, 'figure' => 'female'])->payload());
+        self::assertSame([['e' => 'pos', 'id' => 2, 'nick' => "evil\n\ndata: {\"e\":\"result\"}\r\n", 'figure' => 'female', 'x' => -21.99, 'z' => 15.5, 'dir' => 3.14]], $this->told);
+        self::assertSame($writes, $this->writes(), 'a move writes nothing to the database');
+        $this->sit('mini', 0);
+        self::assertGreaterThan($writes, $this->writes(), 'sitting down does');
+
+        // What goes to the hub, and from there into every page's stream, is one line whatever the name is.
+        $line = RoomEvents::line($this->told[0]);
+        self::assertStringNotContainsString("\n", $line);
+        self::assertStringNotContainsString("\r", $line);
+        self::assertSame($this->told[0], json_decode($line, true));
+        self::assertSame("data: $line\n\n", RoomEvents::relay("data: $line\n"));
+    }
+
+    public function testBadCoordinatesAreRefused(): void
+    {
+        $good = ['x' => 0, 'z' => 0, 'dir' => 0];
+        $bad = [
+            ['x' => RoomHall::MAX_X + 0.01], ['x' => RoomHall::MIN_X - 0.01], ['z' => RoomHall::MAX_Z + 0.01], ['z' => RoomHall::MIN_Z - 0.01],
+            ['x' => '1'], ['x' => null], ['x' => [1]], ['x' => true], ['z' => 'NaN'], ['x' => 1e308], ['dir' => 4], ['dir' => -4], ['dir' => 'north'],
+            ['figure' => 'astronaut'], ['figure' => 1],
+        ];
+        foreach ($bad as $change) {
+            $this->nowMs += 1000;
+            self::assertSame(422, $this->call('POST', 'move', $change + $good)->status(), json_encode($change, JSON_THROW_ON_ERROR));
+        }
+        self::assertSame(422, $this->call('POST', 'move', ['x' => 0, 'z' => 0])->status(), 'dir is missing');
+        self::assertSame([], $this->told);
+
+        $this->nowMs += 1000;
+        self::assertSame(200, $this->call('POST', 'move', ['x' => RoomHall::MAX_X, 'z' => RoomHall::MIN_Z, 'dir' => -3.1416])->status(), 'the walls themselves are inside');
+        self::assertSame('male', $this->told(0)['figure'], 'the figure when none is sent');
+    }
+
+    public function testMovesAreLimitedPerSecondWithoutTheDatabase(): void
+    {
+        $move = ['x' => 0, 'z' => 0, 'dir' => 0];
+        $failures = (int) $this->connection->scalar('SELECT COUNT(*) FROM login_failures');
+        for ($sent = 0; $sent < RoomHall::MOVES_PER_SEC; $sent++) {
+            $this->nowMs += 10;
+            self::assertSame(200, $this->call('POST', 'move', $move)->status());
+        }
+        $limited = $this->call('POST', 'move', $move);
+        self::assertSame(429, $limited->status());
+        self::assertCount(RoomHall::MOVES_PER_SEC, $this->told, 'a refused move is not passed on');
+        self::assertSame($failures, (int) $this->connection->scalar('SELECT COUNT(*) FROM login_failures'), 'counted in the session, not in the database');
+
+        // A refused or a bad move counts too; the next second starts anew.
+        $this->nowMs += 1000;
+        for ($sent = 0; $sent < RoomHall::MOVES_PER_SEC; $sent++) {
+            self::assertSame(422, $this->call('POST', 'move', ['x' => 999] + $move)->status());
+        }
+        self::assertSame(429, $this->call('POST', 'move', $move)->status());
+        $this->nowMs += 1000;
+        self::assertSame(200, $this->call('POST', 'move', $move)->status());
+    }
+
+    public function testSittingAndStandingAreLimitedWithTheBets(): void
+    {
+        for ($request = 0; $request < RouletteRoomController::MAX_WRITES; $request++) {
+            self::assertSame(200, $this->call('POST', $request % 2 === 0 ? 'sit' : 'stand', ['table' => 'mini', 'seat' => 0, 'figure' => 'male'])->status());
+        }
+        self::assertSame(429, $this->call('POST', 'sit', ['table' => 'mini', 'seat' => 0, 'figure' => 'male'])->status());
+        self::assertSame(429, $this->call('POST', 'stand')->status());
+    }
+
+    public function testBetsAndResultsAreToldWithoutAnyBalance(): void
+    {
+        $this->sit('american', 5);
+        $this->told = [];
+        $bets = [
+            ['type' => 'straight', 'key' => 'straight-0', 'tokens' => 2, 'multiplier' => 10, 'targets' => ['0']],
+            ['type' => 'color', 'key' => 'color-red', 'tokens' => 1, 'multiplier' => 5, 'value' => 'red'],
+        ];
+        self::assertSame(200, $this->call('POST', 'bets', ['table' => 'american', 'bets' => $bets])->status());
+        self::assertCount(1, $this->told);
+        $event = $this->told(0);
+        self::assertSame(['e' => 'bets', 'table' => 'american', 'seat' => 5, 'id' => 1, 'round_no' => 10], array_slice($event, 0, 5, true));
+        self::assertSame(['type' => 'straight', 'value' => null, 'targets' => ['0'], 'tokens' => 2, 'chip' => 10], $event['bets'][0]);
+        self::assertSame(['color', 'red', 1, 5], [$event['bets'][1]['type'], $event['bets'][1]['value'], $event['bets'][1]['tokens'], $event['bets'][1]['chip']]);
+        self::assertSame(['e', 'table', 'seat', 'id', 'round_no', 'bets'], array_keys($event), 'no credits, no stake');
+
+        // A refused bet tells nothing.
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [['type' => 'straight', 'key' => 'x', 'tokens' => 1, 'multiplier' => 10, 'targets' => ['99']]]])->status());
+        self::assertCount(1, $this->told);
+
+        self::assertSame(200, $this->call('POST', 'bets/clear', ['table' => 'american'])->status());
+        self::assertSame(['e' => 'clear', 'table' => 'american', 'seat' => 5, 'id' => 1, 'round_no' => 10], $this->told(1));
+        self::assertSame(200, $this->call('POST', 'bets/clear', ['table' => 'american'])->status());
+        self::assertCount(2, $this->told, 'nothing to clear, nothing to tell');
+
+        // The result is told once, by whoever draws it.
+        $this->nowMs += 120_000;
+        $this->told = [];
+        self::assertSame(200, $this->call('GET', 'result?table=american&round=10')->status());
+        self::assertSame('0', $this->call('GET', 'result?round=10&table=american')->payload()['number']);
+        self::assertSame([['e' => 'result', 'table' => 'american', 'round_no' => 10, 'number' => '0', 'color' => 'green']], $this->told);
+    }
+
+    public function testManyBetsAreToldInMessagesTheHubTakes(): void
+    {
+        /** @var list<array{type: string, value: string|null, targets: list<string>, tokens: int, chip: int}> $bets */
+        $bets = [];
+        for ($number = 1; $number <= 36; $number++) {
+            $bets[] = ['type' => 'straight', 'value' => null, 'targets' => [(string) $number], 'tokens' => 1, 'chip' => 1];
+            $bets[] = ['type' => 'line', 'value' => null, 'targets' => ['31', '32', '33', '34', '35', '36'], 'tokens' => 16, 'chip' => 500];
+        }
+        $events = RoomEvents::bets('triple-zero', 7, 1_000_000_000, 999_999, $bets);
+        self::assertGreaterThan(1, count($events));
+        self::assertSame($bets, array_merge(...array_column($events, 'bets')), 'every bet, once, in order');
+        foreach ($events as $event) {
+            self::assertLessThanOrEqual(Hub::MAX_MESSAGE_BYTES, strlen(RoomEvents::line($event)));
+        }
+        self::assertSame([], RoomEvents::bets('mini', 0, 1, 1, []));
+    }
+
+    public function testOnlyEventsOfTheHallReachAPage(): void
+    {
+        self::assertSame("data: {\"e\":\"stand\"}\n\n", RoomEvents::relay("data: {\"e\":\"stand\"}\n"));
+        self::assertSame('', RoomEvents::relay("\n"), 'the empty line that ends an event');
+        self::assertSame(": ping\n\n", RoomEvents::relay(": ping\n"));
+        self::assertSame(": ping\n\n", RoomEvents::relay("data: changed\n"), 'not an event of the hall');
+        self::assertSame(": ping\n\n", RoomEvents::relay("event: closed\n"));
+    }
+
+    public function testWithoutTheLiveHubTheStreamIsRefused(): void
+    {
+        $refused = $this->call('GET', 'events');
+        self::assertSame(503, $refused->status());
+        self::assertSame('The live hub is not running.', $refused->payload()['error']);
+    }
+}

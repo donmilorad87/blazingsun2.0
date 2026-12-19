@@ -19,6 +19,7 @@ use BlazingSun\Api\Models\LoginFailures;
 use BlazingSun\Api\Models\RoomRouletteStore;
 use BlazingSun\Api\Models\Users;
 use BlazingSun\Api\Space\RoomClock;
+use BlazingSun\Api\Space\RoomHall;
 use BlazingSun\Api\Space\RoomRoulette;
 use BlazingSun\Api\Space\RouletteGame;
 use BlazingSun\Api\View\Templates;
@@ -59,8 +60,10 @@ final class RouletteRoomTest extends DatabaseTestCase
 
             return $this->pick;
         });
-        $controller = new RouletteRoomController($accounts, $this->room, new LoginFailures($this->connection), new Hub('/nonexistent/hub.sock', static function (string $message): void {
-        }));
+        $hub = new Hub('/nonexistent/hub.sock', static function (string $message): void {
+        });
+        $hall = new RoomHall(new RoomRouletteStore($this->connection), $this->session, fn (): int => $this->nowMs);
+        $controller = new RouletteRoomController($accounts, $this->room, $hall, new LoginFailures($this->connection), $hub, RouletteRoomController::teller($hub));
         $router = new Router();
         foreach (RouletteRoomController::ROUTES as [$method, $path, $action]) {
             $router->add($method, $path, [$controller, $action]);
@@ -146,7 +149,8 @@ final class RouletteRoomTest extends DatabaseTestCase
         self::assertSame(['american', 'french', 'triple', 'mini'], array_column($payload['tables'], 'wheel'));
         $american = $payload['tables'][0];
         self::assertSame([self::ROUND, 'betting', self::at('american', 0), self::at('american', 120), self::at('american', 145)], [$american['round_no'], $american['phase'], $american['starts_ms'], $american['throw_ms'], $american['ends_ms']]);
-        self::assertSame([['seat' => 0, 'username' => 'player_one', 'figure' => 'astronaut']], $american['seats']);
+        self::assertSame([['seat' => 0, 'id' => 1, 'username' => 'player_one', 'figure' => 'astronaut']], $american['seats']);
+        self::assertSame(1, $payload['me']['id']);
         self::assertSame([], $american['results']);
         // The French table started 30 s later.
         self::assertSame([self::ROUND, 'betting', self::at('american', 150)], [$payload['tables'][1]['round_no'], $payload['tables'][1]['phase'], $payload['tables'][1]['throw_ms']]);

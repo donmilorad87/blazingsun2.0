@@ -25,7 +25,11 @@ require $root . '/src/autoload.php';
 try {
     $config = Config::fromFile(getenv('BLAZINGSUN_API_CONFIG') ?: $root . '/config/config.php');
     $connection = new Connection($config);
-    $room = new RoomRoulette(new RoomRouletteStore($connection), new Users($connection), static fn (): int => (int) (microtime(true) * 1000), random_int(...));
+    // The pages in the hall hear of each result at once (a hub that is down is logged by Hub).
+    $hub = new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
+        error_log($message);
+    });
+    $room = new RoomRoulette(new RoomRouletteStore($connection), new Users($connection), static fn (): int => (int) (microtime(true) * 1000), random_int(...), RouletteRoomController::teller($hub));
     $settled = 0;
     for ($batch = 0; $batch < MAX_BATCHES; $batch++) {
         $now = $room->settleDue();
@@ -33,12 +37,6 @@ try {
         if ($now === 0) {
             break;
         }
-    }
-    if ($settled > 0) {
-        // The pages in the hall hear of the results at once (a hub that is down is logged by Hub).
-        (new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
-            error_log($message);
-        }))->publish(RouletteRoomController::topic());
     }
     echo json_encode(['settled' => $settled], JSON_THROW_ON_ERROR) . "\n";
 } catch (Throwable $error) {
