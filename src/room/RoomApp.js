@@ -182,17 +182,31 @@ export class RoomApp {
 		canvas.addEventListener( 'keydown', ( event ) => press( event, true ), { signal } );
 		canvas.addEventListener( 'keyup', ( event ) => press( event, false ), { signal } );
 		canvas.addEventListener( 'blur', () => Object.assign( keys, { forward: 0, right: 0, up: 0, turn: 0 } ), { signal } );
-		// A drag looks round.
+		// A click takes the mouse, as a first-person game does: it then looks round with no button held, until Escape
+		// lets it go. A finger (or a mouse the browser does not hand over) looks round by dragging.
+		const taken = () => document.pointerLockElement === canvas;
 		let dragged = null;
 		canvas.addEventListener( 'pointerdown', ( event ) => {
+			if ( taken() ) {
+				return; // a taken mouse cannot be captured, and needs no drag
+			}
 			dragged = event.pointerId;
 			canvas.setPointerCapture( dragged );
-		}, { signal } );
-		canvas.addEventListener( 'pointermove', ( event ) => {
-			if ( event.pointerId === dragged ) {
-				camera.lookBy( -event.movementX * LOOK, event.movementY * LOOK );
+			if ( event.pointerType === 'mouse' && ! this.root.hasAttribute( 'data-seated' ) ) {
+				// Refused (no gesture, an embedded page): dragging still works.
+				Promise.resolve( canvas.requestPointerLock?.() ).catch( ( error ) => console.warn( '[Roulette room] the mouse stays free:', error ) );
 			}
 		}, { signal } );
+		canvas.addEventListener( 'pointermove', ( event ) => {
+			if ( taken() ) {
+				camera.lookBy( event.movementX * LOOK, -event.movementY * LOOK ); // the view follows the mouse
+			} else if ( event.pointerId === dragged ) {
+				camera.lookBy( -event.movementX * LOOK, event.movementY * LOOK ); // the hall is pulled along
+			}
+		}, { signal } );
+		// Seated, the mouse is for the terminal.
+		this.root.addEventListener( 'roulette-room:seated', () => taken() && document.exitPointerLock(), { signal } );
+		document.addEventListener( 'pointerlockchange', () => this.root.toggleAttribute( 'data-mouse-look', taken() ), { signal } );
 		for ( const end of [ 'pointerup', 'pointercancel' ] ) {
 			canvas.addEventListener( end, () => {
 				dragged = null;
