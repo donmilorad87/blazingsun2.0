@@ -159,6 +159,61 @@ final class RouletteRoomTest extends DatabaseTestCase
         self::assertSame([['type' => 'straight', 'value' => null, 'targets' => ['17'], 'tokens' => 1, 'chip' => 10, 'stake' => 10]], $payload['me']['bets']);
     }
 
+    /** How many statements $work sends to the database. */
+    private function statements(callable $work): int
+    {
+        $sent = fn (): int => (int) $this->connection->select("SHOW SESSION STATUS LIKE 'Questions'")[0]['Value'];
+        $before = $sent();
+        $work();
+
+        return $sent() - $before;
+    }
+
+    public function testStateListsEverySeatsChipsOfTheRunningRoundWithoutBalances(): void
+    {
+        // A chip of the round before: settled by the first request of the next round, and no longer on the table.
+        $this->nowMs = self::at('american', 100, self::ROUND - 1);
+        $this->bet('american', [self::chip('straight', ['5'])]);
+        $this->nowMs = self::at('american', 100);
+        self::assertSame(array_fill(0, 4, []), array_column($this->call('GET', 'state')->payload()['tables'], 'bets'));
+        $emptyHall = $this->statements(fn () => $this->call('GET', 'state'));
+
+        $this->bet('american', [self::chip('straight', ['17'])]);
+        $this->bet('american', [self::chip('color', [], 'red', 2, 5)]);
+        $this->login(2);
+        $this->seat(2, 'american', 4);
+        $this->bet('american', [self::chip('split', ['0', '00'], null, 3, 2)]);
+        // Moved to the French table: the chips stay at the American seat they were placed from.
+        $this->seat(2, 'french', 3);
+        $this->bet('french', [self::chip('sector', [], 'voisins')]);
+        $this->connection->execute('DELETE FROM room_roulette_seats WHERE user_id = ?', [2]);
+
+        $state = $this->call('GET', 'state')->payload();
+        self::assertSame([
+            ['e' => 'bets', 'table' => 'american', 'seat' => 0, 'id' => 1, 'round_no' => self::ROUND, 'bets' => [
+                ['type' => 'straight', 'value' => null, 'targets' => ['17'], 'tokens' => 1, 'chip' => 10],
+                ['type' => 'color', 'value' => 'red', 'targets' => RouletteGame::bets([self::chip('color', [], 'red')], RouletteGame::wheel('american'))[0]['targets'], 'tokens' => 2, 'chip' => 5],
+            ]],
+            ['e' => 'bets', 'table' => 'american', 'seat' => 4, 'id' => 2, 'round_no' => self::ROUND, 'bets' => [
+                ['type' => 'split', 'value' => null, 'targets' => ['0', '00'], 'tokens' => 3, 'chip' => 2],
+            ]],
+        ], $state['tables'][0]['bets']);
+        $french = $state['tables'][1]['bets'];
+        self::assertSame([['bets', 'french', 3, 2, self::ROUND, 'zone', 'voisins']], array_map(static fn (array $seat): array => [$seat['e'], $seat['table'], $seat['seat'], $seat['id'], $seat['round_no'], $seat['bets'][0]['type'], $seat['bets'][0]['value']], $french));
+        self::assertSame([[], []], [$state['tables'][2]['bets'], $state['tables'][3]['bets']]);
+        // Nobody's money: the keys of the hub's event, and no balance anywhere but the caller's own.
+        self::assertSame(['type', 'value', 'targets', 'tokens', 'chip'], array_keys($french[0]['bets'][0]));
+        self::assertSame(1, substr_count(json_encode($state, JSON_THROW_ON_ERROR), '"credits"'));
+        self::assertSame(0, substr_count(json_encode($state['tables'], JSON_THROW_ON_ERROR), '"stake"'));
+        // The caller left their seat: their own bets (with the stake) are not listed, the table's chips are.
+        self::assertSame([], $state['me']['bets']);
+        $this->login(1);
+        self::assertCount(2, $this->call('GET', 'state')->payload()['me']['bets']);
+
+        // One query for the whole hall, however many seats placed chips.
+        self::assertSame($emptyHall, $this->statements(fn () => $this->call('GET', 'state')));
+    }
+
     public function testGuestsAndWritesFromAnotherSiteAreRefused(): void
     {
         $bets = ['table' => 'american', 'bets' => [self::chip('straight', ['17'])]];

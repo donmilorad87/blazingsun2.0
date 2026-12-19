@@ -11,6 +11,7 @@ use BlazingSun\Api\Database\Connection;
  * (room_roulette_bets), what the winning bets paid (room_roulette_winnings) and who sits where (room_roulette_seats).
  *
  * @phpstan-type StoredBet array{id: int, user_id: int, type: string, value: string|null, targets: list<string>, tokens: int, chip: int, stake: int}
+ * @phpstan-type HallBet array{table: string, seat: int, id: int, user_id: int, type: string, value: string|null, targets: list<string>, tokens: int, chip: int, stake: int}
  */
 final readonly class RoomRouletteStore
 {
@@ -167,7 +168,35 @@ final readonly class RoomRouletteStore
             ? $this->connection->select('SELECT id, user_id, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? ORDER BY id', [$roundId])
             : $this->connection->select('SELECT id, user_id, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? AND user_id = ? ORDER BY id', [$roundId, $userId]);
 
-        return array_map(static fn (array $row): array => [
+        return array_map(self::stored(...), $rows);
+    }
+
+    /**
+     * Every bet of the given rounds (the hall's running ones, one per table) in the order they were placed, with
+     * the table and the seat it was placed from: one query, whatever the number of tables, seats and bets.
+     *
+     * @param list<array{string, int}> $rounds table and round number
+     * @return list<HallBet>
+     */
+    public function hallBets(array $rounds, int $limit): array
+    {
+        assert($rounds !== [] && $limit > 0, 'a bounded list of the bets of some rounds');
+        $where = implode(' OR ', array_fill(0, count($rounds), '(r.table_key = ? AND r.round_no = ?)'));
+        $rows = $this->connection->select(
+            "SELECT r.table_key, b.seat, b.id, b.user_id, b.bet_type, b.bet_value, b.targets_json, b.tokens, b.chip, b.stake FROM room_roulette_rounds r JOIN room_roulette_bets b ON b.round_id = r.id WHERE $where ORDER BY b.id LIMIT ?",
+            [...array_merge(...$rounds), $limit],
+        );
+
+        return array_map(static fn (array $row): array => ['table' => (string) $row['table_key'], 'seat' => (int) $row['seat']] + self::stored($row), $rows);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return StoredBet
+     */
+    private static function stored(array $row): array
+    {
+        return [
             'id' => (int) $row['id'],
             'user_id' => (int) $row['user_id'],
             'type' => (string) $row['bet_type'],
@@ -176,7 +205,7 @@ final readonly class RoomRouletteStore
             'tokens' => (int) $row['tokens'],
             'chip' => (int) $row['chip'],
             'stake' => (int) $row['stake'],
-        ], $rows);
+        ];
     }
 
     /** Takes an account's bets off a round. Returns what they had cost. */

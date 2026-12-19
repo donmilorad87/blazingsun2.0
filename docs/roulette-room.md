@@ -51,7 +51,9 @@ Also settles the rounds that became due (see Settlement).
       "round_no": 670001, "phase": "betting",
       "starts_ms": 1797549950000, "throw_ms": 1797550070000, "ends_ms": 1797550095000,
       "results": [{"round_no": 670000, "number": "17", "color": "black"}],
-      "seats": [{"seat": 0, "id": 12, "username": "player_one", "figure": "male"}]
+      "seats": [{"seat": 0, "id": 12, "username": "player_one", "figure": "male"}],
+      "bets": [{"e": "bets", "table": "american", "seat": 0, "id": 12, "round_no": 670001,
+                "bets": [{"type": "straight", "value": null, "targets": ["17"], "tokens": 1, "chip": 10}]}]
     }
   ],
   "me": {
@@ -70,9 +72,13 @@ Also settles the rounds that became due (see Settlement).
 `tables` always has the four tables in index order. `results`: the last 10, newest first. `seats`: the taken ones.
 `me.seat` is `null` without a seat; `me.bets` are the caller's bets in the running round of the table they sit at.
 `id` is the account's id: the same number the live events carry (`me.id` tells a page which events are its own).
+`bets`: the chips on the table in its running round, one entry per seat and account, each exactly a `bets` event
+of the [live events](#live-events) (a page hands them to the code that takes the event): everything that seat
+placed in the round, in the order it was placed, with the seat the chips were placed from (they stay there when
+their owner stands up). Never a stake or a balance: only `me` carries money, and only the caller's.
 `hall`: the floor in metres (centred on 0, as `src/room/roomData.js` draws it) and the limits of the seats and moves
-below. The state does not list who walks in the hall, nor the other seats' chips: a page learns both from the events
-(everybody's `pos` arrives within `heartbeat` seconds).
+below. The state does not list who walks in the hall: a page learns that from the events (everybody's `pos`
+arrives within `heartbeat` seconds).
 
 ### `POST bets`
 

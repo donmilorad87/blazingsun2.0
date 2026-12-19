@@ -19,6 +19,7 @@ use Closure;
  * @phpstan-import-type Bet from RouletteGame
  * @phpstan-import-type User from UserStore
  * @phpstan-import-type StoredBet from RoomRouletteStore
+ * @phpstan-import-type HallBet from RoomRouletteStore
  */
 final readonly class RoomRoulette
 {
@@ -34,6 +35,9 @@ final readonly class RoomRoulette
 
     /** Results of a table that the hall shows. */
     private const int RESULTS = 10;
+
+    /** Bets the state lists at most: every seat of every table with a full round. */
+    private const int HALL_BETS = 4 * RoomHall::SEATS * self::MAX_ROUND_BETS;
 
     /** Rounds one request settles for others at most (see settleDue()). */
     private const int SETTLE_BATCH = 20;
@@ -54,7 +58,7 @@ final readonly class RoomRoulette
 
     /**
      * The hall as the caller sees it: the server time (the page works out how far its own clock is off), the
-     * clock's constants, every table's round, last results and seats, and the caller's credits, seat and bets.
+     * clock's constants, every table's round, last results, seats and chips, and the caller's credits, seat and bets.
      *
      * @param User $user
      * @return array<string, mixed>
@@ -65,10 +69,16 @@ final readonly class RoomRoulette
         $now = ($this->nowMs)();
         $seats = $this->store->seats(intdiv($now, 1000));
         $mine = $this->store->seat($user['id'], intdiv($now, 1000));
-        $bets = [];
+        $moments = array_map(static fn (int $index): array => RoomClock::at($index, $now), array_keys(array_keys(RouletteGame::TABLES)));
+        // One query for the chips of the whole hall; the caller's own bets are among them.
+        $placed = $this->store->hallBets(array_map(static fn (string $table, array $moment): array => [$table, $moment['round_no']], array_keys(RouletteGame::TABLES), $moments), self::HALL_BETS);
+        if (count($placed) === self::HALL_BETS) {
+            error_log(sprintf('[roulette-room] the state lists only the first %d bets of the running rounds', self::HALL_BETS));
+        }
+        $bets = array_values(array_filter($placed, static fn (array $bet): bool => $mine !== null && $bet['table'] === $mine['table'] && $bet['user_id'] === $user['id']));
         $tables = [];
         foreach (array_keys(RouletteGame::TABLES) as $index => $table) {
-            $moment = RoomClock::at($index, $now);
+            $moment = $moments[$index];
             $tables[] = [
                 'key' => $table,
                 'wheel' => RouletteGame::TABLES[$table],
@@ -82,11 +92,8 @@ final readonly class RoomRoulette
                     static fn (array $seat): array => ['seat' => $seat['seat'], 'id' => $seat['id'], 'username' => $seat['username'], 'figure' => $seat['figure']],
                     array_filter($seats, static fn (array $seat): bool => $seat['table'] === $table),
                 )),
+                'bets' => self::chips($table, $moment['round_no'], $placed),
             ];
-            if ($mine !== null && $mine['table'] === $table) {
-                $roundId = $this->store->roundId($table, $moment['round_no']);
-                $bets = $roundId === null ? [] : $this->store->bets($roundId, $user['id']);
-            }
         }
 
         return [
@@ -97,6 +104,28 @@ final readonly class RoomRoulette
             // Read again: settling may just have paid the caller.
             'me' => ['id' => $user['id'], 'credits' => $this->users->byId($user['id'])['credits'] ?? $user['credits'], 'seat' => $mine, 'bets' => array_map(self::shown(...), $bets)],
         ];
+    }
+
+    /**
+     * The chips on a table as the hall's `bets` events told them: one entry per seat and account, in the order
+     * they first placed chips. Never a stake or a balance.
+     *
+     * @param list<HallBet> $placed the bets of the hall's running rounds
+     * @return list<array{e: 'bets', table: string, seat: int, id: int, round_no: int, bets: list<array{type: string, value: string|null, targets: list<string>, tokens: int, chip: int}>}>
+     */
+    private static function chips(string $table, int $roundNo, array $placed): array
+    {
+        assert(isset(RouletteGame::TABLES[$table]) && $roundNo >= 0, 'a round of a table of the hall');
+        $seats = [];
+        foreach ($placed as $bet) {
+            if ($bet['table'] !== $table) {
+                continue;
+            }
+            $seats[$bet['seat'] . '|' . $bet['user_id']] ??= ['e' => 'bets', 'table' => $table, 'seat' => $bet['seat'], 'id' => $bet['user_id'], 'round_no' => $roundNo, 'bets' => []];
+            $seats[$bet['seat'] . '|' . $bet['user_id']]['bets'][] = ['type' => $bet['type'], 'value' => $bet['value'], 'targets' => $bet['targets'], 'tokens' => $bet['tokens'], 'chip' => $bet['chip']];
+        }
+
+        return array_values($seats);
     }
 
     /**
