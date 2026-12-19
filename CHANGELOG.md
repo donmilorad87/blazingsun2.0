@@ -9,7 +9,11 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room: a click in the hall takes the mouse, which then looks round with no button held, as in a first-person game; Escape gives it back, and sitting down frees it for the terminal. Touch screens keep dragging.
 - Roulette Room: the man and the woman are smooth figures now (a rounded head, a trunk and limbs that taper, soft shading) instead of boxes, in the same poses.
 - Roulette Room: a bet the server refuses because the round has closed also sets the page's clock right again, and the terminal fits low windows and phones without its bars overlapping.
+- Roulette Room: a public, read-only feed of the tables' clocks and last results (`GET /api/roulette-room/public`), for visitors who are not logged in: no account data, cacheable for two seconds, 30 requests a minute per address. API: `docs/roulette-room.md`.
 ### Changed
+- Roulette Room: a player's chips of one worth on one field are kept, and shown, as one bet with their sum instead of one bet per click; the limits, what a bet costs, what taking it back refunds and what it pays stay the same. On the mini wheel la partage is now half of everything on the field rounded down once, so chips placed one by one are never paid less than chips placed together.
+- Roulette Room: a round is kept for 30 days after it was settled, then it and its bets are deleted (a few at a time, by the every-minute task). Winnings and the credits history are kept, and the data export still lists every winning with its table, round and number.
+- Roulette Room: the hall's state lists a bounded number of chips, and always all of the caller's own.
 - CI: every push to master is tested to the end. A newer push no longer cancels the waiting run of the commit before it (each run on master has its own concurrency group); deploys still run one at a time.
 
 ## [1.2.23] - 2026-12-19

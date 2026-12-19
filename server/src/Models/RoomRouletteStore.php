@@ -7,11 +7,12 @@ namespace BlazingSun\Api\Models;
 use BlazingSun\Api\Database\Connection;
 
 /**
- * What the Roulette Room keeps (migration 011): the rounds and what they threw (room_roulette_rounds), every bet
- * (room_roulette_bets), what the winning bets paid (room_roulette_winnings) and who sits where (room_roulette_seats).
+ * What the Roulette Room keeps (migrations 011 and 012): the rounds and what they threw (room_roulette_rounds), every
+ * bet (room_roulette_bets: a seat's chips of one worth on one field are one row), what the winning bets paid
+ * (room_roulette_winnings, which outlive their round) and who sits where (room_roulette_seats).
  *
- * @phpstan-type StoredBet array{id: int, user_id: int, type: string, value: string|null, targets: list<string>, tokens: int, chip: int, stake: int}
- * @phpstan-type HallBet array{table: string, seat: int, id: int, user_id: int, type: string, value: string|null, targets: list<string>, tokens: int, chip: int, stake: int}
+ * @phpstan-type StoredBet array{id: int, user_id: int, seat: int, type: string, value: string|null, targets: list<string>, tokens: int, chip: int, stake: int}
+ * @phpstan-type HallBet array{table: string, id: int, user_id: int, seat: int, type: string, value: string|null, targets: list<string>, tokens: int, chip: int, stake: int}
  */
 final readonly class RoomRouletteStore
 {
@@ -147,14 +148,36 @@ final readonly class RoomRouletteStore
     }
 
     /**
+     * The name of the field a bet lies on: room_roulette_bets.field_key. An inside bet is named by its numbers,
+     * whatever order they came in; a bet with a value (an outside bet, a zone) has its numbers from the rules, always
+     * in the same order, which is also how migration 012 named the bets placed before it.
+     *
+     * @param list<string> $targets
+     */
+    public static function field(string $type, ?string $value, array $targets): string
+    {
+        if ($value === null) {
+            // As strings: "0" and "00" are two pockets.
+            sort($targets, SORT_STRING);
+        }
+        $field = $type . '|' . ($value ?? '') . '|' . implode(',', $targets);
+        assert($type !== '' && strlen($field) <= 160, 'a field of a wheel: at most its 39 numbers');
+
+        return $field;
+    }
+
+    /**
+     * Puts chips on a field: a new row, or more tokens and stake on the row of the same seat, field and chip worth
+     * (the table's unique key decides; the caller holds the round's lock).
+     *
      * @param array{type: string, value: string|null, targets: list<string>, tokens: int, multiplier: int, stake: int} $bet
      */
     public function addBet(int $roundId, int $userId, int $seat, array $bet): void
     {
         assert($bet['stake'] > 0 && $bet['tokens'] > 0, 'a placed bet');
         $this->connection->execute(
-            'INSERT INTO room_roulette_bets (round_id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$roundId, $userId, $seat, $bet['type'], $bet['value'], json_encode($bet['targets'], JSON_THROW_ON_ERROR), $bet['tokens'], $bet['multiplier'], $bet['stake']],
+            'INSERT INTO room_roulette_bets (round_id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake, field_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE tokens = tokens + ?, stake = stake + ?',
+            [$roundId, $userId, $seat, $bet['type'], $bet['value'], json_encode($bet['targets'], JSON_THROW_ON_ERROR), $bet['tokens'], $bet['multiplier'], $bet['stake'], self::field($bet['type'], $bet['value'], $bet['targets']), $bet['tokens'], $bet['stake']],
         );
     }
 
@@ -166,8 +189,8 @@ final readonly class RoomRouletteStore
     public function bets(int $roundId, ?int $userId = null): array
     {
         $rows = $userId === null
-            ? $this->connection->select('SELECT id, user_id, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? ORDER BY id', [$roundId])
-            : $this->connection->select('SELECT id, user_id, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? AND user_id = ? ORDER BY id', [$roundId, $userId]);
+            ? $this->connection->select('SELECT id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? ORDER BY id', [$roundId])
+            : $this->connection->select('SELECT id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? AND user_id = ? ORDER BY id', [$roundId, $userId]);
 
         return array_map(self::stored(...), $rows);
     }
@@ -188,7 +211,7 @@ final readonly class RoomRouletteStore
             [...array_merge(...$rounds), $limit],
         );
 
-        return array_map(static fn (array $row): array => ['table' => (string) $row['table_key'], 'seat' => (int) $row['seat']] + self::stored($row), $rows);
+        return array_map(static fn (array $row): array => ['table' => (string) $row['table_key']] + self::stored($row), $rows);
     }
 
     /**
@@ -200,6 +223,7 @@ final readonly class RoomRouletteStore
         return [
             'id' => (int) $row['id'],
             'user_id' => (int) $row['user_id'],
+            'seat' => (int) $row['seat'],
             'type' => (string) $row['bet_type'],
             'value' => $row['bet_value'] === null ? null : (string) $row['bet_value'],
             'targets' => array_map(strval(...), array_values((array) json_decode((string) $row['targets_json'], true, 4, JSON_THROW_ON_ERROR))),
@@ -219,10 +243,34 @@ final readonly class RoomRouletteStore
         return $stake;
     }
 
-    public function addWinning(int $roundId, int $betId, int $userId, int $amount): void
+    /**
+     * What a winning bet was paid, with its round written out: the row stays when the round and the bet are forgotten.
+     *
+     * @param array{id: int, table: string, round_no: int, number: string} $round
+     */
+    public function addWinning(array $round, int $betId, int $userId, int $amount): void
     {
-        assert($amount > 0, 'a winning bet pays something');
-        $this->connection->execute('INSERT INTO room_roulette_winnings (round_id, bet_id, user_id, amount) VALUES (?, ?, ?, ?)', [$roundId, $betId, $userId, $amount]);
+        assert($amount > 0 && $round['id'] > 0, 'a winning bet of a round pays something');
+        $this->connection->execute(
+            'INSERT INTO room_roulette_winnings (round_id, bet_id, user_id, amount, table_key, round_no, result_number) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$round['id'], $betId, $userId, $amount, $round['table'], $round['round_no'], $round['number']],
+        );
+    }
+
+    /**
+     * Deletes at most $limit rounds that were settled more than $days days ago, oldest first, and their bets with
+     * them (ON DELETE CASCADE); their winnings rows stay (ON DELETE SET NULL). Returns how many rounds went.
+     */
+    public function forgetRounds(int $days, int $limit): int
+    {
+        assert($days > 0 && $limit > 0, 'a bounded batch of old rounds');
+
+        // Only rounds whose winnings carry their round themselves: on a database that migration 012 has not reached
+        // (a deploy runs the cron's new code a moment before it migrates) this statement fails and nothing goes.
+        return $this->connection->execute(
+            'DELETE FROM room_roulette_rounds WHERE settled_at < NOW() - INTERVAL ? DAY AND NOT EXISTS (SELECT 1 FROM room_roulette_winnings w WHERE w.round_id = room_roulette_rounds.id AND w.table_key IS NULL) ORDER BY settled_at, id LIMIT ?',
+            [$days, $limit],
+        );
     }
 
     /** What a round paid an account. */

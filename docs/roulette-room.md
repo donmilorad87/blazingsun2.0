@@ -4,7 +4,8 @@ The multiplayer roulette hall: 4 tables, 8 seats each, the same clock-driven rou
 everything (phase, result, what a bet costs and pays); the page only asks. Code: `server/src/Space/RoomClock.php`
 (the clock), `server/src/Space/RoomRoulette.php` (rounds and money), `server/src/Space/RoomHall.php` (seats and
 positions), `server/src/Space/RoomEvents.php` (the live events), `server/src/Models/RoomRouletteStore.php` (SQL),
-`server/src/Controllers/RouletteRoomController.php` (HTTP), migration `011_create_roulette_room.sql`.
+`server/src/Controllers/RouletteRoomController.php` (HTTP), migrations `011_create_roulette_room.sql` and
+`012_roulette_room_retention.sql`.
 Tests: `npm run test:groups -- roulette-room`.
 
 ## Tables and clock
@@ -33,7 +34,7 @@ server checks every request against its own time. Numbers are strings (`"0"` and
 ## Endpoints
 
 All under `/api/roulette-room/`, JSON in and out, for the logged-in account (session cookie; `401 {"error"}` without
-one). Writes from another origin are refused with 403 (`Sec-Fetch-Site`), as everywhere in this API.
+one), except [`GET public`](#get-public), which anybody may ask. Writes from another origin are refused with 403 (`Sec-Fetch-Site`), as everywhere in this API.
 Errors are `{"error": "message"}` with the status below.
 
 ### `GET state`
@@ -74,8 +75,14 @@ Also settles the rounds that became due (see Settlement).
 `id` is the account's id: the same number the live events carry (`me.id` tells a page which events are its own).
 `bets`: the chips on the table in its running round, one entry per seat and account, each exactly a `bets` event
 of the [live events](#live-events) (a page hands them to the code that takes the event): everything that seat
-placed in the round, in the order it was placed, with the seat the chips were placed from (they stay there when
-their owner stands up). Never a stake or a balance: only `me` carries money, and only the caller's.
+placed in the round, with the seat the chips were placed from (they stay there when their owner stands up).
+Never a stake or a balance: only `me` carries money, and only the caller's.
+
+**Chips are merged** (since migration 012), here, in `me.bets` and in the answer of `POST bets`: a seat's chips of
+one worth on one field are **one bet** whose `tokens` (and `stake`) are their sum, however many requests placed
+them; chips of another worth on the same field are a second bet beside it. The bets come in the order their field
+first got chips. The state is bounded: at most 2,000 bets over the four tables (`RoomRoulette::HALL_BETS`; beyond
+that the newest chips of other seats are left out and the server logs it), and `me.bets` is always complete.
 `hall`: the floor in metres (centred on 0, as `src/room/roomData.js` draws it) and the limits of the seats and moves
 below. The state does not list who walks in the hall: a page learns that from the events (everybody's `pos`
 arrives within `heartbeat` seconds).
@@ -97,7 +104,9 @@ bet a `value` is ignored and comes back as `null`. Outside bets carry `value` (`
 `red black`, `odd even`, `low high`). On the French table a `sector` with `value` `voisins tiers orphelins zero`
 is the classic racetrack bet and is stored, and returned, as `type: "zone"`.
 
-The stake is taken from the credits at once. The bets are added to the caller's earlier bets of the round. Answer:
+The stake is taken from the credits at once. The chips are added to the caller's earlier ones of the round: more
+chips of the same worth on a field make that bet bigger (see "Chips are merged" above), they do not make a new one.
+Answer:
 
 ```json
 {"round_no": 670001, "credits": 99980, "stake": 20, "bets": [ …all of the caller's bets in this round… ]}
@@ -105,7 +114,7 @@ The stake is taken from the credits at once. The bets are added to the caller's 
 
 | status | when |
 |---|---|
-| 400 | a bet the rules refuse, more than 100 bets in the request or 500 in the round, more than 16 chips on one field (over all requests), more than 100,000 credits staked in the round, not enough credits |
+| 400 | a bet the rules refuse, more than 100 bets in the request or 500 different bets (field and chip worth) in the round, more than 16 chips on one field (over all requests and chip worths), more than 100,000 credits staked in the round, not enough credits |
 | 403 | the caller has no (unexpired) seat at this table — the seat is always the caller's own, a `seat` in the body is ignored |
 | 404 | no such table |
 | 409 | `Bets are closed for this round.` (`t ≥ 119`) |
@@ -132,8 +141,40 @@ What the round threw, and what it paid the caller. The first request at or after
 | status | when |
 |---|---|
 | 409 | `The ball has not been thrown yet.` (the running round before `throw_ms`, or a later round) |
-| 404 | no such table, or an earlier round nobody watched or bet on |
+| 404 | no such table, or an earlier round nobody watched or bet on, or one that was settled more than 30 days ago (see Money rules) |
 | 422 | `round` is not a number |
+
+### `GET public`
+
+For anybody, logged in or not: the clocks and the last results, so a visitor's page can show the wheels turn and
+land. No session is read, nothing is settled, and nothing of any account is in it (no names, seats, chips, credits).
+
+```json
+{
+  "now_ms": 1797550000000,
+  "clock": {"bet": 120, "warning": 114, "lock": 119, "spin": 20, "rest": 5, "cycle": 145, "shift": 30},
+  "tables": [
+    {"key": "american", "wheel": "american", "round_no": 670001, "phase": "betting",
+     "starts_ms": 1797549950000, "throw_ms": 1797550070000, "ends_ms": 1797550095000,
+     "results": [{"round_no": 670000, "number": "17", "color": "black"}]}
+  ]
+}
+```
+
+The fields are those of `GET state` (the four tables in index order, the last 10 results, newest first). The answer
+carries `Cache-Control: public, max-age=2`. How a page uses it:
+
+- It asks **once when it opens** and then **once per table and round**, a moment after that table's `throw_ms`
+  (about every 36 s in all): the clock needs no asking, a page derives every phase from `now_ms`, `starts_ms` and `clock`.
+- A round has a number only if somebody played or watched it: the number is drawn by a logged-in player's
+  `GET result` at the throw, or by the cron within a minute, never by this request. `results[0].round_no` tells
+  whether the round that was just thrown is there yet; if not, the page asks again a few seconds later, or lets the
+  wheel turn without landing. As for the players' pages, nothing of a result is shown before `throw_ms + spin`.
+- No stream: a visitor never holds a PHP process (`GET events` stays for logged-in accounts).
+
+| status | when |
+|---|---|
+| 429 | more than 30 requests in a minute from one address |
 
 ### `POST sit`
 
@@ -197,12 +238,21 @@ The stream keeps nothing and replays nothing: a page **opens the stream first, t
 ## Money rules
 
 - **Bet:** in one transaction, behind the round's row lock: the clock is read again, the limits are checked over all
-  of the player's bets in the round, the stake is debited (`credit_transactions.kind = roulette-room`) and one row
-  per bet goes into `room_roulette_bets`.
+  of the player's bets in the round, the stake is debited (`credit_transactions.kind = roulette-room`) and the chips
+  go into `room_roulette_bets`: one row per seat, field and chip worth (`field_key`,
+  `RoomRouletteStore::field()`; the table's unique key adds the tokens and the stake of chips placed again to the
+  row). Taking them back refunds the rows' stakes, which is exactly what was debited.
 - **Settlement:** in one transaction, behind the same lock: the number is drawn, each winning bet gets one row in
   `room_roulette_winnings` (stake + payout as `RouletteGame::winnings()`, or half the stake for la partage on the
   mini wheel), each winner gets one credit transaction for the round, and the round gets `result_number`,
-  `thrown_at` and `settled_at`. A round that has a number is never settled again.
+  `thrown_at` and `settled_at`. A round that has a number is never settled again. A merged row pays what its chips
+  paid as rows of their own; the one difference is la partage, which is half of the row's whole stake rounded down
+  once (two single chips of 5 placed one after the other give 5 back, not 2 + 2): never less than before.
+- **Retention:** a settled round is kept for 30 days (`RoomRoulette::KEEP_DAYS`). Then the settle cron deletes it
+  and its bets, at most 200 rounds a minute in batches of 50. What it paid stays: the rows of
+  `room_roulette_winnings` carry `table_key`, `round_no` and `result_number` themselves and only lose their
+  `round_id` and `bet_id`, and `credit_transactions` is never touched. The privacy export lists the bets that are
+  still kept and every winning.
 - **Rounds nobody watched** are settled by the next `GET state` and, every minute, by
   `server/bin/room-roulette-settle.php`, which the hub keepalive cron runs (`scripts/hub-keepalive.sh`).
 - A round's row exists once somebody bet on it or asked for its result at the throw.

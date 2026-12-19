@@ -21,7 +21,7 @@ final readonly class GdprSubjects
         'slot_machine' => ['Slot machine spins', 'SELECT game_type, total_bet, total_payout, net_result, created_at FROM space_spins WHERE user_id = ? ORDER BY id DESC'],
         'roulette' => ['Roulette history', 'SELECT event_type, result_number, total_stake, payout, created_at FROM space_roulette_history WHERE user_id = ? ORDER BY id DESC'],
         'roulette_room' => ['Roulette Room bets', 'SELECT r.table_key, r.round_no, b.seat, b.bet_type, COALESCE(b.bet_value, \'\') AS bet_value, b.targets_json AS numbers, b.tokens, b.chip, b.stake, COALESCE(r.result_number, \'\') AS result_number, b.created_at FROM room_roulette_bets b JOIN room_roulette_rounds r ON r.id = b.round_id WHERE b.user_id = ? ORDER BY b.id DESC'],
-        'roulette_room_winnings' => ['Roulette Room winnings', 'SELECT r.table_key, r.round_no, r.result_number, w.amount, w.created_at FROM room_roulette_winnings w JOIN room_roulette_rounds r ON r.id = w.round_id WHERE w.user_id = ? ORDER BY w.id DESC'],
+        'roulette_room_winnings' => ['Roulette Room winnings', 'SELECT table_key, round_no, result_number, amount, created_at FROM room_roulette_winnings WHERE user_id = ? ORDER BY id DESC'],
         'roulette_room_seat' => ['Roulette Room seat', 'SELECT table_key, seat, figure, FROM_UNIXTIME(expires_at) AS kept_until FROM room_roulette_seats WHERE user_id = ?'],
         'payments' => ['Credit purchases', 'SELECT session_id, credits, created_at FROM space_topups WHERE user_id = ? ORDER BY created_at DESC'],
         'stripe' => ['Payment customer', 'SELECT customer_id, COALESCE(default_payment_method, \'\') AS default_payment_method FROM space_stripe_customers WHERE user_id = ?'],

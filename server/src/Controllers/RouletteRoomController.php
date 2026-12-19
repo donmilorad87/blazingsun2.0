@@ -34,11 +34,15 @@ final readonly class RouletteRoomController
         ['POST', '/roulette-room/stand', 'stand'],
         ['POST', '/roulette-room/move', 'move'],
         ['GET', '/roulette-room/events', 'events'],
+        ['GET', '/roulette-room/public', 'feed'],
     ];
 
     /** Requests that place or clear bets, sit down or stand up, per account and minute. */
     public const int MAX_WRITES = 60;
     private const int WRITE_WINDOW_SEC = 60;
+
+    /** Requests for the public feed, per address and minute: a page asks once after each table's spin. */
+    public const int MAX_PUBLIC_READS = 30;
 
     /** How long one answer of `events` stays open; the page then opens the next one by itself (as the chat's). */
     private const int STREAM_SEC = 240;
@@ -78,6 +82,17 @@ final readonly class RouletteRoomController
     public function state(Request $request): JsonResponse
     {
         return new JsonResponse(200, $this->room->state($this->accounts->require()) + ['hall' => RoomHall::LIMITS]);
+    }
+
+    /**
+     * GET /api/roulette-room/public — the clocks and the last results, for anybody: no session is read, nothing is
+     * settled, and nothing of any account is in it. Browsers and proxies may keep an answer for two seconds.
+     */
+    public function feed(Request $request): JsonResponse
+    {
+        $this->limit('roulette-room-public|' . $request->ip, self::MAX_PUBLIC_READS);
+
+        return (new JsonResponse(200, $this->room->feed()))->withHeader('Cache-Control', 'public, max-age=2');
     }
 
     /** POST /api/roulette-room/bets {table, bets: [{type, key, tokens, multiplier, targets?, value?}]} */
@@ -205,9 +220,16 @@ final readonly class RouletteRoomController
     /** Counts one request and refuses it with a 429 once MAX_WRITES were made within a minute. */
     private function limitWrites(int $userId): void
     {
+        $this->limit("roulette-room-bets|$userId", self::MAX_WRITES);
+    }
+
+    /** Counts one request of $who and refuses it with a 429 once $most were made within a minute. */
+    private function limit(string $who, int $most): void
+    {
+        assert($who !== '' && $most > 0, 'somebody, and a limit');
         // The throttle's keys are at most 45 characters (an IP address).
-        $key = substr(hash('sha256', "roulette-room-bets|$userId"), 0, 45);
-        if ($this->throttle->failures($key, self::WRITE_WINDOW_SEC) >= self::MAX_WRITES) {
+        $key = substr(hash('sha256', $who), 0, 45);
+        if ($this->throttle->failures($key, self::WRITE_WINDOW_SEC) >= $most) {
             throw new HttpException(429, 'Too many requests at once. Please wait a moment.');
         }
         $this->throttle->recordFailure($key);
