@@ -92,7 +92,8 @@ Body `{"table": "american", "bets": [bet, …]}`. A bet is what the single-playe
 
 `type`: `straight split street corner line basket column dozen color parity range sector` (no `basket`/`dozen` on
 the mini wheel). `multiplier` is the chip's worth (one of `limits.chips`), `tokens` the number of chips, `key` any
-name of the field (required, not stored). Outside bets carry `value` (`col1`–`col3`, `1st12 2nd12 3rd12`,
+name of the field (required, not stored). Only outside bets and the French zones are read by a `value`: on any other
+bet a `value` is ignored and comes back as `null`. Outside bets carry `value` (`col1`–`col3`, `1st12 2nd12 3rd12`,
 `red black`, `odd even`, `low high`). On the French table a `sector` with `value` `voisins tiers orphelins zero`
 is the classic racetrack bet and is stored, and returned, as `type: "zone"`.
 
@@ -187,7 +188,7 @@ The stream keeps nothing and replays nothing: a page **opens the stream first, t
 | status | when |
 |---|---|
 | 401 | not logged in |
-| 409 | `The hall is full.` — 40 streams are open (a second tab of the same account counts as one more) |
+| 409 | `The hall is full.` — 40 streams are open, or this account holds 3 already (each tab is one; `RoomHall::MAX_STREAMS`) |
 | 503 | `The live hub is not running.` — the page asks `GET state` now and then instead (every few seconds), and tries the stream again later |
 
 `EventSource` does not show the status of a refused stream: a page that needs to tell "full" from "down" asks with
@@ -237,7 +238,8 @@ carries credits, a stake or a balance.
 ## Limits and what they rest on
 
 - **People:** the hub lets 40 listeners onto the hall's topic (`GET /listen?…&max=40`, decided inside the hub, so
-  two requests cannot both take the last place). The number is `RoomHall::MAX_PEOPLE`; card #19 measures what the
+  two requests cannot both take the last place), and 3 of them per account (`&who=…&per=3`, `RoomHall::MAX_STREAMS`),
+  so one account's tabs cannot fill the hall. The number is `RoomHall::MAX_PEOPLE`; card #19 measures what the
   host really carries. Each stream holds one PHP process for up to 240 s.
 - **Moves:** counted per session in the session itself (no database write, no lock held while the hub is spoken to);
   an account logged in from two browsers has two counters.

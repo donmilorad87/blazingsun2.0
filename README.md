@@ -351,7 +351,7 @@ All SQL is written in the model classes (`server/src/Models/`) as prepared state
 | `languages`, `sections`, `items`, `content_values`, `media`, `site_meta`, `login_failures` | CMS content (`002_create_content.sql`). Every text is a `content_values` row keyed by scope (`section:about`, `item:12`, `header`, `footer`, `labels`, `legal`), field and language (`''` = not translated) |
 | `item_owners`, `user_profiles` | An account's CV (`009_create_cv.sql`): whose item an `items` row is (none: the home page's), and one JSON document per account with its details, PDF template and whether the CV is public |
 | `users` | Blazing Sun accounts (`003_create_users.sql`): username, e-mail, argon2id password hash, activation and reset token hashes, profile picture, play credits |
-| `credit_transactions` | Every change of an account's credits (welcome gift, added credits, each bingo draw, slot spin, mini game and Stripe top-up) with the balance after it: the wallet history on `/settings/wallet/` |
+| `credit_transactions` | Every change of an account's credits (welcome gift, added credits, each bingo draw, slot spin, mini game, Roulette Room bet and win, and Stripe top-up) with the balance after it: the wallet history on `/settings/wallet/` |
 | `space_spins`, `space_stripe_customers`, `space_topups` | Blazing Sun in Space (`006_create_space.sql`): every spin with its mini game, the Stripe customer and default card of an account, and the paid Checkout sessions already credited |
 
 Tables are declared `utf8mb4_unicode_ci` explicitly. The integration suite passes on MySQL 26.10 and MariaDB 11.4.

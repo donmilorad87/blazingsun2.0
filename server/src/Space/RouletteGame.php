@@ -279,7 +279,8 @@ final class RouletteGame
         return [
             'type' => $type,
             'targets' => $outside ? self::outsideNumbers($type, $value, $wheel) : $targets,
-            'value' => $value,
+            // Only an outside bet is read by its value: on any other one it is whatever the sender wrote.
+            'value' => $outside ? $value : null,
             'tokens' => $tokens,
             'multiplier' => $multiplier,
             'stake' => $stake,

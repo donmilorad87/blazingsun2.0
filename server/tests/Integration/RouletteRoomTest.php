@@ -345,6 +345,19 @@ final class RouletteRoomTest extends DatabaseTestCase
         self::assertSame(self::CREDITS - 32, $this->credits(1));
     }
 
+    public function testAValueThatMeansNothingToABetMakesNoNewFieldAndIsNotKept(): void
+    {
+        $this->bet('american', [self::chip('straight', ['17'], 'a', 16, 1)]);
+        $full = $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('straight', ['17'], 'b', 1, 1)]]);
+        self::assertSame(400, $full->status(), 'the same field under another value');
+        self::assertSame('Maximum chips reached for one field.', $full->payload()['error']);
+
+        $placed = $this->bet('american', [self::chip('straight', ['5'], str_repeat('x', 3000), 1, 1), self::chip('color', [], 'red', 1, 1)]);
+        self::assertSame([null, null, 'red'], array_column($placed['bets'], 'value'), 'only a bet that is read by its value keeps one');
+        self::assertSame(1, (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_bets WHERE bet_value IS NOT NULL'));
+        self::assertSame(self::CREDITS - 18, $this->credits(1));
+    }
+
     public function testARoundTakesAtMostItsMaximumStakeFromOnePlayer(): void
     {
         $this->users->changeCredits(1, 'add', 0, 1_000_000, 'test', PHP_INT_MAX);
