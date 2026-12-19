@@ -1,0 +1,120 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SEATS, seatOf } from '../../src/room/roomData.js';
+import { MAX_PEOPLE, RoomPeople, SEATED_SILENCE_MS, SILENCE_MS } from '../../src/room/RoomPeople.js';
+
+const ME = 7;
+const pos = ( id, x, z, more = {} ) => ( { e: 'pos', id, nick: `player_${ id }`, figure: 'female', x, z, dir: 0, ...more } );
+const FRENCH_2 = SEATS.indexOf( seatOf( 'french', 2 ) );
+
+test( 'somebody heard of for the first time stands there at once; my own events are nobody', () => {
+	const people = new RoomPeople( ME );
+	people.hear( pos( 12, 1.25, -3.5, { dir: 1.57 } ), 1000 );
+	people.hear( pos( ME, 0, 0 ), 1000 );
+	assert.equal( people.list.length, 1 );
+	const [ person ] = people.list;
+	assert.deepEqual( [ person.id, person.nick, person.figure, person.x, person.z, person.dir, person.seat ], [ 12, 'player_12', 'female', 1.25, -3.5, 1.57, null ] );
+} );
+
+test( 'between two positions a figure is eased there, its legs walking; a leap is not walked', () => {
+	const people = new RoomPeople( ME );
+	people.hear( pos( 12, 0, 0 ), 0 );
+	people.hear( pos( 12, 1, 0, { dir: 1 } ), 200 );
+	const [ person ] = people.list;
+	assert.equal( person.x, 0, 'not there yet' );
+	let last = 0;
+	for ( let frame = 0; frame < 12; frame++ ) {
+		people.step( 1 / 60 );
+		assert.ok( person.x > last && person.x < 1, `frame ${ frame }: ${ person.x }` );
+		last = person.x;
+	}
+	assert.ok( person.x > 0.7 && person.phase > 0 && person.pace > 0 && person.dir > 0.7 && person.dir < 1, 'most of the way after a fifth of a second' );
+	for ( let frame = 0; frame < 120; frame++ ) {
+		people.step( 1 / 60 );
+	}
+	assert.ok( Math.abs( person.x - 1 ) < 1e-3 && person.pace < 0.01, 'arrived, and standing' );
+	// The short way round: from just under a half turn to just over it is not a whole turn back.
+	people.hear( pos( 12, 1, 0, { dir: 3.1 } ), 400 );
+	for ( let frame = 0; frame < 300; frame++ ) {
+		people.step( 1 / 60 );
+	}
+	people.hear( pos( 12, 1, 0, { dir: -3.1 } ), 600 );
+	people.step( 1 / 60 );
+	assert.ok( person.dir > 3.1, `turned on through the half turn (${ person.dir })` );
+	// Somebody who is suddenly at the other end of the hall (a view's button) is simply there.
+	const phase = person.phase;
+	people.hear( pos( 12, -15, 9 ), 800 );
+	people.step( 1 / 60 );
+	assert.deepEqual( [ person.x, person.z, person.phase ], [ -15, 9, phase ] );
+	people.step( 0 );
+	people.step( NaN );
+	assert.equal( person.x, -15 );
+} );
+
+test( 'a seat is taken and freed by the events, and one account has one seat', () => {
+	const people = new RoomPeople( ME );
+	people.hear( { e: 'sit', table: 'french', seat: 2, id: 12, nick: 'ana', figure: 'female' }, 0 );
+	assert.deepEqual( people.takenBy( FRENCH_2 ), { id: 12, nick: 'ana' } );
+	const [ ana ] = people.list;
+	assert.equal( ana.seat, SEATS[ FRENCH_2 ] );
+	assert.deepEqual( [ ana.x, ana.z, ana.figure ], [ SEATS[ FRENCH_2 ].x, SEATS[ FRENCH_2 ].z, 'female' ], 'never seen walking: she is at her seat' );
+	// Her heartbeats come from the seat and do not move her off it.
+	people.hear( pos( 12, 3, 3 ), 100 );
+	assert.equal( ana.seat, SEATS[ FRENCH_2 ] );
+	people.hear( { e: 'sit', table: 'mini', seat: 0, id: 12, nick: 'ana', figure: 'female' }, 200 );
+	assert.equal( people.takenBy( FRENCH_2 ), undefined, 'her first seat is free' );
+	assert.equal( ana.seat, seatOf( 'mini', 0 ) );
+	people.hear( { e: 'stand', table: 'mini', seat: 0, id: 12 }, 300 );
+	assert.equal( ana.seat, null );
+	assert.equal( people.seats.size, 0 );
+	// My own seat is taken too, though I am not one of the others.
+	people.hear( { e: 'sit', table: 'french', seat: 2, id: ME, nick: 'me', figure: 'male' }, 400 );
+	assert.equal( people.takenBy( FRENCH_2 ).id, ME );
+	assert.equal( people.list.length, 1 );
+} );
+
+test( 'the seats of the state replace what was known', () => {
+	const people = new RoomPeople( ME );
+	people.hear( { e: 'sit', table: 'french', seat: 2, id: 12, nick: 'ana', figure: 'female' }, 0 );
+	people.seated( [ { key: 'french', seats: [] }, { key: 'american', seats: [ { seat: 0, id: 13, username: 'bob', figure: 'male' } ] }, { key: 'nowhere', seats: [ { seat: 0, id: 14 } ] } ], 1000 );
+	assert.equal( people.takenBy( FRENCH_2 ), undefined );
+	assert.equal( people.byId.get( 12 ).seat, null );
+	assert.deepEqual( people.takenBy( SEATS.indexOf( seatOf( 'american', 0 ) ) ), { id: 13, nick: 'bob' } );
+	assert.deepEqual( [ people.byId.get( 13 ).nick, people.byId.get( 13 ).seat ], [ 'bob', seatOf( 'american', 0 ) ] );
+	assert.equal( people.seats.size, 1, 'a table that does not exist has no seats' );
+	people.seated( null, 1000 );
+	assert.equal( people.seats.size, 0 );
+} );
+
+test( 'who is silent has left: after 15 seconds walking, after 30 seated, and their seat is free', () => {
+	const people = new RoomPeople( ME );
+	people.hear( pos( 12, 0, 0 ), 0 );
+	people.hear( pos( 13, 1, 1 ), 0 );
+	people.hear( { e: 'sit', table: 'french', seat: 2, id: 13, nick: 'bob', figure: 'male' }, 0 );
+	people.hear( pos( 14, 2, 2 ), 10_000 );
+	people.prune( SILENCE_MS );
+	assert.equal( people.list.length, 3, 'exactly 15 seconds is not yet too long' );
+	const version = people.version;
+	people.prune( SILENCE_MS + 1 );
+	assert.deepEqual( people.list.map( ( { id } ) => id ).sort(), [ 13, 14 ] );
+	assert.ok( people.version > version, 'the page is told that somebody left' );
+	people.prune( SEATED_SILENCE_MS + 1 );
+	assert.deepEqual( people.list.map( ( { id } ) => id ), [], 'the seated one after 30 seconds, the late walker after their own 15' );
+	assert.equal( people.takenBy( FRENCH_2 ), undefined );
+	assert.equal( people.byId.size, 0 );
+} );
+
+test( 'what is not an event of people changes nothing, and the hall holds 40', () => {
+	const people = new RoomPeople( ME );
+	for ( const event of [ null, 'pos', {}, { e: 'pos', id: '12', x: 0, z: 0, dir: 0 }, { e: 'pos', id: 12, x: 'a', z: 0, dir: 0 }, { e: 'pos', id: 12, x: 0, z: 0 }, { e: 'sit', id: 12, table: 'french', seat: 9 }, { e: 'sit', id: 12, table: 'x', seat: 0 }, { e: 'result', table: 'french', number: '7' }, { e: 'bets', id: 12, table: 'french', seat: 1 } ] ) {
+		people.hear( event, 0 );
+	}
+	assert.equal( people.list.length, 0 );
+	assert.equal( people.seats.size, 0 );
+	people.hear( pos( 12, 0, 0, { nick: 'x'.repeat( 100 ), figure: 'robot' } ), 0 );
+	assert.deepEqual( [ people.list[ 0 ].nick.length, people.list[ 0 ].figure ], [ 40, 'male' ], 'a long name is cut, an unknown figure is the first one' );
+	for ( let id = 100; id < 100 + MAX_PEOPLE + 5; id++ ) {
+		people.hear( pos( id, 0, 0 ), 0 );
+	}
+	assert.equal( people.list.length, MAX_PEOPLE );
+} );
