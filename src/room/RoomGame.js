@@ -427,7 +427,11 @@ export class RoomGame {
 			table.batch.clear();
 			this.landed = false;
 		}
-		table.bets.hold( now >= round.throwMs && now < round.landsMs );
+		const rolling = now >= round.throwMs && now < round.landsMs;
+		if ( table.bets.held !== rolling ) {
+			table.bets.hold( rolling );
+			this.#render(); // the credits a round paid show when its ball lies, with or without its result
+		}
 		if ( before?.roundNo !== round.roundNo || before.phase !== round.phase ) {
 			this.#phase( round );
 		}
