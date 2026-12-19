@@ -153,6 +153,18 @@ test( 'a page loaded while the ball rolls shows what the credits were before the
 	assert.equal( bets.payout.number, '5' );
 } );
 
+test( 'on such a page the result may come before the state: the credits are told from the result alone', () => {
+	const bets = new TableBets( 'mini', ME );
+	bets.round( 50 );
+	bets.hold( true );
+	bets.paid( result() );
+	assert.equal( bets.credits, 995 );
+	bets.paid( result( { credits: undefined } ) ); // an answer without credits changes nothing
+	assert.equal( bets.credits, 995 );
+	bets.hold( false );
+	assert.equal( bets.credits, 1055 );
+} );
+
 test( 'a result is the running round\'s only; a new round forgets it, and without a hold it shows at once', () => {
 	const bets = new TableBets( 'mini', ME );
 	bets.state( state() );

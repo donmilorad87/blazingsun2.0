@@ -124,9 +124,9 @@ export class TableBets {
 		}
 		const won = whole( answer.won );
 		this.told = { number: String( answer.number ), color: answer.color, won };
-		if ( this.held && this.credits === null ) {
+		if ( this.held && this.credits === null && Number.isFinite( answer.credits ) ) {
 			// A page loaded while the ball rolls: the credits as they were before the round paid, until it lies.
-			this.credits = this.kept - won;
+			this.credits = answer.credits - won;
 		}
 	}
 
