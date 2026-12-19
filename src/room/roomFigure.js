@@ -106,7 +106,7 @@ function pieces( build ) {
 	const arms = piece();
 	limb( arms, ARM_LENGTH, arm, paint );
 
-	const armAt = shoulder + arm[ 0 ] - 0.012;
+	const armAt = shoulder + arm[ 0 ] * 0.6; // the arm's top lies in the shoulder
 	return [
 		[ PART.body, body, [ 0, 0, 0 ] ], [ PART.lap, lap, [ 0, hip, 0 ] ],
 		[ PART.thighL, thigh, [ -legApart, hip, 0 ] ], [ PART.shinL, shin, [ -legApart, knee, 0 ] ],

@@ -370,6 +370,11 @@ body {
 		outline-offset: -4px;
 	}
 
+	// Too much for the screen: the terminal scrolls, its parts keep their height (a squeezed bar would spill over).
+	> * {
+		flex-shrink: 0;
+	}
+
 	// The bars are placed by the terminal: the info on top, the chips at the bottom (the tab order is the same).
 	.hud-info {
 		position: static;

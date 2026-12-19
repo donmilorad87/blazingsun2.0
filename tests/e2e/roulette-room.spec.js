@@ -132,8 +132,13 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await expect.poll( async () => ( await place() )[ 1 ], { message: 'Ana, as Bob sees her, walks away from the entrance' } ).toBeLessThan( startZ - 0.5 );
 	await ana.page.keyboard.up( 'KeyW' );
 	// A key with Ctrl is the browser's, not a step, and neither is a key typed while another control has the focus.
-	await bob.page.waitForTimeout( 2000 );
-	const [ , stoppedZ ] = await place();
+	// First her last steps reach Bob (within a heartbeat): where he sees her comes to rest.
+	let stoppedZ = NaN;
+	await expect.poll( async () => {
+		const before = stoppedZ;
+		[ , stoppedZ ] = await place();
+		return stoppedZ === before;
+	}, { intervals: [ 1500 ], timeout: 30_000 } ).toBe( true );
 	await ana.page.keyboard.press( 'Control+ArrowUp' );
 	await ana.page.getByLabel( 'Woman' ).focus();
 	await ana.page.keyboard.press( 'KeyW' );
