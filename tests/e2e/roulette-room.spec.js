@@ -104,9 +104,18 @@ test( 'without WebGL the page says so and describes the hall in words', async ( 
 	expect( errors ).toEqual( [] );
 } );
 
+// A context a test opens itself is not closed for it when the test ends (the browser is the worker's), and a hall
+// left open keeps drawing in software: two of them left from one test took so much of the machine that in the next
+// test a page showed another player's chips more than half a minute late. Every test closes its players' pages.
+const opened = [];
+test.afterEach( async () => {
+	await Promise.all( opened.splice( 0 ).map( ( context ) => context.close() ) );
+} );
+
 /** A new, activated, logged-in account in its own browser, in the hall: its page and what went wrong on it. */
 async function player( browser, username, options = {} ) {
 	const context = await browser.newContext( options );
+	opened.push( context );
 	await registered( context, username, PASSWORD );
 	const page = await context.newPage();
 	const errors = problems( page );
