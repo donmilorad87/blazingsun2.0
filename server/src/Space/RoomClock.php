@@ -25,8 +25,8 @@ final class RoomClock
     /** The tables are staggered: table i started this much after table i - 1. */
     public const int SHIFT_SEC = 30;
 
-    /** Round 0 of the first table started here (2026-12-01 00:00 UTC). */
-    public const int EPOCH = 1_796_083_200;
+    /** Round 0 of the first table started here (2023-11-14 UTC): safely in the past of any server clock. */
+    public const int EPOCH = 1_700_000_000;
 
     /**
      * Where the table with this index (its place in RouletteGame::TABLES) is at this moment.
