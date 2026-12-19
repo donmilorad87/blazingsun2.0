@@ -1,0 +1,29 @@
+{
+	"about": "The roulette's rules as server/src/Space/RouletteGame.php has them (its wheels, TARGET_COUNTS, BASKET, ZONES and the bet types each wheel takes), for the tests of the pages that offer its bets. Change both together.",
+	"wheels": {
+		"french": [ "0", "32", "15", "19", "4", "21", "2", "25", "17", "34", "6", "27", "13", "36", "11", "30", "8", "23", "10", "5", "24", "16", "33", "1", "20", "14", "31", "9", "22", "18", "29", "7", "28", "12", "35", "3", "26" ],
+		"american": [ "0", "28", "9", "26", "30", "11", "7", "20", "32", "17", "5", "22", "34", "15", "3", "24", "36", "13", "1", "00", "27", "10", "25", "29", "12", "8", "19", "31", "18", "6", "21", "33", "16", "4", "23", "35", "14", "2" ],
+		"triple": [ "0", "000", "00", "32", "15", "19", "4", "21", "2", "25", "17", "34", "6", "27", "13", "36", "11", "30", "8", "23", "10", "5", "24", "16", "33", "1", "20", "14", "31", "9", "22", "18", "29", "7", "28", "12", "35", "3", "26" ],
+		"mini": [ "0", "5", "12", "3", "10", "1", "8", "9", "2", "7", "6", "11", "4" ]
+	},
+	"targetCounts": { "straight": 1, "split": 2, "street": 3, "corner": 4, "line": 6 },
+	"basket": [ "0", "00", "1", "2", "3" ],
+	"insideTypes": {
+		"french": [ "split", "street", "corner", "line" ],
+		"american": [ "split", "street", "corner", "line", "basket" ],
+		"triple": [ "split", "street", "corner", "line", "basket" ],
+		"mini": [ "split", "street", "corner", "line" ]
+	},
+	"zones": {
+		"voisins": { "chips": 9, "numbers": [ "0", "2", "3", "4", "7", "12", "15", "18", "21", "19", "22", "32", "35", "25", "26", "28", "29" ] },
+		"tiers": { "chips": 6, "numbers": [ "5", "8", "10", "11", "13", "16", "23", "24", "27", "30", "33", "36" ] },
+		"orphelins": { "chips": 5, "numbers": [ "1", "6", "9", "14", "17", "20", "31", "34" ] },
+		"zero": { "chips": 4, "numbers": [ "0", "3", "12", "15", "26", "32", "35" ] }
+	},
+	"zeroBets": {
+		"french": [ "split 0 1", "split 0 2", "split 0 3", "street 0 1 2", "street 0 2 3", "corner 0 1 2 3" ],
+		"mini": [ "split 0 1", "split 0 2", "split 0 3", "street 0 1 2", "street 0 2 3", "corner 0 1 2 3" ],
+		"american": [ "split 0 1", "split 0 2", "split 00 2", "split 00 3", "split 0 00", "street 0 00 2", "basket 0 00 1 2 3" ],
+		"triple": [ "split 0 1", "split 0 2", "split 00 2", "split 00 3", "split 0 00", "street 0 00 2", "basket 0 00 1 2 3", "split 0 000", "split 00 000", "street 0 00 000" ]
+	}
+}

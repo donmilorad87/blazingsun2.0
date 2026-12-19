@@ -56,7 +56,27 @@ export class TableBets {
 		this.roundNo = -1; // the round the chips belong to
 		this.mine = []; // my bets of that round: { type, value, targets, tokens, chip, stake }
 		this.others = new Map(); // account id => { seat, bets: [{ type, value, targets, tokens, chip }] }
-		this.credits = null; // as the server said last; null: not told yet
+		this.credits = null; // as the server said last and the page may show; null: not told yet
+		this.held = false; // the ball rolls: what the round paid is kept back until it lies
+		this.kept = null; // the credits the server said meanwhile
+		this.told = null; // what the round threw and paid me: { number, color, won }
+	}
+
+	/**
+	 * The ball rolls (true, from its throw) or lies (false). The server settles a round at the throw, so from then
+	 * on its answers carry the number, the winnings and the new credits: they are shown when the ball lies.
+	 */
+	hold( on ) {
+		this.held = on;
+		if ( ! on && this.kept !== null ) {
+			this.credits = this.kept;
+			this.kept = null;
+		}
+	}
+
+	/** What the running round threw and paid me, once its ball lies; null before. */
+	get payout() {
+		return this.held ? null : this.told;
 	}
 
 	/** GET state: everything anew. */
@@ -74,9 +94,7 @@ export class TableBets {
 			}
 			this.mine = state.me?.seat?.table === this.table && Array.isArray( state.me.bets ) ? state.me.bets : [];
 		}
-		if ( Number.isFinite( state.me?.credits ) ) {
-			this.credits = state.me.credits;
-		}
+		this.#credits( state.me );
 	}
 
 	/** The answer of POST bets: all of my bets of the round, and my credits. */
@@ -98,9 +116,18 @@ export class TableBets {
 		this.#credits( answer );
 	}
 
-	/** The answer of GET result: what the round paid is in the credits. */
+	/** The answer of GET result: the round's number and what it paid me, which is in the credits already. */
 	paid( answer ) {
 		this.#credits( answer );
+		if ( ! answer || answer.round_no !== this.roundNo ) {
+			return; // an earlier round's, come late: its credits are news all the same
+		}
+		const won = whole( answer.won );
+		this.told = { number: String( answer.number ), color: answer.color, won };
+		if ( this.held && this.credits === null ) {
+			// A page loaded while the ball rolls: the credits as they were before the round paid, until it lies.
+			this.credits = this.kept - won;
+		}
 	}
 
 	/** An event of the hall: another seat's chips ('bets': more of them; 'clear': all taken back). */
@@ -124,6 +151,7 @@ export class TableBets {
 			this.roundNo = roundNo;
 			this.mine = [];
 			this.others.clear();
+			this.told = null;
 		}
 	}
 
@@ -168,7 +196,12 @@ export class TableBets {
 	}
 
 	#credits( answer ) {
-		if ( Number.isFinite( answer?.credits ) ) {
+		if ( ! Number.isFinite( answer?.credits ) ) {
+			return;
+		}
+		if ( this.held ) {
+			this.kept = answer.credits;
+		} else {
 			this.credits = answer.credits;
 		}
 	}

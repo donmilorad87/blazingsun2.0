@@ -99,7 +99,7 @@ test( 'the hall\'s events add and take back the other seats\' chips; my own even
 	}
 	assert.equal( bets.fields().get( 'straight-5' ).others, 3 );
 	// A bet with no field on the terminal lies nowhere on it.
-	bets.hear( { e: 'bets', table: 'mini', seat: 1, id: 8, round_no: 50, bets: [ { type: 'split', value: null, targets: [ '1', '2' ], tokens: 1, chip: 5 } ] } );
+	bets.hear( { e: 'bets', table: 'mini', seat: 1, id: 8, round_no: 50, bets: [ { type: 'split', value: null, targets: [ '1' ], tokens: 1, chip: 5 }, { type: 'neighbours', value: null, targets: [ '1', '2' ], tokens: 1, chip: 5 } ] } );
 	assert.equal( bets.fields().size, 1 );
 } );
 
@@ -116,4 +116,69 @@ test( 'the next round starts with an empty table, whoever tells of it first', ()
 	// An event of a later round clears the table too.
 	bets.hear( { e: 'bets', table: 'mini', seat: 3, id: 7, round_no: 52, bets: [ straight( '1', 1, 1 ) ] } );
 	assert.deepEqual( [ bets.roundNo, bets.fields().size ], [ 52, 1 ] );
+} );
+
+// From the throw until the ball lies, nothing of what the round paid is shown (docs/roulette-room.md: the server
+// settles at the throw, so its answers already carry the number, the winnings and the new credits).
+const result = ( overrides = {} ) => ( { table: 'mini', round_no: 50, number: '5', color: 'red', won: 60, credits: 1055, ...overrides } );
+
+test( 'while the ball rolls, the result and the credits it paid are kept back; they show when it lies', () => {
+	const bets = new TableBets( 'mini', ME );
+	bets.state( state() );
+	bets.hold( true ); // the throw
+	bets.paid( result() );
+	assert.equal( bets.payout, null );
+	assert.equal( bets.credits, 995, 'as they were before the throw' );
+	// A state fetched during the spin (a reconnect, the fallback without the hub) has the paid credits too.
+	bets.state( state( { me: { ...state().me, credits: 1055 } } ) );
+	assert.equal( bets.credits, 995 );
+	bets.hold( true ); // told again with every reading of the clock
+	assert.equal( bets.credits, 995 );
+	bets.hold( false ); // the ball lies
+	assert.deepEqual( bets.payout, { number: '5', color: 'red', won: 60 } );
+	assert.equal( bets.credits, 1055 );
+} );
+
+test( 'a page loaded while the ball rolls shows what the credits were before the round paid', () => {
+	const bets = new TableBets( 'mini', ME );
+	bets.hold( true );
+	bets.state( state( { me: { ...state().me, credits: 1055 } } ) );
+	assert.equal( bets.credits, null, 'not told before the result says what was won' );
+	assert.deepEqual( bets.fields().get( 'straight-5' ), { stake: 5, chip: 5, others: 2, othersChip: 10 }, 'the chips are no secret' );
+	bets.paid( result() );
+	assert.equal( bets.credits, 995 );
+	assert.equal( bets.payout, null );
+	bets.hold( false );
+	assert.equal( bets.credits, 1055 );
+	assert.equal( bets.payout.number, '5' );
+} );
+
+test( 'a result is the running round\'s only; a new round forgets it, and without a hold it shows at once', () => {
+	const bets = new TableBets( 'mini', ME );
+	bets.state( state() );
+	bets.paid( result( { round_no: 49, credits: 1000 } ) ); // an answer that came late: the credits are news all the same
+	assert.equal( bets.payout, null );
+	assert.equal( bets.credits, 1000 );
+	bets.paid( result( { won: 'much', number: 5 } ) );
+	assert.deepEqual( bets.payout, { number: '5', color: 'red', won: 0 } );
+	assert.equal( bets.credits, 1055 );
+	bets.round( 51 );
+	assert.equal( bets.payout, null );
+	// A hold that is still on when the next round begins lets go of what it kept.
+	bets.hold( true );
+	bets.paid( result( { round_no: 51, credits: 2000 } ) );
+	bets.round( 52 );
+	bets.hold( false );
+	assert.equal( bets.payout, null );
+	assert.equal( bets.credits, 2000 );
+} );
+
+test( 'chips between the numbers lie on their own fields, mine and the others\'', () => {
+	const bets = new TableBets( 'mini', ME );
+	bets.state( state( {
+		tables: [ { key: 'mini', round_no: 50, bets: [ { e: 'bets', table: 'mini', seat: 3, id: 7, round_no: 50, bets: [ { type: 'corner', value: null, targets: [ '8', '9', '11', '12' ], tokens: 3, chip: 20 } ] } ] } ],
+		me: { id: ME, credits: 990, seat: { table: 'mini', seat: 0 }, bets: [ { type: 'split', value: null, targets: [ '8', '11' ], tokens: 1, chip: 10, stake: 10 } ] },
+	} ) );
+	assert.deepEqual( Object.fromEntries( bets.fields() ), { 'split-8-11': { stake: 10, chip: 10, others: 0, othersChip: 0 }, 'corner-8-9-11-12': { stake: 0, chip: 0, others: 3, othersChip: 20 } } );
+	assert.ok( [ 'split-8-11', 'corner-8-9-11-12' ].every( ( key ) => field( key ) ), 'fields of the mini terminal' );
 } );
