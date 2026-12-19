@@ -377,7 +377,7 @@ export class RoomPlayer {
 			const login = Object.assign( document.createElement( 'a' ), { href: `/login/?next=${ window.location.pathname }`, textContent: 'Log in' } );
 			line.replaceChildren( 'You are not logged in any more. ', login, ' to walk the hall and take a seat.' );
 		} else if ( status === 409 ) {
-			line.textContent = 'The hall is full. You can look round; a place is asked for again every few seconds.';
+			line.textContent = 'The hall is full, or this account already has it open in three tabs. You can look round; a place is asked for again every few seconds.'; // the server answers both alike
 		} else {
 			line.textContent = 'The hall\'s live connection is down: the other players are not shown for now. It is tried again every few seconds.';
 		}

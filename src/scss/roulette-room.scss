@@ -323,6 +323,18 @@ body {
 	.roulette-room__about {
 		display: none;
 	}
+
+	// The seat's line and "Stand up" move to the side, off the wheel.
+	.roulette-room__seat {
+		align-items: flex-start;
+		place-self: start start;
+		max-width: min(30ch, calc(100% - 24px));
+		margin-left: 12px;
+	}
+
+	.roulette-room__message {
+		text-align: left;
+	}
 }
 
 // The betting terminal of the table one sits at (src/room/RoomGame.js), over the view from the seat: the roulette's

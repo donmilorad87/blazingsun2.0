@@ -413,8 +413,14 @@ export class RoomGame {
 		try {
 			const answer = await this.link.result( key, roundNo );
 			this.#result( answer );
-			if ( this.seat !== key || this.round?.roundNo !== roundNo ) {
-				return; // stood up, or the next round already runs
+			if ( this.seat !== key ) {
+				return; // stood up
+			}
+			if ( this.round?.roundNo !== roundNo ) {
+				// The answer came after the next round began (a slow line): the credits are news all the same.
+				this.table.bets.paid( answer );
+				this.#render();
+				return;
 			}
 			// What the round paid is in the credits already; it is shown when the ball lies.
 			this.heldCredits = this.landed ? null : this.#credits();
