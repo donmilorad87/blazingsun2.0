@@ -61,9 +61,12 @@ export class RouletteHud {
 	 * @param {HTMLElement} parent where the bar and the controls go (the game's board section)
 	 * @param {number[]} values the chips to choose from
 	 * @param {(value: number) => {u: number, v: number, radius: number}} picture where the game draws the chip of a
-	 *   value on its table canvas: each chip button shows that picture, as the chips on the 3D table do
+	 *   value on its table canvas: each chip button shows that picture, as the chips on the 3D table do; without it
+	 *   (a game with no table canvas: the Roulette Room's terminal) a chip shows its value on its colour
+	 * @param {string[]|null} [only] the game's buttons to show, of clear, remove, undo, redo, rebet and spin; then
+	 *   there are no multipliers and no Options either. null: everything
 	 */
-	constructor( game, parent, values, picture ) {
+	constructor( game, parent, values, picture = null, only = null ) {
 		this.game = game;
 		this.values = values;
 		this.picture = picture;
@@ -119,15 +122,29 @@ export class RouletteHud {
 		this.chipButtons = values.map( ( value ) => {
 			const chip = button( chips, 'hud-chip', undefined, { chip: value } );
 			chip.setAttribute( 'aria-label', `Chip of ${ value }` );
-			chip.append( Object.assign( document.createElement( 'canvas' ), { width: 76, height: 76 } ) );
+			chip.append( picture ? Object.assign( document.createElement( 'canvas' ), { width: 76, height: 76 } ) : element( 'span', 'hud-chip-value', String( value ) ) );
 			return chip;
 		} );
-		const multipliers = group( 'Multiplier', 'hud-multipliers' );
-		this.actionButtons = new Map( MULTIPLIERS.map( ( key ) => [ key, button( multipliers, 'hud-button hud-multiplier', key, { action: key } ) ] ) );
+		this.actionButtons = new Map();
+		if ( ! only ) {
+			const multipliers = group( 'Multiplier', 'hud-multipliers' );
+			MULTIPLIERS.forEach( ( key ) => this.actionButtons.set( key, button( multipliers, 'hud-button hud-multiplier', key, { action: key } ) ) );
+		}
 		const actions = group( 'Bets', 'hud-actions' );
-		for ( const [ key, label ] of ACTIONS ) {
+		for ( const [ key, label ] of ACTIONS.filter( ( [ action ] ) => ! only || only.includes( action ) ) ) {
 			this.actionButtons.set( key, button( actions, `hud-button hud-${ key }`, label, { action: key } ) );
 		}
+		this.controls.addEventListener( 'click', ( event ) => this.#press( event.target.closest( 'button[data-chip], button[data-action]' ) ) );
+		parent.append( this.info, this.controls );
+		// The scene leaves room for the controls as they are: one row, or more when the window is too narrow for one.
+		this.sizer = new ResizeObserver( () => parent.style.setProperty( '--controls-height', `${ this.controls.offsetHeight }px` ) );
+		this.sizer.observe( this.controls );
+		if ( ! only ) {
+			this.#buildOptions();
+		}
+	}
+
+	#buildOptions() {
 		// Options, at the left end: the game's history and logs (its own dialogs), and what the page adds (optionsPanel).
 		const options = element( 'details', 'hud-options' );
 		options.append( element( 'summary', 'hud-button hud-options-toggle', 'Options' ) );
@@ -142,11 +159,6 @@ export class RouletteHud {
 		}
 		options.append( this.optionsPanel );
 		this.controls.prepend( options ); // first, on the left: the same bar in the 3D and the flat table
-		this.controls.addEventListener( 'click', ( event ) => this.#press( event.target.closest( 'button[data-chip], button[data-action]' ) ) );
-		parent.append( this.info, this.controls );
-		// The scene leaves room for the controls as they are: one row, or more when the window is too narrow for one.
-		this.sizer = new ResizeObserver( () => parent.style.setProperty( '--controls-height', `${ this.controls.offsetHeight }px` ) );
-		this.sizer.observe( this.controls );
 	}
 
 	/** Shows one of the game's messages in the bar for a moment. */
@@ -174,7 +186,7 @@ export class RouletteHud {
 	/** Each chip button shows the picture of its chip from the game's table canvas, once the game has drawn it. */
 	#paintChips() {
 		const table = this.game.rouletteCanvas;
-		if ( this.painted || ! table?.width ) {
+		if ( this.painted || ! this.picture || ! table?.width ) {
 			return;
 		}
 		this.painted = true;
@@ -215,6 +227,9 @@ export class RouletteHud {
 		} );
 		for ( const [ name, { enabled, pressed, label } ] of Object.entries( state.buttons ) ) {
 			const button = this.actionButtons.get( name );
+			if ( ! button ) {
+				continue; // not one of this game's buttons
+			}
 			button.disabled = ! enabled;
 			if ( MULTIPLIERS.includes( name ) || name === 'remove' ) {
 				button.setAttribute( 'aria-pressed', String( pressed ) );

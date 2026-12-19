@@ -3,7 +3,7 @@
   electronic roulettes of eight seats each. Like the roulette's tables it is a document of its own, without the site
   around it; it is not linked from any menu yet. The wheels' pockets come from RouletteGame, as the tables get them.
   A logged-in account (user_id) walks the hall as a figure (src/room/RoomPlayer.js) and gets the controls for it;
-  a visitor looks round with the free camera.
+  seated, it bets at that table's terminal (src/room/RoomGame.js fills it). A visitor looks round with the free camera.
 #}
 {% set game = 'BlazingSun\\Api\\Space\\RouletteGame::' %}
 {% set wheels = { french: constant(game ~ 'EUROPEAN_WHEEL'), american: constant(game ~ 'WHEEL'), triple: constant(game ~ 'TRIPLE_WHEEL'), mini: constant(game ~ 'MINI_WHEEL') } %}
@@ -45,6 +45,15 @@
 		<p class="roulette-room__message" data-room-message role="status" aria-live="polite"></p>
 		<button class="roulette-room__act" type="button" data-room-sit hidden>Sit down</button>
 		<button class="roulette-room__act" type="button" data-room-stand hidden>Stand up</button>
+		<p class="roulette-room__message" data-room-note role="status" aria-live="polite"></p>
+	</section>
+	<section class="room-terminal" data-room-terminal aria-labelledby="room-terminal-title" tabindex="-1" hidden>
+		<h2 class="room-terminal__title" id="room-terminal-title" data-terminal-title></h2>
+		<p class="room-terminal__round" data-terminal-round></p>
+		<p class="room-terminal__say" data-terminal-say role="status" aria-live="polite"></p>
+		<fieldset class="room-board" data-terminal-board>
+			<legend class="room-board__legend">Betting layout: a field takes one chip of the chosen value with every press</legend>
+		</fieldset>
 	</section>
 	<div class="roulette-room__stick" data-room-stick aria-hidden="true"><span class="roulette-room__knob" data-room-knob></span></div>
 	<ul class="roulette-room__people" data-room-people aria-label="People in the hall"></ul>
@@ -64,6 +73,7 @@
 {% if user_id %}
 			<p>You are in the hall as a figure, a man or a woman as chosen at the top; the others who are here walk and sit round you with their names over their heads. With the hall in focus: the up and down arrows or W and S walk, A and D step sideways, the left and right arrows or Q turn. Dragging looks round; on a touch screen the round stick at the bottom walks. The buttons at the bottom put you in front of a table or back at the entrance.</p>
 			<p>Next to a free stool, E or the Sit down button takes the seat; Escape or the Stand up button gives it up again.</p>
+			<p>Seated, the table's betting terminal opens over the view of the wheel: choose a chip and press a field to bet, Clear takes your chips of the round back. Every table plays the same rounds for everybody: two minutes to bet, a warning before the ball is thrown, then the ball rolls for twenty seconds and the number it lands on is announced with what you won. Bets you leave on the table when you stand up stay and are settled with the round.</p>
 {% else %}
 			<p>The buttons at the bottom fly to a table or back to the whole hall. With the hall in focus: the arrow keys or W and S walk, A and D step sideways, the left and right arrows or Q and E turn, Page Up and Page Down or R and F rise and sink. Dragging looks round.</p>
 {% endif %}

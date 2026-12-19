@@ -1,0 +1,491 @@
+// The game in the hall of roulettes (docs/roulette-room.md), for a logged-in account. Two things:
+// - every table's ball: whatever number the hall hears a round threw (the state's last results, the live 'result'
+//   events) is spun on that table's wheel from the moment of its throw (RoomApp.spinTo), on the server's clock;
+// - the betting terminal of the table one sits at, laid over the view from the seat: the layout of that wheel, the
+//   chips, one's own bets and credits as the server answered them, the other seats' chips, and the round as the
+//   clock tells it (the countdown, the warning, the lock, the roll, the result).
+// The server decides everything: this page only asks, and shows what it was told. The bars (coins, bet, history,
+// winning number, chips) are the roulette's own RouletteHud, which reads `this.hudGame` as it reads its game.
+import { RouletteHud } from '../space/RouletteHud.js';
+import { HUD_STYLE, chipColour } from '../space/hudStyle.js';
+import { BATCH_MS, BetBatch, TableBets } from './roomBets.js';
+import { boardFields } from './roomBoard.js';
+import { TABLES } from './roomData.js';
+import { betsOpen, readClock, roundAt, roundText, throwMsOf } from './roomRound.js';
+import { SPIN_MS, pocketColour } from './roomWheel.js';
+
+const TICK_MS = 200; // how often the clock is read: phases change on the clock, not on events
+const RESULT_TRIES = 6; // GET result right at the throw can be a moment early by the server's clock
+const RESULT_RETRY_MS = 500;
+const NOTE_MS = 10_000; // how long the note about one's bets stays after standing up
+const HISTORY = 10;
+const GROUPS = [ 'zones', 'zeros', 'numbers', 'columns', 'dozens', 'chances' ];
+const SAID = { betting: 'Place your bets.', warning: 'The ball is thrown in 5 seconds.', locked: 'No more bets.', spinning: 'The ball is rolling.' };
+const element = ( tag, className, text ) => Object.assign( document.createElement( tag ), { className, ...( text === undefined ? {} : { textContent: text } ) } );
+const capital = ( word ) => word.charAt( 0 ).toUpperCase() + word.slice( 1 );
+
+/** A refusal in plain words: the server's own, or that it did not answer. */
+function refusal( error ) {
+	if ( error?.status === 429 ) {
+		return 'Too many requests: wait a moment and try again.';
+	}
+	return error?.status ? error.message : 'The server did not answer. Try again.';
+}
+
+export class RoomGame {
+	/**
+	 * @param {RoomApp} app the hall, with its player (whose link to the server is shared)
+	 * @param {number} id the account's id
+	 */
+	constructor( app, id ) {
+		this.app = app;
+		this.id = id;
+		this.link = app.player.link;
+		const find = ( name ) => app.root.querySelector( `[data-${ name }]` );
+		this.parts = { terminal: find( 'room-terminal' ), title: find( 'terminal-title' ), round: find( 'terminal-round' ), say: find( 'terminal-say' ), board: find( 'terminal-board' ), note: find( 'room-note' ) };
+		if ( Object.values( this.parts ).includes( null ) ) {
+			throw new Error( 'the hall\'s page is missing a part of the betting terminal' );
+		}
+		this.clock = null; // the lengths of a round, once the state told them
+		this.chips = []; // the chips' worths the server takes
+		this.rounds = new Map(); // table key => { round_no, starts_ms }: a round of it and when that one started
+		this.results = new Map(); // table key => what its last rounds threw, newest first
+		this.offsetMs = 0; // the server's clock minus this page's
+		this.seat = null; // the key of the table one sits at
+		this.table = null; // and what is known of it: { wheel, fields, buttons, bets, batch }
+		this.hud = null;
+		this.chip = 0; // the chip that is placed with a click
+		this.round = null; // the round that runs at the seat's table (roundAt)
+		this.payout = null; // what GET result answered for it: { number, color, won }
+		this.landed = false; // its ball lies still
+		this.heldCredits = null; // the credits shown while the ball rolls (what the round paid is told when it lies)
+		this.asked = -1; // the round whose result was asked for
+		this.sending = false;
+		this.timers = { batch: 0, note: 0 };
+		this.hudGame = this.#hudGame();
+		app.now = () => Date.now() + this.offsetMs; // the wheels and balls turn on the server's clock
+		this.#listen();
+		this.ticker = setInterval( () => this.#tick(), TICK_MS );
+	}
+
+	/** Stops listening and asking (the page is left). */
+	destroy() {
+		clearInterval( this.ticker );
+		clearTimeout( this.timers.batch );
+		clearTimeout( this.timers.note );
+		this.listeners.abort();
+	}
+
+	/** What RouletteHud reads of its game (see hudState), told from the terminal. */
+	#hudGame() {
+		const game = this;
+		return {
+			state: {
+				// The bar shows the coins less the bet; the server's credits are already less it.
+				get credits() {
+					return game.#credits() + game.#stake();
+				},
+			},
+			calculateTotalBet: () => this.#stake(),
+			betMultiplier: 1,
+			activeMultiplier: null,
+			removeMode: false,
+			get currentChipValue() {
+				return game.chip;
+			},
+			set currentChipValue( value ) {
+				game.chip = value;
+			},
+			get controlButtons() {
+				return [ { key: 'clear', enabled: game.#open() && game.#stake() > 0 && ! game.sending } ];
+			},
+			get winningDisplayState() {
+				if ( game.round?.phase === 'spinning' && ! game.landed ) {
+					return 'spinning';
+				}
+				return game.landed && game.payout ? 'result' : 'welcome';
+			},
+			get lastWinningNumber() {
+				return game.payout?.number ?? null;
+			},
+			get lastWonCredits() {
+				return game.payout?.won ?? 0;
+			},
+			get winningHistory() {
+				return game.#history();
+			},
+			getChipColor: chipColour,
+			getNumberColorClass: ( number ) => pocketColour( number, this.table?.wheel ),
+			handleButtonClick: ( key ) => key === 'clear' && this.#clear(),
+			drawRouletteCanvas: () => this.#render(),
+		};
+	}
+
+	#credits() {
+		return this.heldCredits ?? this.table?.bets.credits ?? 0;
+	}
+
+	#stake() {
+		return this.table?.bets.stake ?? 0;
+	}
+
+	#open() {
+		return this.table !== null && this.round !== null && betsOpen( this.round.phase );
+	}
+
+	/** The seat's table's last numbers whose ball lies still by now, newest first. */
+	#history() {
+		const now = this.app.now();
+		const shown = [];
+		for ( const { round_no: roundNo, number } of this.results.get( this.seat ) ?? [] ) {
+			if ( throwMsOf( this.rounds.get( this.seat ), this.clock, roundNo ) + SPIN_MS <= now ) {
+				shown.push( number );
+			}
+		}
+		return shown;
+	}
+
+	#listen() {
+		const { app, link, parts } = this;
+		this.listeners = new AbortController();
+		const { signal } = this.listeners;
+		link.addEventListener( 'state', ( { detail } ) => this.#state( detail ), { signal } );
+		link.addEventListener( 'event', ( { detail } ) => this.#heard( detail ), { signal } );
+		app.root.addEventListener( 'roulette-room:seated', ( { detail } ) => this.#sat( detail.table ), { signal } );
+		app.root.addEventListener( 'roulette-room:stood', () => this.#stood(), { signal } );
+		parts.board.addEventListener( 'click', ( event ) => this.#place( event.target.closest( 'button[data-field]' ) ), { signal } );
+		parts.terminal.addEventListener( 'keydown', ( event ) => {
+			if ( event.key === 'Escape' ) {
+				app.player.stand();
+			}
+		}, { signal } );
+	}
+
+	/** GET state: the clock, every table's round and last numbers, and for the seat's table everybody's chips. */
+	#state( state ) {
+		const clock = readClock( state?.clock );
+		if ( ! clock || ! Number.isFinite( state.now_ms ) || ! Array.isArray( state.tables ) ) {
+			console.warn( '[Roulette room] a state without a clock or tables:', state );
+			return;
+		}
+		this.clock = clock;
+		this.offsetMs = state.now_ms - Date.now();
+		if ( Array.isArray( state.limits?.chips ) && state.limits.chips.length > 0 ) {
+			this.chips = state.limits.chips.filter( Number.isInteger );
+		}
+		for ( const table of state.tables ) {
+			if ( ! TABLES.some( ( { key } ) => key === table.key ) || ! Number.isInteger( table.round_no ) || ! Number.isFinite( table.starts_ms ) ) {
+				continue;
+			}
+			this.rounds.set( table.key, { round_no: table.round_no, starts_ms: table.starts_ms } );
+			const results = ( Array.isArray( table.results ) ? table.results : [] ).filter( ( result ) => Number.isInteger( result?.round_no ) && typeof result.number === 'string' );
+			this.results.set( table.key, results.slice( 0, HISTORY ) );
+			if ( results.length > 0 ) {
+				this.#spin( table.key, results[ 0 ] );
+			}
+		}
+		// Seated before the first state came (or in another window): the terminal opens now.
+		if ( this.seat && ! this.table ) {
+			this.#openTerminal();
+		}
+		this.table?.bets.state( state );
+		this.#tick();
+		this.#render();
+	}
+
+	/** An event of the hall: a number that was thrown, or chips at the seat's table. */
+	#heard( event ) {
+		if ( event.e === 'result' ) {
+			this.#result( event );
+		} else if ( ( event.e === 'bets' || event.e === 'clear' ) && this.table ) {
+			this.table.bets.hear( event );
+			this.#render();
+		}
+	}
+
+	/** A round's number is known: it is kept with the table's last numbers, and its ball is thrown on every page alike. */
+	#result( result ) {
+		if ( ! this.rounds.has( result?.table ) || ! Number.isInteger( result.round_no ) || typeof result.number !== 'string' ) {
+			return;
+		}
+		const results = this.results.get( result.table ) ?? [];
+		if ( results.some( ( known ) => known.round_no === result.round_no ) ) {
+			return;
+		}
+		results.push( { round_no: result.round_no, number: result.number, color: result.color } );
+		results.sort( ( a, b ) => b.round_no - a.round_no );
+		this.results.set( result.table, results.slice( 0, HISTORY ) );
+		if ( results[ 0 ].round_no === result.round_no ) {
+			this.#spin( result.table, result );
+		}
+	}
+
+	/** The ball of a table's round, from the moment it was thrown: one that is over by now simply lies in its pocket. */
+	#spin( key, { round_no: roundNo, number } ) {
+		const atMs = throwMsOf( this.rounds.get( key ), this.clock, roundNo );
+		const index = TABLES.findIndex( ( table ) => table.key === key );
+		const running = this.app.spins[ index ];
+		if ( running?.atMs !== atMs || running.number !== number ) {
+			this.app.spinTo( key, number, atMs );
+		}
+	}
+
+	#sat( key ) {
+		this.seat = key;
+		if ( this.clock ) {
+			this.#openTerminal();
+			this.link.refresh(); // the chips on this table, mine among them
+		}
+	}
+
+	/** The terminal of the seat's table, with its layout built; the state fills it. */
+	#openTerminal() {
+		const { parts, app } = this;
+		const place = TABLES.find( ( { key } ) => key === this.seat );
+		if ( ! place ) {
+			return;
+		}
+		const fields = boardFields( place.wheel, app.wheels[ place.wheel ] );
+		this.table = { wheel: place.wheel, fields, buttons: new Map(), bets: new TableBets( place.key, this.id ), batch: new BetBatch() };
+		Object.assign( this, { round: null, payout: null, landed: false, heldCredits: null, asked: -1 } );
+		if ( ! this.hud ) {
+			document.head.append( element( 'style', '', HUD_STYLE ) );
+			this.chip = this.chips.includes( 10 ) ? 10 : this.chips[ 0 ] ?? 0;
+			this.hud = new RouletteHud( this.hudGame, parts.terminal, this.chips, null, [ 'clear' ] );
+		}
+		parts.title.textContent = `${ place.name }: your terminal`;
+		parts.board.dataset.wheel = place.wheel;
+		parts.board.replaceChildren( parts.board.querySelector( 'legend' ), ...GROUPS.map( ( group ) => this.#group( group, fields.filter( ( field ) => field.group === group ) ) ).filter( Boolean ) );
+		parts.terminal.hidden = false;
+		this.#tick();
+		this.#render();
+	}
+
+	/** One part of the layout with its fields as buttons; nothing for a part this table does not have. */
+	#group( group, fields ) {
+		if ( fields.length === 0 ) {
+			return null;
+		}
+		const box = element( 'div', `room-board__${ group }` );
+		for ( const field of fields ) {
+			const button = Object.assign( element( 'button', 'room-board__field' ), { type: 'button' } );
+			button.dataset.field = field.key;
+			button.dataset.colour = field.colour;
+			const mine = element( 'span', 'room-board__chip' );
+			const others = element( 'span', 'room-board__chip room-board__chip--others' );
+			button.append( element( 'span', 'room-board__label', field.label ), others, mine );
+			this.table.buttons.set( field.key, { button, mine, others, shown: '' } );
+			box.append( button );
+		}
+		return box;
+	}
+
+	/** Standing up closes the terminal. The bets stay on the table (the server's rule), and the player is told so. */
+	#stood() {
+		const { parts, app } = this;
+		const staked = this.#stake() > 0;
+		clearTimeout( this.timers.batch );
+		if ( parts.terminal.contains( document.activeElement ) ) {
+			app.canvas.focus();
+		}
+		parts.terminal.hidden = true;
+		this.seat = null;
+		this.table = null;
+		this.round = null;
+		clearTimeout( this.timers.note );
+		parts.note.textContent = staked ? 'You stood up. Your bets stay on the table and are settled with the round; they cannot be taken back now.' : '';
+		this.timers.note = setTimeout( () => {
+			parts.note.textContent = '';
+		}, NOTE_MS );
+	}
+
+	/** A click on a field: one chip more on it, sent with the others of this moment. */
+	#place( button ) {
+		const field = button && this.table?.fields.find( ( { key } ) => key === button.dataset.field );
+		if ( ! field || ! this.#open() || this.chip <= 0 ) {
+			return;
+		}
+		this.table.batch.add( field, this.chip );
+		clearTimeout( this.timers.batch );
+		this.timers.batch = setTimeout( () => this.#send(), BATCH_MS );
+	}
+
+	/** Sends the chips clicked so far. Only what the server answers is shown; a refusal is said in its own words. */
+	async #send() {
+		const { table } = this;
+		if ( ! table || this.sending || table.batch.size === 0 ) {
+			return; // one request at a time: the chips clicked meanwhile go when it has answered
+		}
+		this.sending = true;
+		try {
+			table.bets.placed( await this.link.bets( this.seat, table.batch.take() ) );
+		} catch ( error ) {
+			console.warn( '[Roulette room] the bet was refused:', error );
+			table.batch.clear(); // nothing of the request was placed; what was clicked after it belongs to the same try
+			this.hud.say( refusal( error ) );
+			if ( error.status === 403 ) {
+				this.link.refresh(); // the seat is gone: the state says so, and the player's figure stands up
+			}
+		} finally {
+			this.sending = false;
+		}
+		this.#render();
+		if ( this.table === table && table.batch.size > 0 ) {
+			this.#send();
+		}
+	}
+
+	async #clear() {
+		const { table } = this;
+		if ( ! table || this.sending || ! this.#open() ) {
+			return;
+		}
+		clearTimeout( this.timers.batch );
+		table.batch.clear();
+		this.sending = true;
+		try {
+			table.bets.cleared( await this.link.clear( this.seat ) );
+		} catch ( error ) {
+			console.warn( '[Roulette room] the bets could not be taken back:', error );
+			this.hud.say( refusal( error ) );
+		} finally {
+			this.sending = false;
+		}
+		this.#render();
+	}
+
+	/** Reads the clock: the round at the seat's table, its phase, its line, its result when due. */
+	#tick() {
+		const { table, parts, app } = this;
+		if ( ! table || ! this.clock ) {
+			return;
+		}
+		const now = app.now();
+		const round = roundAt( this.rounds.get( this.seat ), this.clock, now );
+		if ( ! round ) {
+			return;
+		}
+		const before = this.round;
+		this.round = round;
+		if ( before?.roundNo !== round.roundNo ) {
+			// A new round: the table is empty, the board opens.
+			table.bets.round( round.roundNo );
+			table.batch.clear();
+			Object.assign( this, { payout: null, landed: false, heldCredits: null } );
+		}
+		if ( before?.roundNo !== round.roundNo || before.phase !== round.phase ) {
+			this.#phase( round );
+		}
+		const line = roundText( round, now );
+		if ( parts.round.textContent !== line ) {
+			parts.round.textContent = line;
+		}
+		if ( now >= round.throwMs && this.asked !== round.roundNo ) {
+			this.asked = round.roundNo;
+			this.#askResult( this.seat, round.roundNo, RESULT_TRIES );
+		}
+		if ( ! this.landed && this.payout && now >= round.landsMs ) {
+			this.#land();
+		}
+		const pocket = app.ballPocket( this.seat ) ?? '';
+		if ( parts.terminal.dataset.ball !== pocket ) {
+			parts.terminal.dataset.ball = pocket;
+		}
+	}
+
+	/** The round entered a phase: the board is locked or opened, and the change is said aloud once. */
+	#phase( round ) {
+		const { parts } = this;
+		const open = betsOpen( round.phase );
+		parts.terminal.dataset.phase = round.phase;
+		if ( ! open && parts.board.contains( document.activeElement ) ) {
+			parts.terminal.focus(); // a disabled button would drop the keyboard's focus to the page
+		}
+		parts.board.disabled = ! open;
+		if ( SAID[ round.phase ] ) {
+			parts.say.textContent = SAID[ round.phase ];
+		}
+		this.#render();
+	}
+
+	/** Asks what the round threw and paid: the first to ask at the throw also has the server draw the number. */
+	async #askResult( key, roundNo, tries ) {
+		try {
+			const answer = await this.link.result( key, roundNo );
+			this.#result( answer );
+			if ( this.seat !== key || this.round?.roundNo !== roundNo ) {
+				return; // stood up, or the next round already runs
+			}
+			// What the round paid is in the credits already; it is shown when the ball lies.
+			this.heldCredits = this.landed ? null : this.#credits();
+			this.table.bets.paid( answer );
+			this.payout = { number: String( answer.number ), color: answer.color, won: Number.isFinite( answer.won ) ? answer.won : 0 };
+			this.#tick();
+		} catch ( error ) {
+			if ( error.status === 409 && tries > 1 && this.seat === key ) {
+				setTimeout( () => this.#askResult( key, roundNo, tries - 1 ), RESULT_RETRY_MS ); // a moment early by the server's clock
+				return;
+			}
+			console.warn( '[Roulette room] the round\'s result could not be read:', error );
+			if ( this.seat === key ) {
+				this.hud.say( `The result could not be read. ${ refusal( error ) }` );
+				this.link.refresh(); // the credits, at least, as they are now
+			}
+		}
+	}
+
+	/** The ball lies still: the number, its colour and what it paid are told, and the fields that won are marked. */
+	#land() {
+		const { payout, parts } = this;
+		this.landed = true;
+		this.heldCredits = null;
+		const told = [ `${ payout.number }, ${ payout.color }.` ];
+		if ( payout.won > 0 ) {
+			told.push( `You won ${ payout.won }.` );
+		} else if ( this.#stake() > 0 ) {
+			told.push( 'No win this round.' );
+		}
+		told.push( `Your credits: ${ this.#credits() }.` );
+		parts.say.textContent = told.join( ' ' );
+		this.#render();
+	}
+
+	/** Shows the table as it is: every field's chips, the fields that won, and the bars. */
+	#render() {
+		const { table } = this;
+		if ( ! table ) {
+			return;
+		}
+		const chips = table.bets.fields();
+		const won = this.landed && this.payout ? this.payout.number : null;
+		for ( const field of table.fields ) {
+			const part = table.buttons.get( field.key );
+			const { stake = 0, chip = 0, others = 0, othersChip = 0 } = chips.get( field.key ) ?? {};
+			const wins = won !== null && field.covers.includes( won );
+			const shown = `${ stake }|${ chip }|${ others }|${ othersChip }|${ wins }`;
+			if ( shown === part.shown ) {
+				continue;
+			}
+			part.shown = shown;
+			part.mine.hidden = stake === 0;
+			part.mine.textContent = stake === 0 ? '' : String( stake );
+			part.mine.style.setProperty( '--chip', chipColour( chip ) );
+			part.others.hidden = others === 0;
+			part.others.textContent = others === 0 ? '' : String( others );
+			part.others.style.setProperty( '--chip', chipColour( othersChip ) );
+			part.button.toggleAttribute( 'data-won', wins );
+			const named = [ capital( field.name ) ];
+			if ( stake > 0 ) {
+				named.push( `your stake ${ stake }` );
+			}
+			if ( others > 0 ) {
+				named.push( `${ others } chip${ others === 1 ? '' : 's' } of other players` );
+			}
+			if ( wins ) {
+				named.push( 'won' );
+			}
+			part.button.setAttribute( 'aria-label', named.join( ', ' ) );
+		}
+		this.hud.update();
+	}
+}

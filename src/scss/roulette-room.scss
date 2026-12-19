@@ -315,3 +315,318 @@ body {
 		cursor: pointer;
 	}
 }
+
+// Seated, the terminal has the lower part of the window: what is for walking gives way to it.
+.roulette-room[data-seated] {
+	.roulette-room__views,
+	.roulette-room__stick,
+	.roulette-room__about {
+		display: none;
+	}
+}
+
+// The betting terminal of the table one sits at (src/room/RoomGame.js), over the view from the seat: the roulette's
+// own bars (RouletteHud; their look is src/space/hudStyle.js) round the layout of the table's wheel. Like the
+// roulette's tables it is felt, wood and gold, not the site's glass: these are its colours.
+.room-terminal {
+	--gold: #d4af37;
+	--wood: linear-gradient(180deg, #3b2210, #22130a);
+	--felt: #0a3d0a;
+	--cream: #fdf8e8;
+	--win: #ffd700;
+	--info-height: 52px;
+
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	grid-row: 2 / 4;
+	grid-column: 1;
+	place-self: end center;
+	box-sizing: border-box;
+	width: min(100% - 16px, 1040px);
+	max-height: min(100%, max(58vh, 300px));
+	margin-bottom: calc(8px + env(safe-area-inset-bottom));
+	overflow: hidden auto;
+	border: 2px solid var(--gold);
+	border-radius: 14px;
+	background: var(--felt);
+	color: var(--cream);
+	font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	pointer-events: auto;
+
+	&:focus-visible {
+		outline-offset: -4px;
+	}
+
+	// The bars are placed by the terminal: the info on top, the chips at the bottom (the tab order is the same).
+	.hud-info {
+		position: static;
+		flex-wrap: wrap;
+		order: 0;
+		gap: 6px 14px;
+		height: auto;
+		min-height: var(--info-height);
+		padding-left: 12px;
+	}
+
+	.hud-history {
+		flex-basis: 120px;
+	}
+
+	.hud-message {
+		flex-basis: 100%;
+		order: 5;
+		margin: 0 8px 6px 0;
+
+		&:empty {
+			display: none;
+		}
+	}
+
+	.hud-win {
+		margin-left: auto;
+	}
+
+	.hud-win-number {
+		font-size: 28px;
+	}
+
+	.hud-controls {
+		position: static;
+		order: 4;
+		gap: 8px 14px;
+		min-height: 0;
+		padding: 8px;
+	}
+
+	.hud-chips {
+		flex-wrap: wrap;
+		justify-content: center;
+	}
+
+	.hud-chip {
+		width: 40px;
+		height: 40px;
+		border: 2px dashed var(--cream);
+	}
+
+	.hud-button {
+		height: 40px;
+	}
+
+	&__title {
+		order: 1;
+		margin: 8px 12px 0;
+		color: var(--gold);
+		font-size: 0.72rem;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	// Where the round is: the time left to bet, the warning, the lock.
+	&__round {
+		order: 2;
+		min-height: 1.5em; // its room is kept, so that the layout does not move when the line comes
+		margin: 0 12px 4px;
+		font-size: 1.15rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	&[data-phase="warning"] &__round,
+	&[data-phase="locked"] &__round {
+		color: var(--win);
+	}
+
+	// Said aloud when the round changes; the eye reads the line above and the winning number.
+	&__say {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
+// The layout. On a narrow screen the table stands upright, three numbers a row; from 760px it lies as on a real
+// table: the zeros at its head, twelve columns of three with 1 at the bottom, "2 to 1" at its foot.
+.room-board {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	order: 3;
+	gap: 4px;
+	min-width: 0;
+	margin: 0;
+	padding: 0 8px 8px;
+	border: 0;
+
+	&:disabled {
+		opacity: 0.55;
+	}
+
+	&__legend {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	&__zones,
+	&__zeros,
+	&__numbers,
+	&__columns,
+	&__dozens,
+	&__chances {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 2px;
+	}
+
+	&__zones {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	&__zeros {
+		grid-auto-columns: minmax(0, 1fr);
+		grid-auto-flow: column;
+		grid-template-columns: none;
+	}
+
+	&__field {
+		position: relative;
+		min-width: 0;
+		min-height: 34px;
+		padding: 0 2px;
+		border: 1px solid color-mix(in srgb, var(--gold) 70%, transparent);
+		border-radius: 3px;
+		background: transparent;
+		color: var(--cream);
+		font: inherit;
+		font-size: 0.9rem;
+		font-weight: 700;
+		cursor: pointer;
+
+		&:hover:not(:disabled) {
+			filter: brightness(1.25);
+		}
+
+		&:focus-visible {
+			z-index: 1;
+			outline: 2px solid var(--win);
+			outline-offset: 1px;
+		}
+
+		&:disabled {
+			cursor: not-allowed;
+		}
+
+		// The field the ball chose, and every field that won with it.
+		&[data-won] {
+			z-index: 1;
+			outline: 3px solid var(--win);
+			outline-offset: -1px;
+			box-shadow: 0 0 14px var(--win);
+		}
+	}
+
+	// A chip on a field: mine at its right with what I staked there, the other players' at its left, smaller, with
+	// how many chips they have there.
+	&__chip {
+		position: absolute;
+		top: 50%;
+		right: 2px;
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		min-width: 24px;
+		height: 24px;
+		padding: 0 2px;
+		transform: translateY(-50%);
+		border: 2px dashed var(--cream);
+		border-radius: 12px;
+		background: var(--chip);
+		box-shadow: 0 1px 3px rgb(0 0 0 / 60%);
+		color: #111;
+		font-size: 0.66rem;
+		font-weight: 800;
+		line-height: 1;
+		text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+
+		&--others {
+			right: auto;
+			left: 2px;
+			min-width: 18px;
+			height: 18px;
+			border: 1px solid var(--cream);
+			font-size: 0.6rem;
+			opacity: 0.9;
+		}
+	}
+
+	@media (width >= 760px) {
+		grid-template-areas:
+			"zones zones zones"
+			"zeros numbers columns"
+			". dozens ."
+			". chances .";
+		grid-template-columns: minmax(48px, 1fr) minmax(0, 12fr) minmax(56px, 1fr);
+
+		&__zones {
+			grid-area: zones;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+
+		&__zeros {
+			grid-area: zeros;
+			grid-auto-flow: row;
+		}
+
+		// Filled column by column from the bottom: 1, 2, 3, then 4, 5, 6 beside them.
+		&__numbers {
+			display: flex;
+			flex-flow: column-reverse wrap;
+			grid-area: numbers;
+			gap: 0;
+			height: 132px;
+		}
+
+		&__numbers &__field {
+			flex: 0 0 33.34%;
+			width: 8.333%;
+			min-height: 0;
+		}
+
+		&[data-wheel="mini"] &__numbers &__field {
+			width: 25%;
+		}
+
+		&__columns {
+			display: flex;
+			flex-direction: column-reverse;
+			grid-area: columns;
+		}
+
+		&__columns &__field {
+			flex: 1;
+		}
+
+		&__dozens {
+			grid-area: dozens;
+		}
+
+		&__chances {
+			grid-area: chances;
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
+
+		&__field {
+			min-height: 40px;
+		}
+	}
+}

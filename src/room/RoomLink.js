@@ -1,6 +1,7 @@
 // The hall of roulettes' line to its server (docs/roulette-room.md): the live stream of events first, then the
 // state (and the state again whenever the stream comes back, because the stream replays nothing), and what a player
-// asks for: to sit, to stand, to tell where they walk. It tells the page with events of its own:
+// asks for: to sit, to stand, to tell where they walk, to bet and to hear what a round threw. It tells the page with
+// events of its own:
 //   'state'   detail: what GET state answered
 //   'event'   detail: one event of the hall (pos, sit, stand, bets, clear, result)
 //   'offline' detail: { status }: the stream was refused (401 not logged in, 409 the hall is full, 503 no live hub,
@@ -98,6 +99,21 @@ export class RoomLink extends EventTarget {
 	/** Tells where the figure is: answers { ok, seated }. */
 	move( x, z, dir, figure ) {
 		return this.#send( 'POST', '/move', { x, z, dir, figure } );
+	}
+
+	/** Places chips at the table one sits at: answers { round_no, credits, stake, bets }, or throws the refusal. */
+	bets( table, bets ) {
+		return this.#send( 'POST', '/bets', { table, bets } );
+	}
+
+	/** Takes one's chips of the running round back: answers { round_no, credits, refunded }. */
+	clear( table ) {
+		return this.#send( 'POST', '/bets/clear', { table } );
+	}
+
+	/** What a round threw and paid: answers { table, round_no, number, color, won, credits }; 409 before the throw. */
+	result( table, round ) {
+		return this.#send( 'GET', `/result?table=${ encodeURIComponent( table ) }&round=${ encodeURIComponent( round ) }` );
 	}
 
 	#tell( name, detail ) {

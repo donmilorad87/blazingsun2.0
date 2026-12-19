@@ -4,7 +4,9 @@
 // The roulette follows the cabinets the hall is modelled on: an octagon of red-brown wood with brass strips and a
 // brass footrest, eight sloping black terminals with the layout, an orange-wood ring round the wheel, a glass dome.
 import { BODY, SLOPE, TURRET, ballMesh, cross, lathe, normalize, turned } from '../space/shapes3d.js';
+import { BALL_RADIUS } from '../space/BallPhysics.js';
 import { HALL, SEATS_PER_TABLE, STOOL, TABLE } from './roomData.js';
+import { BALL_SCALE } from './roomWheel.js';
 
 export const STRIDE = 12;
 export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, picture: 4, light: 5, screen: 6, leather: 7, glass: 8 } );
@@ -277,6 +279,13 @@ export function domeMesh() {
 	} );
 	const mesh = empty();
 	shaped( mesh, lathe( profile, null, 48 ), made( [ 1, 1, 1 ], KIND.glass ) );
+	return mesh;
+}
+
+/** The roulette's ball, round 0, 0, 0: ivory, as large as a wheel of this hall needs it (roomWheel's BALL_SCALE). */
+export function ballShape() {
+	const mesh = empty();
+	shaped( mesh, ballMesh( 8, 12 ), made( [ 0.96, 0.95, 0.9 ], KIND.leather ), { scale: BALL_RADIUS * BALL_SCALE * TABLE.wheelScale } );
 	return mesh;
 }
 

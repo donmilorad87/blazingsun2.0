@@ -5,13 +5,15 @@
 import { FreeCamera } from './FreeCamera.js';
 import { RoomPlayer } from './RoomPlayer.js';
 import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
-import { TABLES } from './roomData.js';
 import { drawAtlas } from './roomTextures.js';
-import { SPIN_MS, pocketAngle, wheelTurn } from './roomWheel.js';
+import { TABLE, TABLES } from './roomData.js';
+import { RoomGame } from './RoomGame.js';
+import { SPIN_MS, ballAt, pocketAngle, pocketUnder, wheelTurn } from './roomWheel.js';
 
 const TURN = Math.PI * 2;
 const MAX_PIXEL_RATIO = 1.5; // sharper costs more than it shows
 const LOOK = 0.004; // radians a dragged pixel
+const BALL = [ 0, 0, 0 ]; // ballAt() writes here: angle, radius, height
 const HALL_VIEW = { name: 'hall', label: 'Whole hall', position: [ 0, 4.6, 15.2 ], yaw: 0, pitch: -0.3 };
 // What a key does: which way of FreeCamera.move() it pushes, and how.
 const KEYS = {
@@ -48,16 +50,19 @@ export class RoomApp {
 		this.keys = { forward: 0, right: 0, up: 0, turn: 0 };
 		this.spins = TABLES.map( () => null );
 		this.turns = new Float32Array( TABLES.length );
+		this.balls = new Float32Array( TABLES.length * 4 ); // each table's ball for the renderer: x, y, z, whether there is one
 		this.frame = 0;
 		this.lastMs = 0;
 		this.drawn = false;
 		this.#buildViews();
 		this.atlas = drawAtlas( wheels );
 		this.player = null; // the account's figure in the hall; visitors fly the camera freely
+		this.game = null; // the rounds and, for a seated player, the betting terminal
 		if ( this.#startRenderer() ) {
 			const id = Number( root.dataset.userId );
 			if ( Number.isInteger( id ) && id > 0 ) {
 				this.player = new RoomPlayer( this, id );
+				this.game = new RoomGame( this, id );
 			}
 			this.#listen();
 			this.#resize();
@@ -84,6 +89,21 @@ export class RoomApp {
 		return this.spins[ table.index ];
 	}
 
+	/**
+	 * The pocket a table's ball lies in, once its spin is over; null while it rolls, or when there is no ball.
+	 *
+	 * @param {string} tableKey
+	 */
+	ballPocket( tableKey ) {
+		const table = TABLES.find( ( { key } ) => key === tableKey );
+		const spin = table ? this.spins[ table.index ] : null;
+		const now = this.now();
+		if ( ! spin || now < spin.endMs || ! ballAt( BALL, now, spin ) ) {
+			return null;
+		}
+		return pocketUnder( this.wheels[ table.wheel ], BALL[ 0 ] - wheelTurn( now, spin ) );
+	}
+
 	/** Flies to a view by its name (hall, or a table's key); a player's figure is put there instead. */
 	view( name ) {
 		const view = VIEWS.find( ( candidate ) => candidate.name === name );
@@ -104,6 +124,7 @@ export class RoomApp {
 	/** Stops drawing and listening (the page is left). */
 	destroy() {
 		cancelAnimationFrame( this.frame );
+		this.game?.destroy();
 		this.player?.destroy();
 		this.observer?.disconnect();
 		this.listeners?.abort();
@@ -210,6 +231,21 @@ export class RoomApp {
 		}
 	}
 
+	/** Where a table's ball is in the hall now, for the renderer; the wheel is drawn turned by `turn`. */
+	#placeBall( index, now, turn ) {
+		const { balls, spins } = this;
+		const spin = spins[ index ];
+		balls[ index * 4 + 3 ] = ballAt( BALL, now, spin ) ? 1 : 0;
+		if ( balls[ index * 4 + 3 ] === 0 ) {
+			return;
+		}
+		// On the wheel as it is drawn: a wheel that stands still (asked for calm, after its spin) holds its ball still.
+		const angle = BALL[ 0 ] - wheelTurn( now, spin ) + turn;
+		balls[ index * 4 ] = TABLES[ index ].x + Math.cos( angle ) * BALL[ 1 ] * TABLE.wheelScale;
+		balls[ index * 4 + 1 ] = TABLE.wheelY + BALL[ 2 ] * TABLE.wheelScale;
+		balls[ index * 4 + 2 ] = TABLES[ index ].z + Math.sin( angle ) * BALL[ 1 ] * TABLE.wheelScale;
+	}
+
 	#tick = ( ms ) => {
 		const { camera, canvas, spins, turns } = this;
 		const seconds = Math.min( 0.1, ( ms - ( this.lastMs || ms ) ) / 1000 );
@@ -225,10 +261,11 @@ export class RoomApp {
 			// Asked for calm, a wheel stands still unless it is being spun.
 			const spinning = spins[ index ] !== null && now < spins[ index ].endMs;
 			turns[ index ] = this.calm && ! spinning ? 0 : wheelTurn( now, spins[ index ] ) % TURN;
+			this.#placeBall( index, now, turns[ index ] );
 		}
 		const matrix = camera.viewProjection( canvas.width / canvas.height );
 		this.player?.names( matrix, this.width, this.height );
-		this.renderer.render( matrix, camera.position, turns, this.player ? this.player.count : 0 );
+		this.renderer.render( matrix, camera.position, turns, this.player ? this.player.count : 0, this.balls );
 		if ( ! this.drawn ) {
 			this.drawn = true;
 			this.onFirstFrame();

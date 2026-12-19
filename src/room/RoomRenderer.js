@@ -3,7 +3,7 @@
 // more (their vertices are written anew for every picture: `crowd`), and last the tables' glass domes.
 // What a surface is made of comes with its vertices (KIND), so nothing is switched between the draw calls but a
 // table's place, its wheel's turn and its strip of the atlas of pictures.
-import { ATLAS, CEILING_GRID, KIND, STRIDE, domeMesh, hallMesh, tableMesh, wheelMesh } from './roomGeometry.js';
+import { ATLAS, CEILING_GRID, KIND, STRIDE, ballShape, domeMesh, hallMesh, tableMesh, wheelMesh } from './roomGeometry.js';
 import { HALL, TABLE, TABLES } from './roomData.js';
 import { FIGURE_INDICES, FIGURE_MESHES, FIGURE_VERTICES } from './roomFigure.js';
 import { MAX_PEOPLE } from './RoomPeople.js';
@@ -166,7 +166,7 @@ export class RoomRenderer {
 		this.program = this.#program();
 		gl.useProgram( this.program );
 		const { hall, table, wheel, dome } = { hall: hallMesh(), table: tableMesh(), wheel: wheelMesh(), dome: domeMesh() };
-		this.shapes = { hall: this.#shape( hall ), table: this.#shape( table ), wheel: this.#shape( wheel ), dome: this.#shape( dome ) };
+		this.shapes = { hall: this.#shape( hall ), table: this.#shape( table ), wheel: this.#shape( wheel ), dome: this.#shape( dome ), ball: this.#shape( ballShape() ) };
 		// Everybody's vertices: whoever places the people writes them here (roomFigure's poseFigure) before a picture.
 		this.crowd = new Float32Array( CROWD * FIGURE_VERTICES * STRIDE );
 		this.shapes.crowd = this.#crowd();
@@ -192,8 +192,9 @@ export class RoomRenderer {
 	 * @param {number[]} eye where the camera is
 	 * @param {Float32Array} turns how far each table's wheel has turned (radians)
 	 * @param {number} [people] how many people are written into `crowd`
+	 * @param {Float32Array|null} [balls] for each table its ball: x, y, z in the hall and whether there is one (1 or 0)
 	 */
-	render( viewProjection, eye, turns, people = 0 ) {
+	render( viewProjection, eye, turns, people = 0, balls = null ) {
 		const { gl, canvas, uniforms, shapes } = this;
 		gl.viewport( 0, 0, canvas.width, canvas.height );
 		gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
@@ -203,6 +204,9 @@ export class RoomRenderer {
 		for ( let index = 0; index < TABLES.length; index++ ) {
 			this.#draw( shapes.table, TABLES[ index ].x, TABLES[ index ].z, 0, index );
 			this.#draw( shapes.wheel, TABLES[ index ].x, TABLES[ index ].z, turns[ index ], index );
+			if ( balls && balls[ index * 4 + 3 ] > 0 ) {
+				this.#draw( shapes.ball, balls[ index * 4 ], balls[ index * 4 + 2 ], 0, index, balls[ index * 4 + 1 ] );
+			}
 		}
 		if ( people > 0 ) {
 			this.#people( Math.min( people, CROWD ) );
@@ -216,9 +220,9 @@ export class RoomRenderer {
 		gl.disable( gl.BLEND );
 	}
 
-	#draw( shape, x, z, turn, strip ) {
+	#draw( shape, x, z, turn, strip, y = 0 ) {
 		const { gl, uniforms } = this;
-		gl.uniform3f( uniforms.uPlace, x, 0, z );
+		gl.uniform3f( uniforms.uPlace, x, y, z );
 		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
 		gl.uniform1f( uniforms.uUvShift, strip * ATLAS.strip / ATLAS.size );
 		gl.bindBuffer( gl.ARRAY_BUFFER, shape.vertices );
