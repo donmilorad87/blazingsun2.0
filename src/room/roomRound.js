@@ -1,0 +1,93 @@
+// The round of a table of the hall of roulettes, told from the clock alone (docs/roulette-room.md): the server says
+// once when a table's round started and how long each part lasts (GET state: `starts_ms`, `clock`), and from then on
+// the page knows by itself which round runs and where it is, for as long as it likes. The clock it is asked with
+// is the server's: the page's own plus the offset it measured from `now_ms`.
+
+export const PHASES = Object.freeze( [ 'betting', 'warning', 'locked', 'spinning', 'result' ] );
+
+/**
+ * The lengths of a round as GET state gives them, in seconds; null when they are not ones a round can be told by.
+ *
+ * @param {*} raw state.clock
+ * @return {{bet: number, warning: number, lock: number, spin: number, rest: number, cycle: number}|null}
+ */
+export function readClock( raw ) {
+	if ( ! raw || typeof raw !== 'object' ) {
+		return null;
+	}
+	const { bet, warning, lock, spin, rest, cycle } = raw;
+	const sound = [ bet, warning, lock, spin, rest, cycle ].every( ( seconds ) => Number.isFinite( seconds ) && seconds > 0 );
+	return sound && warning < lock && lock < bet && bet + spin + rest === cycle ? { bet, warning, lock, spin, rest, cycle } : null;
+}
+
+/**
+ * The round a table plays at a moment, and where in it that moment is.
+ *
+ * @param {{round_no: number, starts_ms: number}} table a table of GET state: any round of it and when that one started
+ * @param {Object} clock readClock()'s
+ * @param {number} nowMs the server's clock
+ * @return {{roundNo: number, phase: string, startsMs: number, lockMs: number, throwMs: number, landsMs: number, endsMs: number}|null}
+ *   null when the table or the moment is not told in numbers
+ */
+export function roundAt( table, clock, nowMs ) {
+	if ( ! table || ! clock || ! Number.isInteger( table.round_no ) || ! Number.isFinite( table.starts_ms ) || ! Number.isFinite( nowMs ) ) {
+		return null;
+	}
+	const cycleMs = clock.cycle * 1000;
+	const later = Math.floor( ( nowMs - table.starts_ms ) / cycleMs ); // whole rounds since the one the server told of
+	const startsMs = table.starts_ms + later * cycleMs;
+	const seconds = ( nowMs - startsMs ) / 1000;
+	let phase = 'result';
+	if ( seconds < clock.warning ) {
+		phase = 'betting';
+	} else if ( seconds < clock.lock ) {
+		phase = 'warning';
+	} else if ( seconds < clock.bet ) {
+		phase = 'locked';
+	} else if ( seconds < clock.bet + clock.spin ) {
+		phase = 'spinning';
+	}
+	const throwMs = startsMs + clock.bet * 1000;
+	return { roundNo: table.round_no + later, phase, startsMs, lockMs: startsMs + clock.lock * 1000, throwMs, landsMs: throwMs + clock.spin * 1000, endsMs: startsMs + cycleMs };
+}
+
+/** When the ball of a round of that table is (or was) thrown; NaN when it cannot be told. */
+export function throwMsOf( table, clock, roundNo ) {
+	if ( ! table || ! clock || ! Number.isInteger( roundNo ) || ! Number.isInteger( table.round_no ) || ! Number.isFinite( table.starts_ms ) ) {
+		return NaN;
+	}
+	return table.starts_ms + ( ( roundNo - table.round_no ) * clock.cycle + clock.bet ) * 1000;
+}
+
+/** Whether chips can be placed and taken back in this part of a round. */
+export const betsOpen = ( phase ) => phase === 'betting' || phase === 'warning';
+
+const wholeSeconds = ( ms ) => Math.max( 1, Math.ceil( ms / 1000 ) );
+const counted = ( seconds ) => `${ seconds } second${ seconds === 1 ? '' : 's' }`;
+
+/**
+ * The line that tells a player where the round is.
+ *
+ * @param {Object} round roundAt()'s
+ * @param {number} nowMs the server's clock
+ */
+export function roundText( round, nowMs ) {
+	if ( ! round ) {
+		return '';
+	}
+	if ( round.phase === 'betting' ) {
+		const left = wholeSeconds( round.lockMs - nowMs );
+		return `Place your bets: ${ Math.floor( left / 60 ) }:${ String( left % 60 ).padStart( 2, '0' ) }`;
+	}
+	if ( round.phase === 'warning' ) {
+		// Counted to the moment the bets close, a second before the throw: "5 seconds" from six seconds before it.
+		return `The ball is thrown in ${ counted( wholeSeconds( round.lockMs - nowMs ) ) }`;
+	}
+	if ( round.phase === 'locked' ) {
+		return 'No more bets';
+	}
+	if ( round.phase === 'spinning' ) {
+		return 'The ball is rolling';
+	}
+	return `Next round in ${ counted( wholeSeconds( round.endsMs - nowMs ) ) }`;
+}

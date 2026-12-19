@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPIN_MS, layoutCells, pocketAngle, pocketColour, wheelTurn } from '../../src/room/roomWheel.js';
+import { SPIN_MS, ballAt, layoutCells, pocketAngle, pocketColour, pocketUnder, wheelTurn } from '../../src/room/roomWheel.js';
 
 // The wheels as RouletteGame.php has them (the page hands them to the hall).
 const MINI = [ '0', '5', '12', '3', '10', '1', '8', '9', '2', '7', '6', '11', '4' ];
@@ -65,4 +65,65 @@ test( 'a wheel turns idly by the clock alone, so every viewer sees it at the sam
 	const extra = ( wheelTurn( 50_000 + SPIN_MS + 5000, spin ) - wheelTurn( 50_000 + SPIN_MS + 5000, null ) ) / ( Math.PI * 2 );
 	assert.ok( extra >= 1 && Math.abs( extra - Math.round( extra ) ) < 1e-9 );
 	assert.equal( wheelTurn( 1000, { atMs: Number.NaN } ), wheelTurn( 1000, null ), 'a broken spin is no spin' );
+} );
+
+// A spin as RoomApp.spinTo() makes it: thrown at a moment of the clock, into the pocket at this angle on the wheel.
+const spinOf = ( order, number, atMs ) => ( { number, atMs, endMs: atMs + SPIN_MS, angle: pocketAngle( order, number ) } );
+const ballOf = ( nowMs, spin ) => {
+	const out = [ 0, 0, 0 ];
+	return ballAt( out, nowMs, spin ) ? out : null;
+};
+
+test( 'the ball of a spin ends in the spin\'s pocket, on every wheel and for every number, and rides with the wheel from then on', () => {
+	for ( const order of [ FRENCH, TRIPLE, MINI ] ) {
+		for ( const number of order ) {
+			const spin = spinOf( order, number, 1_700_000_123_000 );
+			for ( const after of [ SPIN_MS * 0.8, SPIN_MS, SPIN_MS + 1, SPIN_MS + 77_000 ] ) {
+				const now = spin.atMs + after;
+				const [ angle, radius, height ] = ballOf( now, spin );
+				assert.equal( pocketUnder( order, angle - wheelTurn( now, spin ) ), number );
+				assert.equal( radius, 0.6, 'where a ball lies in its pocket' );
+				assert.ok( height < 0.02 && height > -0.05, 'down in the pocket' );
+			}
+		}
+	}
+} );
+
+test( 'thrown, the ball circles under the rim against the wheel; then it comes down', () => {
+	const spin = spinOf( FRENCH, '17', 5_000_000 );
+	const [ startAngle, startRadius, startHeight ] = ballOf( spin.atMs, spin );
+	assert.equal( startRadius, 1.17 );
+	assert.ok( startHeight > 0.275, 'on the track, above the wheel' );
+	const [ laterAngle, laterRadius ] = ballOf( spin.atMs + 1000, spin );
+	assert.ok( laterAngle < startAngle - Math.PI, 'more than half a turn against the wheel in the first second' );
+	assert.equal( laterRadius, 1.17 );
+	assert.ok( wheelTurn( spin.atMs + 1000, spin ) > wheelTurn( spin.atMs, spin ), 'while the wheel turns the other way' );
+	const radii = [ 0, 4, 8, 10, 12, 14, 16, 20 ].map( ( seconds ) => ballOf( spin.atMs + seconds * 1000, spin )[ 1 ] );
+	assert.deepEqual( radii, [ ...radii ].sort( ( a, b ) => b - a ), 'never back up the slope' );
+	assert.ok( radii[ 3 ] < 1.17 && radii[ 3 ] > 0.6, 'half way through the spin it is on its way down' );
+} );
+
+test( 'the ball\'s way has no jumps, and a page that opens in the middle of a spin shows the same ball', () => {
+	const spin = spinOf( TRIPLE, '000', 9_000_000 );
+	let before = ballOf( spin.atMs, spin );
+	for ( let ms = 16; ms <= SPIN_MS + 2000; ms += 16 ) {
+		const ball = ballOf( spin.atMs + ms, spin );
+		assert.ok( Math.abs( ball[ 0 ] - before[ 0 ] ) < 0.4 && Math.abs( ball[ 1 ] - before[ 1 ] ) < 0.01 && Math.abs( ball[ 2 ] - before[ 2 ] ) < 0.02, `a jump at ${ ms } ms` );
+		before = ball;
+	}
+	// Another page, another object for the same spin, asked once in the middle of it: the very same place.
+	const joined = spinOf( TRIPLE, '000', 9_000_000 );
+	assert.deepEqual( ballOf( spin.atMs + 7777, joined ), ballOf( spin.atMs + 7777, spin ) );
+	assert.notDeepEqual( ballOf( spin.atMs + 7777, spinOf( TRIPLE, '00', 9_000_000 ) ), ballOf( spin.atMs + 7777, spin ), 'another number, another way' );
+} );
+
+test( 'no spin, no ball; a pocket is told from an angle on the wheel', () => {
+	assert.equal( ballOf( 5, null ), null );
+	assert.equal( ballOf( 5, { atMs: NaN, angle: 0 } ), null );
+	assert.equal( ballOf( NaN, spinOf( MINI, '5', 0 ) ), null );
+	assert.equal( pocketUnder( MINI, 0 ), '0' );
+	assert.equal( pocketUnder( MINI, -Math.PI * 2 / 13 ), '4' );
+	assert.equal( pocketUnder( MINI, Math.PI * 2 * 5 + Math.PI * 2 / 13 * 1.4 ), '5' );
+	assert.equal( pocketUnder( [], 0 ), null );
+	assert.equal( pocketUnder( MINI, NaN ), null );
 } );
