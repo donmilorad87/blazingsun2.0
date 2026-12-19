@@ -53,12 +53,14 @@ export class FreeCamera {
 	 * @param {number} seconds
 	 */
 	move( { forward, right, up, turn }, seconds ) {
-		if ( ! [ forward, right, up, turn, seconds ].every( Number.isFinite ) || ( forward === 0 && right === 0 && up === 0 && turn === 0 ) ) {
+		// Called on every frame: nothing is allocated here.
+		if ( ! Number.isFinite( forward + right + up + turn + seconds ) || ( forward === 0 && right === 0 && up === 0 && turn === 0 ) ) {
 			return;
 		}
 		this.goal = null;
 		this.yaw += turn * TURN_SPEED * seconds;
-		const [ sin, cos ] = [ Math.sin( this.yaw ), Math.cos( this.yaw ) ];
+		const sin = Math.sin( this.yaw );
+		const cos = Math.cos( this.yaw );
 		const step = WALK_SPEED * seconds;
 		this.#stand( this.position[ 0 ] + ( sin * forward + cos * right ) * step, this.position[ 1 ] + up * step, this.position[ 2 ] + ( sin * right - cos * forward ) * step );
 	}
@@ -89,26 +91,33 @@ export class FreeCamera {
 
 	/** The matrix that brings the hall onto the screen (column-major, as WebGL wants it). */
 	viewProjection( aspect ) {
-		const [ sinYaw, cosYaw, sinPitch, cosPitch ] = [ Math.sin( this.yaw ), Math.cos( this.yaw ), Math.sin( this.pitch ), Math.cos( this.pitch ) ];
-		const [ ex, ey, ez ] = this.position;
-		// The camera's axes: to its right, up, and back from what it looks at.
-		const [ rx, rz ] = [ cosYaw, sinYaw ];
-		const [ bx, by, bz ] = [ -sinYaw * cosPitch, -sinPitch, cosYaw * cosPitch ];
-		const [ ux, uy, uz ] = [ by * rz, bz * rx - bx * rz, -by * rx ];
+		const cosPitch = Math.cos( this.pitch );
+		const ex = this.position[ 0 ];
+		const ey = this.position[ 1 ];
+		const ez = this.position[ 2 ];
+		// The camera's axes: to its right (level), back from what it looks at, and up.
+		const rx = Math.cos( this.yaw );
+		const rz = Math.sin( this.yaw );
+		const bx = -rz * cosPitch;
+		const by = -Math.sin( this.pitch );
+		const bz = rx * cosPitch;
+		const ux = by * rz;
+		const uy = bz * rx - bx * rz;
+		const uz = -by * rx;
+		this.#column( 0, aspect, rx, ux, bx, 0 );
+		this.#column( 4, aspect, 0, uy, by, 0 );
+		this.#column( 8, aspect, rz, uz, bz, 0 );
+		this.#column( 12, aspect, -( rx * ex + rz * ez ), -( ux * ex + uy * ey + uz * ez ), -( bx * ex + by * ey + bz * ez ), 1 );
+		return this.matrix;
+	}
+
+	/** One column of the matrix: a column of the view (what is to the right, up, back; 1 in the last) in perspective. */
+	#column( at, aspect, right, up, back, one ) {
 		const focal = 1 / Math.tan( FreeCamera.FOV / 2 );
-		const depth = ( FreeCamera.FAR + FreeCamera.NEAR ) / ( FreeCamera.NEAR - FreeCamera.FAR );
-		const depthMove = 2 * FreeCamera.FAR * FreeCamera.NEAR / ( FreeCamera.NEAR - FreeCamera.FAR );
-		const m = this.matrix;
-		const column = ( at, right, up, back, one ) => {
-			m[ at ] = focal / aspect * right;
-			m[ at + 1 ] = focal * up;
-			m[ at + 2 ] = depth * back + depthMove * one;
-			m[ at + 3 ] = -back;
-		};
-		column( 0, rx, ux, bx, 0 );
-		column( 4, 0, uy, by, 0 );
-		column( 8, rz, uz, bz, 0 );
-		column( 12, -( rx * ex + rz * ez ), -( ux * ex + uy * ey + uz * ez ), -( bx * ex + by * ey + bz * ez ), 1 );
-		return m;
+		const depth = FreeCamera.NEAR - FreeCamera.FAR;
+		this.matrix[ at ] = focal / aspect * right;
+		this.matrix[ at + 1 ] = focal * up;
+		this.matrix[ at + 2 ] = ( FreeCamera.FAR + FreeCamera.NEAR ) / depth * back + 2 * FreeCamera.FAR * FreeCamera.NEAR / depth * one;
+		this.matrix[ at + 3 ] = -back;
 	}
 }
