@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FreeCamera } from '../../src/room/FreeCamera.js';
+import { HALL } from '../../src/room/roomData.js';
+import { lookAt, multiply, perspective } from '../../src/space/shapes3d.js';
+
+const near = ( a, b, epsilon = 1e-6 ) => Math.abs( a - b ) < epsilon;
+
+test( 'the camera walks where it looks, level with the floor, and turns', () => {
+	const camera = new FreeCamera();
+	camera.place( { position: [ 0, 2, 0 ], yaw: 0, pitch: -0.5 } );
+	camera.move( { forward: 1, right: 0, up: 0, turn: 0 }, 1 );
+	assert.ok( camera.position[ 2 ] < -1 && near( camera.position[ 0 ], 0 ) && near( camera.position[ 1 ], 2 ), 'forward is along -z, not down the slope of its look' );
+	camera.place( { position: [ 0, 2, 0 ], yaw: Math.PI / 2, pitch: 0 } );
+	camera.move( { forward: 1, right: 0, up: 0, turn: 0 }, 1 );
+	assert.ok( camera.position[ 0 ] > 1 && near( camera.position[ 2 ], 0 ), 'a quarter turn right looks along +x' );
+	camera.move( { forward: 0, right: 1, up: 1, turn: 1 }, 0.5 );
+	assert.ok( camera.position[ 2 ] > 0.5 && camera.position[ 1 ] > 2 && camera.yaw > Math.PI / 2 );
+} );
+
+test( 'it stays inside the hall, above the floor and under the ceiling, and cannot look over its own head', () => {
+	const camera = new FreeCamera();
+	camera.place( { position: [ 0, 2, 0 ], yaw: Math.PI / 2, pitch: 0 } );
+	for ( let step = 0; step < 100; step++ ) {
+		camera.move( { forward: 1, right: 1, up: 1, turn: 0 }, 1 );
+	}
+	assert.ok( camera.position[ 0 ] < HALL.maxX && camera.position[ 0 ] > HALL.maxX - 1 );
+	assert.ok( camera.position[ 2 ] < HALL.maxZ && camera.position[ 2 ] > HALL.maxZ - 1 );
+	assert.ok( camera.position[ 1 ] < HALL.height && camera.position[ 1 ] > HALL.height - 1 );
+	camera.move( { forward: 0, right: 0, up: -1, turn: 0 }, 100 );
+	assert.ok( camera.position[ 1 ] > 0 && camera.position[ 1 ] < 1 );
+	camera.lookBy( 0, 10 );
+	assert.ok( camera.pitch < Math.PI / 2 );
+	camera.lookBy( 0, -20 );
+	assert.ok( camera.pitch > -Math.PI / 2 );
+	camera.move( { forward: Number.NaN, right: 0, up: 0, turn: 0 }, 1 );
+	assert.ok( camera.position.every( Number.isFinite ), 'a broken input moves nothing' );
+} );
+
+test( 'it flies to a view in steps and arrives; a step of one\'s own ends the flight', () => {
+	const camera = new FreeCamera();
+	camera.place( { position: [ 0, 2, 0 ], yaw: 3, pitch: 0 } );
+	const view = { position: [ 8, 3, -2 ], yaw: -3, pitch: -0.4 };
+	camera.flyTo( view );
+	camera.step( 0.1 );
+	assert.ok( camera.position[ 0 ] > 0 && camera.position[ 0 ] < 8 );
+	assert.ok( camera.yaw > 3, 'the short way round: on past half a turn, not back through zero' );
+	for ( let step = 0; step < 200; step++ ) {
+		camera.step( 0.05 );
+	}
+	assert.ok( near( camera.position[ 0 ], 8, 1e-3 ) && near( camera.position[ 1 ], 3, 1e-3 ) && near( camera.position[ 2 ], -2, 1e-3 ) );
+	assert.ok( near( Math.sin( camera.yaw ), Math.sin( -3 ), 1e-3 ) && near( camera.pitch, -0.4, 1e-3 ) );
+	camera.flyTo( { position: [ 0, 2, 0 ], yaw: 0, pitch: 0 } );
+	camera.lookBy( 0.1, 0 );
+	const [ x ] = camera.position;
+	camera.step( 1 );
+	assert.equal( camera.position[ 0 ], x );
+} );
+
+test( 'its matrix is the perspective of what it looks at, written into the same array every time', () => {
+	const camera = new FreeCamera();
+	camera.place( { position: [ 3, 2.5, 7 ], yaw: 0.7, pitch: -0.3 } );
+	const matrix = camera.viewProjection( 1.6 );
+	const ahead = [ 3 + Math.sin( 0.7 ) * Math.cos( -0.3 ), 2.5 + Math.sin( -0.3 ), 7 - Math.cos( 0.7 ) * Math.cos( -0.3 ) ];
+	const expected = multiply( perspective( FreeCamera.FOV, 1.6, FreeCamera.NEAR, FreeCamera.FAR ), lookAt( [ 3, 2.5, 7 ], ahead ) );
+	expected.forEach( ( value, index ) => assert.ok( near( matrix[ index ], value, 1e-4 ), `${ index }: ${ matrix[ index ] } / ${ value }` ) );
+	assert.equal( camera.viewProjection( 1 ), matrix );
+} );
