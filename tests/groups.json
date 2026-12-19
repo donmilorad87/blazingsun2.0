@@ -86,8 +86,8 @@
 			"ci": [ "tests/ci/hub-keepalive.test.sh", "tests/ci/start-hub.test.sh", "tests/ci/hub-health.test.sh" ]
 		},
 		"release": {
-			"description": "Release rules: tag matches the version, is newer than every release, is on master",
-			"ci": [ "tests/ci/check-release.test.sh" ]
+			"description": "Release rules: tag matches the version, is newer than every release, is on master; runs on master never cancel each other, one deploy at a time",
+			"ci": [ "tests/ci/check-release.test.sh", "tests/ci/workflow-concurrency.test.sh" ]
 		},
 		"legacy": {
 			"description": "Old projects served by the site: the 2019 Blazing Sun under /legacy/, the 2020 slot machine",

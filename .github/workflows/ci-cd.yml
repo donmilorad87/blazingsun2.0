@@ -38,8 +38,13 @@ on:
         default: all
 
 concurrency:
-  group: ci-cd-${{ github.ref }}
-  # Cancel superseded PR runs; never cancel a running deploy on master.
+  # GitHub keeps only ONE pending run per group and cancels the older pending one, so with a group per ref a third
+  # push to master cancelled the second commit's waiting run and its [test: …] groups were never tested. Every run on
+  # master therefore gets a group of its own (its run id): pushes run side by side and none is cancelled.
+  # Other refs keep one group per ref (a PR, a release tag). Deploys cannot overlap either way: the deploy job
+  # has its own group, deploy-production (tests/ci/workflow-concurrency.test.sh).
+  group: ci-cd-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  # Cancel superseded PR runs; never cancel a running deploy.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
