@@ -289,6 +289,23 @@ export function ballShape() {
 	return mesh;
 }
 
+/**
+ * A mesh's triangles sorted by what they are made of (a triangle is of one material), so that the renderer draws
+ * each material with a program of its own: the indices anew, and for every kind in the mesh its run of them.
+ *
+ * @return {{indices: number[], runs: Object<number, number[]>}} runs: kind => [first index, how many]
+ */
+export function byMaterial( { vertices, indices } ) {
+	const kindOf = ( at ) => vertices[ indices[ at ] * STRIDE + 11 ];
+	const order = Array.from( { length: indices.length / 3 }, ( _, triangle ) => triangle * 3 ).sort( ( a, b ) => kindOf( a ) - kindOf( b ) );
+	const runs = {};
+	order.forEach( ( at, place ) => {
+		runs[ kindOf( at ) ] ??= [ place * 3, 0 ];
+		runs[ kindOf( at ) ][ 1 ] += 3;
+	} );
+	return { indices: order.flatMap( ( at ) => [ indices[ at ], indices[ at + 1 ], indices[ at + 2 ] ] ), runs };
+}
+
 /** How far apart the lit panels of the ceiling are: one over every crossing of this grid (the brass mirrors them). */
 export const CEILING_GRID = 6;
 

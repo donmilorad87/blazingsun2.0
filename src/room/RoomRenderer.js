@@ -1,9 +1,11 @@
-// Draws the hall of roulettes with plain WebGL (2, or 1 where that is all there is), no library: one program, the
-// hall in one draw call, for each of the four tables its cabinet and its turning wheel, everybody in the hall in one
-// more (their vertices are written anew for every picture: `crowd`), and last the tables' glass domes.
-// What a surface is made of comes with its vertices (KIND), so nothing is switched between the draw calls but a
-// table's place, its wheel's turn and its strip of the atlas of pictures.
-import { ATLAS, CEILING_GRID, KIND, STRIDE, ballShape, domeMesh, hallMesh, tableMesh, wheelMesh } from './roomGeometry.js';
+// Draws the hall of roulettes with plain WebGL (2, or 1 where that is all there is), no library. What a surface is
+// made of comes with its vertices (KIND), and every material has a program of its own that works out only what that
+// material shows (NEEDS): the walls and the carpet, most of every picture, need no gleam, no mirrored ceiling and no
+// grain. A picture is drawn material by material: of each the four tables (cabinet, turning wheel, ball), everybody
+// in the hall (their vertices are written anew for every picture: `crowd`) and then the hall behind them, so that
+// what is hidden is not shaded; last the tables' glass domes. Between the draw calls of a material nothing is
+// switched but a table's place, its wheel's turn and its strip of the atlas of pictures.
+import { ATLAS, CEILING_GRID, KIND, STRIDE, ballShape, byMaterial, domeMesh, hallMesh, tableMesh, wheelMesh } from './roomGeometry.js';
 import { HALL, TABLE, TABLES } from './roomData.js';
 import { FIGURE_INDICES, FIGURE_MESHES, FIGURE_VERTICES } from './roomFigure.js';
 import { MAX_PEOPLE } from './RoomPeople.js';
@@ -11,6 +13,26 @@ import { MAX_PEOPLE } from './RoomPeople.js';
 const CROWD = MAX_PEOPLE + 1; // the others and oneself
 
 const number = ( value ) => value.toFixed( 4 ); // a number as GLSL wants it (never "6" for a float)
+
+// What a material's program works out: the lamps' light on it (LAMPS), their gleam (SHINE; GLEAM: the lamp itself,
+// small), the lit ceiling mirrored in it (ABOVE), more of all that at a flat angle (FRESNEL), the floor's shade under
+// the tables (SHADE), its picture from the atlas (PICTURE).
+const NEEDS = Object.freeze( {
+	[ KIND.paint ]: [ 'LAMPS' ],
+	[ KIND.wood ]: [ 'LAMPS', 'SHINE', 'ABOVE', 'FRESNEL' ],
+	[ KIND.brass ]: [ 'LAMPS', 'SHINE', 'ABOVE' ],
+	[ KIND.carpet ]: [ 'LAMPS', 'SHADE' ],
+	[ KIND.picture ]: [ 'LAMPS', 'SHINE', 'ABOVE', 'FRESNEL', 'PICTURE' ],
+	[ KIND.light ]: [ 'PICTURE' ],
+	[ KIND.screen ]: [ 'LAMPS', 'SHINE', 'ABOVE', 'FRESNEL' ],
+	[ KIND.leather ]: [ 'LAMPS', 'SHINE' ],
+	[ KIND.glass ]: [ 'SHINE', 'GLEAM', 'ABOVE', 'FRESNEL' ],
+} );
+// The order the materials that hide what is behind them are drawn in: what stands in front first (the tables), the
+// hall's large and far surfaces last (its walls and ceiling are paint, its floor the carpet). The glass comes after.
+const OPAQUE = Object.freeze( [ KIND.picture, KIND.screen, KIND.leather, KIND.brass, KIND.wood, KIND.paint, KIND.light, KIND.carpet ] );
+const ATTRIBUTES = Object.freeze( [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ] ); // name, size, offset
+const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas' ] );
 
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
@@ -34,12 +56,15 @@ void main() {
 	gl_Position = uViewProjection * vec4(vPosition, 1.0);
 }`;
 
-const FRAGMENT_SHADER = `
+/** The fragment shader of one material: the same lines for all, with what this one does not need left out. */
+const fragmentShader = ( kind ) => `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
+#define KIND ${ kind }
+${ NEEDS[ kind ].map( ( need ) => `#define ${ need }` ).join( '\n' ) }
 uniform sampler2D uAtlas;
 uniform vec3 uEye;
 uniform vec2 uTables[${ TABLES.length }]; // the tables' axes on the floor (x, z)
@@ -82,17 +107,28 @@ vec3 carpet(vec2 at, float far) {
 	return colour * (0.82 + 0.36 * noise(at * 90.0) * exp(-far * 0.15));
 }
 void main() {
-	vec3 normal = normalize(vNormal);
 	vec3 toEye = uEye - vPosition;
 	float far = length(toEye);
+	float alpha = 1.0;
+	vec3 colour;
+#ifdef PICTURE
+	vec3 picture = mix(vec3(1.0), texture2D(uAtlas, max(vUv, 0.0)).rgb, step(0.0, vUv.x));
+#endif
+#if KIND == ${ KIND.light }
+	colour = vPaint.rgb * picture * 1.12;
+#else
+	vec3 normal = normalize(vNormal);
 	toEye /= far;
 	if (dot(normal, toEye) < 0.0) {
 		normal = -normal; // every surface is lit on the side it is seen from
 	}
-	float kind = vPaint.a;
-	vec3 picture = mix(vec3(1.0), texture2D(uAtlas, max(vUv, 0.0)).rgb, step(0.0, vUv.x));
+#ifdef ABOVE
 	vec3 mirrored = reflect(-toEye, normal);
+	float above = ceilingLight(vPosition, mirrored);
+#endif
+#ifdef FRESNEL
 	float fresnel = pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
+#endif
 	// A lamp hangs over every table (the lit underside of its sign); the lit ceiling fills the hall.
 	float lamps = 0.0;
 	float shine = 0.0;
@@ -103,45 +139,50 @@ void main() {
 		float apart = dot(toLamp, toLamp);
 		toLamp *= inversesqrt(apart);
 		float reach = 1.0 / (1.0 + apart * 0.08);
+#ifdef LAMPS
 		lamps += max(dot(normal, toLamp), 0.0) * reach;
+#endif
+#ifdef SHINE
 		float towards = max(dot(normal, normalize(toLamp + toEye)), 0.0);
 		shine += pow(towards, 70.0) * reach;
+#endif
+#ifdef GLEAM
 		gleam += pow(towards, 900.0) * reach; // the lamp itself, small, in clear glass
+#endif
+#ifdef SHADE
 		// The floor is darker under a table and its stools.
 		shade *= mix(0.4, 1.0, smoothstep(1.2, 2.9, distance(vPosition.xz, uTables[table])));
+#endif
 	}
 	vec3 light = vec3(0.27, 0.23, 0.21) + vec3(1.0, 0.9, 0.74) * lamps * 1.55 + vec3(0.85, 0.8, 0.76) * (0.5 + 0.5 * normal.y) * 0.6;
-	float above = ceilingLight(vPosition, mirrored);
-	vec3 colour = vPaint.rgb * light;
-	float alpha = 1.0;
-	if (kind > ${ KIND.glass - 0.5 }) {
-		// Clear glass: seen through, but for what it mirrors (most at its edge) and the lamps' gleam.
-		float glint = fresnel * 0.45 + above * (0.2 + fresnel) + shine * 0.12 + gleam * 1.5;
-		alpha = clamp(0.08 + glint, 0.0, 0.95);
-		colour = vec3(0.92, 0.96, 1.0) * (0.3 + glint);
-	} else if (kind > ${ KIND.leather - 0.5 }) {
-		colour *= 0.85 + 0.3 * noise(vPosition.xz * 140.0 + vPosition.y * 90.0);
-		colour += vec3(0.9, 0.85, 0.8) * shine * 0.35;
-	} else if (kind > ${ KIND.screen - 0.5 }) {
-		// Black glass: its own faint glow, and the ceiling in it.
-		colour = vPaint.rgb * (0.6 + 0.4 * light) + vec3(0.95, 0.9, 0.85) * (above * (0.1 + fresnel) + shine * 0.7) + fresnel * 0.05;
-	} else if (kind > ${ KIND.light - 0.5 }) {
-		colour = vPaint.rgb * picture * 1.12;
-	} else if (kind > ${ KIND.picture - 0.5 }) {
-		colour = picture * (0.25 + 0.75 * light) + vec3(1.0, 0.95, 0.85) * (shine * 0.3 + above * fresnel * 0.5);
-	} else if (kind > ${ KIND.carpet - 0.5 }) {
-		colour = carpet(vPosition.xz, far) * light * shade;
-	} else if (kind > ${ KIND.brass - 0.5 }) {
-		// Polished brass mirrors the hall: the dark of it, the glow towards the ceiling and the ceiling's lit panels.
-		vec3 hall = vec3(0.2, 0.16, 0.12) + vec3(0.3) * smoothstep(-0.4, 0.7, mirrored.y) + vec3(1.5) * above;
-		colour = vPaint.rgb * hall * (0.55 + 0.45 * light) + vec3(1.0, 0.9, 0.7) * shine * 1.4;
-	} else if (kind > ${ KIND.wood - 0.5 }) {
-		// Lacquered wood: a grain along the piece, a gleam, and a little of the ceiling in the lacquer.
-		float grain = noise(vec2(dot(vPosition, vec3(37.0, 53.0, 41.0)), dot(vPosition, vec3(2.3, -1.7, 2.9))));
-		float bands = noise(vec2(dot(vPosition, vec3(5.0, 7.0, 6.0)), dot(vPosition, vec3(0.7, 0.4, -0.6))));
-		colour *= 0.7 + 0.3 * grain + 0.25 * bands;
-		colour += vec3(1.0, 0.92, 0.8) * (shine * 0.5 + above * (0.03 + fresnel * 0.3));
-	}
+	colour = vPaint.rgb * light;
+#if KIND == ${ KIND.glass }
+	// Clear glass: seen through, but for what it mirrors (most at its edge) and the lamps' gleam.
+	float glint = fresnel * 0.45 + above * (0.2 + fresnel) + shine * 0.12 + gleam * 1.5;
+	alpha = clamp(0.08 + glint, 0.0, 0.95);
+	colour = vec3(0.92, 0.96, 1.0) * (0.3 + glint);
+#elif KIND == ${ KIND.leather }
+	colour *= 0.85 + 0.3 * noise(vPosition.xz * 140.0 + vPosition.y * 90.0);
+	colour += vec3(0.9, 0.85, 0.8) * shine * 0.35;
+#elif KIND == ${ KIND.screen }
+	// Black glass: its own faint glow, and the ceiling in it.
+	colour = vPaint.rgb * (0.6 + 0.4 * light) + vec3(0.95, 0.9, 0.85) * (above * (0.1 + fresnel) + shine * 0.7) + fresnel * 0.05;
+#elif KIND == ${ KIND.picture }
+	colour = picture * (0.25 + 0.75 * light) + vec3(1.0, 0.95, 0.85) * (shine * 0.3 + above * fresnel * 0.5);
+#elif KIND == ${ KIND.carpet }
+	colour = carpet(vPosition.xz, far) * light * shade;
+#elif KIND == ${ KIND.brass }
+	// Polished brass mirrors the hall: the dark of it, the glow towards the ceiling and the ceiling's lit panels.
+	vec3 hall = vec3(0.2, 0.16, 0.12) + vec3(0.3) * smoothstep(-0.4, 0.7, mirrored.y) + vec3(1.5) * above;
+	colour = vPaint.rgb * hall * (0.55 + 0.45 * light) + vec3(1.0, 0.9, 0.7) * shine * 1.4;
+#elif KIND == ${ KIND.wood }
+	// Lacquered wood: a grain along the piece, a gleam, and a little of the ceiling in the lacquer.
+	float grain = noise(vec2(dot(vPosition, vec3(37.0, 53.0, 41.0)), dot(vPosition, vec3(2.3, -1.7, 2.9))));
+	float bands = noise(vec2(dot(vPosition, vec3(5.0, 7.0, 6.0)), dot(vPosition, vec3(0.7, 0.4, -0.6))));
+	colour *= 0.7 + 0.3 * grain + 0.25 * bands;
+	colour += vec3(1.0, 0.92, 0.8) * (shine * 0.5 + above * (0.03 + fresnel * 0.3));
+#endif
+#endif
 	// The far end of the hall sinks into its dusk.
 	colour = mix(colour, vec3(0.05, 0.03, 0.03), 1.0 - exp(-far * 0.007));
 	gl_FragColor = vec4(colour * alpha, alpha);
@@ -163,23 +204,17 @@ export class RoomRenderer {
 		}
 		this.gl = gl;
 		this.canvas = canvas;
-		this.program = this.#program();
-		gl.useProgram( this.program );
-		const { hall, table, wheel, dome } = { hall: hallMesh(), table: tableMesh(), wheel: wheelMesh(), dome: domeMesh() };
-		this.shapes = { hall: this.#shape( hall ), table: this.#shape( table ), wheel: this.#shape( wheel ), dome: this.#shape( dome ), ball: this.#shape( ballShape() ) };
+		this.programs = this.#programs(); // by KIND
+		this.uniforms = null; // of the program in use
+		this.bound = null; // the shape whose buffers are bound
+		this.draws = 0; // how many draw calls the last picture took (the frame meter shows it)
+		this.shapes = { hall: this.#shape( hallMesh() ), table: this.#shape( tableMesh() ), wheel: this.#shape( wheelMesh() ), dome: this.#shape( domeMesh() ), ball: this.#shape( ballShape() ) };
 		// Everybody's vertices: whoever places the people writes them here (roomFigure's poseFigure) before a picture.
 		this.crowd = new Float32Array( CROWD * FIGURE_VERTICES * STRIDE );
 		this.shapes.crowd = this.#crowd();
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
-		this.attributes = [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ].map( ( [ name, size, offset ] ) => {
-			const location = gl.getAttribLocation( this.program, name );
-			gl.enableVertexAttribArray( location );
-			return { location, size, offset: offset * 4 };
-		} );
-		this.uniforms = Object.fromEntries( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas' ].map( ( name ) => [ name, gl.getUniformLocation( this.program, name ) ] ) );
+		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
 		this.#texture( atlas );
-		gl.uniform1i( this.uniforms.uAtlas, 0 );
-		gl.uniform2fv( this.uniforms.uTables, new Float32Array( TABLES.flatMap( ( { x, z } ) => [ x, z ] ) ) );
 		gl.enable( gl.DEPTH_TEST );
 		gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA ); // the glass, drawn last, comes with its colour already faded
 		gl.clearColor( 0.05, 0.03, 0.03, 1 );
@@ -195,56 +230,82 @@ export class RoomRenderer {
 	 * @param {Float32Array|null} [balls] for each table its ball: x, y, z in the hall and whether there is one (1 or 0)
 	 */
 	render( viewProjection, eye, turns, people = 0, balls = null ) {
-		const { gl, canvas, uniforms, shapes } = this;
+		const { gl, canvas } = this;
 		gl.viewport( 0, 0, canvas.width, canvas.height );
 		gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
-		gl.uniformMatrix4fv( uniforms.uViewProjection, false, viewProjection );
-		gl.uniform3f( uniforms.uEye, eye[ 0 ], eye[ 1 ], eye[ 2 ] );
-		this.#draw( shapes.hall, 0, 0, 0, 0 );
-		for ( let index = 0; index < TABLES.length; index++ ) {
-			this.#draw( shapes.table, TABLES[ index ].x, TABLES[ index ].z, 0, index );
-			this.#draw( shapes.wheel, TABLES[ index ].x, TABLES[ index ].z, turns[ index ], index );
-			if ( balls && balls[ index * 4 + 3 ] > 0 ) {
-				this.#draw( shapes.ball, balls[ index * 4 ], balls[ index * 4 + 2 ], 0, index, balls[ index * 4 + 1 ] );
-			}
-		}
-		if ( people > 0 ) {
-			this.#people( Math.min( people, CROWD ) );
+		this.draws = 0;
+		this.#people( Math.min( people, CROWD ) );
+		for ( let index = 0; index < OPAQUE.length; index++ ) {
+			this.#material( OPAQUE[ index ], viewProjection, eye, turns, balls );
 		}
 		gl.enable( gl.BLEND );
 		gl.depthMask( false );
-		for ( let index = 0; index < TABLES.length; index++ ) {
-			this.#draw( shapes.dome, TABLES[ index ].x, TABLES[ index ].z, 0, index );
-		}
+		this.#material( KIND.glass, viewProjection, eye, turns, balls );
 		gl.depthMask( true );
 		gl.disable( gl.BLEND );
 	}
 
-	#draw( shape, x, z, turn, strip, y = 0 ) {
+	/** Everything of one material, with its program: the tables' parts, the people, and the hall behind them last. */
+	#material( kind, viewProjection, eye, turns, balls ) {
+		const { gl, shapes } = this;
+		gl.useProgram( this.programs[ kind ].program );
+		this.uniforms = this.programs[ kind ].uniforms;
+		gl.uniformMatrix4fv( this.uniforms.uViewProjection, false, viewProjection );
+		gl.uniform3f( this.uniforms.uEye, eye[ 0 ], eye[ 1 ], eye[ 2 ] );
+		// Shape by shape, not table by table: a shape's buffers are bound once for its four places.
+		for ( let index = 0; index < TABLES.length; index++ ) {
+			this.#draw( shapes.table, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+		}
+		for ( let index = 0; index < TABLES.length; index++ ) {
+			this.#draw( shapes.wheel, kind, TABLES[ index ].x, TABLES[ index ].z, turns[ index ], index );
+		}
+		for ( let index = 0; index < TABLES.length; index++ ) {
+			if ( balls && balls[ index * 4 + 3 ] > 0 ) {
+				this.#draw( shapes.ball, kind, balls[ index * 4 ], balls[ index * 4 + 2 ], 0, index, balls[ index * 4 + 1 ] );
+			}
+		}
+		for ( let index = 0; index < TABLES.length; index++ ) {
+			this.#draw( shapes.dome, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+		}
+		this.#draw( shapes.crowd, kind, 0, 0, 0, 0 );
+		this.#draw( shapes.hall, kind, 0, 0, 0, 0 );
+	}
+
+	/** What a shape has of a material (nothing, for most), at its place, with the program in use. */
+	#draw( shape, kind, x, z, turn, strip, y = 0 ) {
+		const run = shape.runs[ kind ];
+		if ( ! run || run[ 1 ] === 0 ) {
+			return;
+		}
 		const { gl, uniforms } = this;
 		gl.uniform3f( uniforms.uPlace, x, y, z );
 		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
 		gl.uniform1f( uniforms.uUvShift, strip * ATLAS.strip / ATLAS.size );
-		gl.bindBuffer( gl.ARRAY_BUFFER, shape.vertices );
-		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, shape.indices );
-		for ( let index = 0; index < this.attributes.length; index++ ) {
-			const { location, size, offset } = this.attributes[ index ];
-			gl.vertexAttribPointer( location, size, gl.FLOAT, false, STRIDE * 4, offset );
+		if ( this.bound !== shape ) {
+			this.bound = shape;
+			gl.bindBuffer( gl.ARRAY_BUFFER, shape.vertices );
+			gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, shape.indices );
+			for ( let location = 0; location < ATTRIBUTES.length; location++ ) {
+				gl.vertexAttribPointer( location, ATTRIBUTES[ location ][ 1 ], gl.FLOAT, false, STRIDE * 4, ATTRIBUTES[ location ][ 2 ] * 4 );
+			}
 		}
-		gl.drawElements( gl.TRIANGLES, shape.count, gl.UNSIGNED_SHORT, 0 );
+		gl.drawElements( gl.TRIANGLES, run[ 1 ], gl.UNSIGNED_SHORT, run[ 0 ] * 2 );
+		this.draws++;
 	}
 
-	/** Sends the people's vertices of this picture and draws them. */
+	/** Sends the people's vertices of this picture; they are drawn with the paint, which is all they are made of. */
 	#people( count ) {
 		const { gl, shapes, crowd } = this;
+		shapes.crowd.runs[ KIND.paint ][ 1 ] = count * FIGURE_INDICES;
+		if ( count === 0 ) {
+			return;
+		}
 		gl.bindBuffer( gl.ARRAY_BUFFER, shapes.crowd.vertices );
 		if ( this.second ) {
 			gl.bufferSubData( gl.ARRAY_BUFFER, 0, crowd, 0, count * FIGURE_VERTICES * STRIDE );
 		} else {
 			gl.bufferSubData( gl.ARRAY_BUFFER, 0, crowd ); // WebGL 1 sends an array whole
 		}
-		shapes.crowd.count = count * FIGURE_INDICES;
-		this.#draw( shapes.crowd, 0, 0, 0, 0 );
 	}
 
 	/** Room for everybody's vertices, and the figure's indices once for each of them. */
@@ -256,7 +317,7 @@ export class RoomRenderer {
 				indices[ person * FIGURE_INDICES + index ] = person * FIGURE_VERTICES + FIGURE_MESHES.male.indices[ index ];
 			}
 		}
-		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), count: 0 };
+		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), runs: { [ KIND.paint ]: [ 0, 0 ] } };
 		gl.bindBuffer( gl.ARRAY_BUFFER, buffers.vertices );
 		gl.bufferData( gl.ARRAY_BUFFER, this.crowd, gl.DYNAMIC_DRAW );
 		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, buffers.indices );
@@ -264,12 +325,14 @@ export class RoomRenderer {
 		return buffers;
 	}
 
-	#shape( { vertices, indices } ) {
+	#shape( mesh ) {
 		const { gl } = this;
+		const { vertices } = mesh;
 		if ( vertices.length / STRIDE > 65536 ) {
 			throw new Error( 'a shape of the hall has more vertices than 16-bit indices reach' );
 		}
-		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), count: indices.length };
+		const { indices, runs } = byMaterial( mesh );
+		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), runs };
 		gl.bindBuffer( gl.ARRAY_BUFFER, buffers.vertices );
 		gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( vertices ), gl.STATIC_DRAW );
 		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, buffers.indices );
@@ -292,22 +355,40 @@ export class RoomRenderer {
 		}
 	}
 
-	#program() {
+	/** A program for every material, by KIND: the one vertex shader with that material's fragment shader. */
+	#programs() {
 		const { gl } = this;
-		const program = gl.createProgram();
-		for ( const [ type, source ] of [ [ gl.VERTEX_SHADER, VERTEX_SHADER ], [ gl.FRAGMENT_SHADER, FRAGMENT_SHADER ] ] ) {
-			const shader = gl.createShader( type );
-			gl.shaderSource( shader, source );
-			gl.compileShader( shader );
-			if ( ! gl.getShaderParameter( shader, gl.COMPILE_STATUS ) ) {
-				throw new Error( `Room shader: ${ gl.getShaderInfoLog( shader ) }` );
+		const vertex = this.#shader( gl.VERTEX_SHADER, VERTEX_SHADER );
+		const tables = new Float32Array( TABLES.flatMap( ( { x, z } ) => [ x, z ] ) );
+		const programs = [];
+		for ( const kind of Object.values( KIND ) ) {
+			const program = gl.createProgram();
+			gl.attachShader( program, vertex );
+			gl.attachShader( program, this.#shader( gl.FRAGMENT_SHADER, fragmentShader( kind ) ) );
+			// The attributes at the same places in every program: a shape's buffers are bound for all of them alike.
+			ATTRIBUTES.forEach( ( [ name ], location ) => gl.bindAttribLocation( program, location, name ) );
+			gl.linkProgram( program );
+			if ( ! gl.getProgramParameter( program, gl.LINK_STATUS ) ) {
+				throw new Error( `Room program ${ kind }: ${ gl.getProgramInfoLog( program ) }` );
 			}
-			gl.attachShader( program, shader );
+			const uniforms = Object.fromEntries( UNIFORMS.map( ( name ) => [ name, gl.getUniformLocation( program, name ) ] ) );
+			gl.useProgram( program );
+			// A material that uses no picture or no lamp has no such uniform: null, which WebGL passes over.
+			gl.uniform1i( uniforms.uAtlas, 0 );
+			gl.uniform2fv( uniforms.uTables, tables );
+			programs[ kind ] = { program, uniforms };
 		}
-		gl.linkProgram( program );
-		if ( ! gl.getProgramParameter( program, gl.LINK_STATUS ) ) {
-			throw new Error( `Room program: ${ gl.getProgramInfoLog( program ) }` );
+		return programs;
+	}
+
+	#shader( type, source ) {
+		const { gl } = this;
+		const shader = gl.createShader( type );
+		gl.shaderSource( shader, source );
+		gl.compileShader( shader );
+		if ( ! gl.getShaderParameter( shader, gl.COMPILE_STATUS ) ) {
+			throw new Error( `Room shader: ${ gl.getShaderInfoLog( shader ) }` );
 		}
-		return program;
+		return shader;
 	}
 }

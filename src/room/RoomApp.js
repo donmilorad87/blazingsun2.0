@@ -8,6 +8,7 @@ import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
 import { drawAtlas } from './roomTextures.js';
 import { TABLE, TABLES } from './roomData.js';
 import { RoomGame } from './RoomGame.js';
+import { RoomPace } from './roomPace.js';
 import { RoomVisitor } from './RoomVisitor.js';
 import { SPIN_MS, ballAt, pocketAngle, pocketUnder, wheelTurn } from './roomWheel.js';
 
@@ -55,6 +56,8 @@ export class RoomApp {
 		this.frame = 0;
 		this.lastMs = 0;
 		this.drawn = false;
+		this.pace = new RoomPace(); // how long the frames take, and the canvas' scale that keeps them short
+		this.meter = null; // the frame meter: with ?fps in the address
 		this.#buildViews();
 		this.atlas = drawAtlas( wheels );
 		this.player = null; // the account's figure in the hall; visitors fly the camera freely
@@ -67,6 +70,10 @@ export class RoomApp {
 				this.game = new RoomGame( this, id );
 			} else {
 				this.visitor = new RoomVisitor( this );
+			}
+			if ( new URLSearchParams( window.location.search ).has( 'fps' ) ) {
+				this.meter = Object.assign( document.createElement( 'p' ), { className: 'roulette-room__meter', textContent: 'Measuring the frames…' } );
+				root.append( this.meter );
 			}
 			this.#listen();
 			this.#resize();
@@ -239,7 +246,8 @@ export class RoomApp {
 
 	#resize() {
 		const { canvas } = this;
-		const ratio = Math.min( window.devicePixelRatio || 1, MAX_PIXEL_RATIO );
+		// Fewer pixels where the frames were too slow at full size (roomPace.js); the picture is stretched to its place.
+		const ratio = Math.min( window.devicePixelRatio || 1, MAX_PIXEL_RATIO ) * this.pace.scale;
 		// In CSS pixels, for what is laid over the picture (the names).
 		this.width = canvas.clientWidth;
 		this.height = canvas.clientHeight;
@@ -247,6 +255,15 @@ export class RoomApp {
 		if ( canvas.width !== width || canvas.height !== height ) {
 			canvas.width = width;
 			canvas.height = height;
+		}
+	}
+
+	/** A couple of seconds of frames were measured: the canvas takes the scale they ask for, the meter shows them. */
+	#paced() {
+		const { pace, canvas, meter } = this;
+		this.#resize();
+		if ( meter ) {
+			meter.textContent = `${ pace.averageMs.toFixed( 1 ) } ms a frame (worst ${ pace.worstMs.toFixed( 0 ) }) · ${ Math.round( 1000 / pace.averageMs ) } frames/s · ${ this.renderer.draws } draw calls · ${ canvas.width }×${ canvas.height } (scale ${ pace.scale })`;
 		}
 	}
 
@@ -267,8 +284,12 @@ export class RoomApp {
 
 	#tick = ( ms ) => {
 		const { camera, canvas, spins, turns } = this;
-		const seconds = Math.min( 0.1, ( ms - ( this.lastMs || ms ) ) / 1000 );
+		const frameMs = ms - ( this.lastMs || ms );
+		const seconds = Math.min( 0.1, frameMs / 1000 );
 		this.lastMs = ms;
+		if ( this.pace.frame( frameMs ) ) {
+			this.#paced();
+		}
 		if ( this.player ) {
 			this.player.step( seconds, this.keys );
 		} else {

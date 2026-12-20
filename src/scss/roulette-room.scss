@@ -287,6 +287,22 @@ body {
 		place-self: center;
 	}
 
+	// The frame meter (?fps in the address): for whoever measures the hall; no other page has it.
+	&__meter {
+		z-index: 1;
+		grid-row: 2;
+		grid-column: 1;
+		place-self: start start;
+		margin: 8px 12px;
+		padding: 4px 10px;
+		border-radius: 8px;
+		background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+		color: var(--copy);
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
+		font-variant-numeric: tabular-nums;
+	}
+
 	&__about {
 		place-self: end start;
 		max-height: 100%;

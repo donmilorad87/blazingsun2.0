@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, KIND, STRIDE, domeMesh, hallMesh, tableMesh, wheelMesh } from '../../src/room/roomGeometry.js';
+import { ATLAS, KIND, STRIDE, ballShape, byMaterial, domeMesh, hallMesh, tableMesh, wheelMesh } from '../../src/room/roomGeometry.js';
 import { COLLIDERS, HALL, SEATS_PER_TABLE, STOOL, TABLE } from '../../src/room/roomData.js';
 
 /** The vertices of a mesh as objects. */
@@ -93,4 +93,23 @@ test( 'the wheel turns inside its bowl with the picture of its pockets on it, un
 	assert.ok( Math.abs( Math.max( ...dome.map( ( point ) => point.y ) ) - TABLE.domeY ) < 1e-9 );
 	assert.ok( Math.max( ...dome.map( ( point ) => point.out ) ) > 1.2 * TABLE.wheelScale, 'wider than the bowl' );
 	assert.ok( Math.max( ...wheel.map( ( point ) => point.y ) ) < TABLE.domeY - 0.02, 'the turret stays under the glass' );
+} );
+
+test( 'sorted by material, a mesh is the same triangles, each material in one run of the indices', () => {
+	for ( const [ name, mesh ] of Object.entries( { hall: hallMesh(), table: tableMesh(), wheel: wheelMesh(), dome: domeMesh(), ball: ballShape() } ) ) {
+		const kindAt = ( index ) => mesh.vertices[ index * STRIDE + 11 ];
+		const { indices, runs } = byMaterial( mesh );
+		const triangles = ( list ) => Array.from( { length: list.length / 3 }, ( _, at ) => list.slice( at * 3, at * 3 + 3 ).join( ' ' ) ).sort();
+		assert.deepEqual( triangles( indices ), triangles( mesh.indices ), `${ name }: the same triangles, wound the same way` );
+		let covered = 0;
+		for ( const [ kind, [ first, count ] ] of Object.entries( runs ) ) {
+			assert.ok( count > 0 && count % 3 === 0 && first % 3 === 0, `${ name }: run of kind ${ kind }` );
+			assert.ok( indices.slice( first, first + count ).every( ( index ) => kindAt( index ) === Number( kind ) ), `${ name }: every corner in the run of kind ${ kind } is of it` );
+			covered += count;
+		}
+		assert.equal( covered, indices.length, `${ name }: the runs are the whole mesh` );
+	}
+	assert.deepEqual( Object.keys( byMaterial( domeMesh() ).runs ), [ String( KIND.glass ) ] );
+	assert.deepEqual( Object.keys( byMaterial( hallMesh() ).runs ).map( Number ), [ KIND.paint, KIND.wood, KIND.brass, KIND.carpet, KIND.light ] );
+	assert.deepEqual( byMaterial( { vertices: [], indices: [] } ), { indices: [], runs: {} } );
 } );
