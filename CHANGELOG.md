@@ -7,6 +7,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 ### Security
 - Roulette Room: a round that cannot be settled no longer holds up the others. It is written to the log and stays open, the rounds behind it are drawn and paid as usual, and the hall keeps answering.
 - Roulette Room: rounds older than 30 days are deleted only when the database keeps what they paid, so a database update that stopped halfway cannot lose any winnings.
+- Roulette Room: logging out ends the hall's live stream of that account within a few seconds, instead of up to four minutes later.
+- Roulette Room: an account may ask the hall's state and the round results 120 times a minute; past that it is asked to wait a moment.
 ### Changed
 - Roulette Room: the visitors' feed and the hall's state read the last results of all four tables at once, so a request costs the database less.
 

@@ -48,13 +48,17 @@ final readonly class Accounts
     /** A real argon2id hash of a discarded random password: verified when the username does not exist. */
     private const string UNKNOWN_USER_HASH = '$argon2id$v=19$m=65536,t=4,p=1$b2ZYQVBrUGFNY0NpVDltYw$uRsjbt6ox/8XJVHwXIQOYk3cWW7E2zlc7SfesE7Hieg';
 
-    /** @param Closure(): int $clock current Unix time */
+    /**
+     * @param Closure(): int $clock current Unix time
+     * @param Closure(int): void|null $loggedOut told the account of a session that logs out (live streams end with it)
+     */
     public function __construct(
         private UserStore $users,
         private Session $session,
         private LoginThrottle $throttle,
         private AccountMails $mails,
         private Closure $clock,
+        private ?Closure $loggedOut = null,
     ) {
     }
 
@@ -166,7 +170,11 @@ final readonly class Accounts
 
     public function logout(): void
     {
+        $id = $this->session->get('user');
         $this->session->destroy();
+        if (is_int($id) && $this->loggedOut !== null) {
+            ($this->loggedOut)($id);
+        }
     }
 
     /**

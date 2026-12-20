@@ -397,6 +397,16 @@ final class RoomHallTest extends DatabaseTestCase
         self::assertSame(": ping\n\n", RoomEvents::relay("event: closed\n"));
     }
 
+    public function testALogoutEndsTheAccountsStreamsAndReachesNoPage(): void
+    {
+        $line = 'data: ' . RoomEvents::line(RoomEvents::logout(7)) . "\n";
+        self::assertTrue(RoomEvents::endsStreamOf($line, 7));
+        self::assertFalse(RoomEvents::endsStreamOf($line, 8), 'another account goes on listening');
+        self::assertFalse(RoomEvents::endsStreamOf('data: ' . RoomEvents::line(['e' => 'stand', 'table' => 'mini', 'seat' => 0, 'id' => 7]) . "\n", 7));
+        self::assertFalse(RoomEvents::endsStreamOf(": ping\n", 7));
+        self::assertSame(": ping\n\n", RoomEvents::relay($line), 'nobody else hears who logged out');
+    }
+
     public function testWithoutTheLiveHubTheStreamIsRefused(): void
     {
         $refused = $this->call('GET', 'events');

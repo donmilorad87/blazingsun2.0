@@ -66,6 +66,7 @@ use BlazingSun\Api\Models\RoomRouletteStore;
 use BlazingSun\Api\Models\SpaceStore;
 use BlazingSun\Api\Page\Assets;
 use BlazingSun\Api\Page\PageCache;
+use BlazingSun\Api\Space\RoomEvents;
 use BlazingSun\Api\Space\RoomHall;
 use BlazingSun\Api\Space\RoomRoulette;
 use BlazingSun\Api\Space\RouletteGame;
@@ -190,6 +191,10 @@ return static function (Router $router, Config $config, string $root): void {
         new LoginFailures($connection),
         new AccountMails($mailer, $templates, $config->siteUrl()),
         static fn (): int => time(),
+        // The Roulette Room's streams of the account end with its logout, not up to four minutes later.
+        static function (int $id) use ($hub): void {
+            $hub->publish(RouletteRoomController::topic(), RoomEvents::line(RoomEvents::logout($id)));
+        },
     );
     $account = new AccountController($accounts, $users, new Avatars($config->path('uploads', $dist . '/uploads') . '/avatars'), is_uploaded_file(...));
     $router->add('GET', '/account/session', [$account, 'session']);

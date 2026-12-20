@@ -8,7 +8,8 @@ use BlazingSun\Api\Live\Hub;
 
 /**
  * What the Roulette Room tells the pages in the hall through the live hub (docs/roulette-room.md): every event is
- * one line of JSON with its kind in "e" (sit, stand, bets, clear, result, pos). No event carries a balance.
+ * one line of JSON with its kind in "e" (sit, stand, bets, clear, result, pos). No event carries a balance. One more,
+ * logout, is for the server alone: it ends that account's streams and is passed on to no page.
  *
  * @phpstan-type ToldBet array{type: string, value: string|null, targets: list<string>, tokens: int, chip: int}
  */
@@ -60,6 +61,22 @@ final class RoomEvents
         return $events;
     }
 
+    /** @return array{e: 'logout', id: int} the account logged out: its streams end */
+    public static function logout(int $userId): array
+    {
+        assert($userId > 0, 'an account');
+
+        return ['e' => 'logout', 'id' => $userId];
+    }
+
+    /** Whether this line of the hub ends the stream of the account: it logged out (in any of its sessions). */
+    public static function endsStreamOf(string $hubLine, int $userId): bool
+    {
+        assert($userId > 0, 'an account');
+
+        return trim($hubLine) === 'data: ' . self::line(self::logout($userId));
+    }
+
     /**
      * What a page's stream gets for one line of the hub: an event of the hall as it is, nothing for the empty line
      * that ends it, and a ping for everything else (the hub's own ping: writing is how PHP notices a page that left).
@@ -71,6 +88,7 @@ final class RoomEvents
 
         return match (true) {
             $line === '' => '',
+            str_starts_with($line, 'data: {"e":"logout"') => ": ping\n\n",
             str_starts_with($line, 'data: {') => $line . "\n\n",
             default => ": ping\n\n",
         };

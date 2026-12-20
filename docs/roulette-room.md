@@ -39,7 +39,8 @@ Errors are `{"error": "message"}` with the status below.
 
 ### `GET state`
 
-Also settles the rounds that became due (see Settlement).
+Also settles the rounds that became due (see Settlement). 429: more than 120 `state` + `result` requests of the
+account in a minute.
 
 ```json
 {
@@ -143,6 +144,7 @@ What the round threw, and what it paid the caller. The first request at or after
 | 409 | `The ball has not been thrown yet.` (the running round before `throw_ms`, or a later round) |
 | 404 | no such table, or an earlier round nobody watched or bet on, or one that was settled more than 30 days ago (see Money rules) |
 | 422 | `round` is not a number |
+| 429 | more than 120 `state` + `result` requests in a minute |
 
 ### `GET public`
 
@@ -222,6 +224,8 @@ A position can only ever be the sender's own: the event carries the id and name 
 The hall's live stream (server-sent events, `EventSource`). Every `data:` line is one event of the list under
 [Live events](#live-events), exactly as it happened and in the order it happened; a comment line (`: ping`) comes
 every two seconds. One answer stays open for 240 s, then the browser opens the next one by itself (`retry: 1000`).
+It ends sooner when the account logs out (in any of its sessions): the logout is told to the hall's topic as
+`{"e":"logout","id":…}`, which ends that account's streams and reaches no page (it is passed on as a ping).
 
 The stream keeps nothing and replays nothing: a page **opens the stream first, then asks `GET state`**, and asks
 `state` again after every reconnect (events of the gap are lost otherwise).

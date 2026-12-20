@@ -28,6 +28,9 @@ final class AccountApiTest extends TestCase
 
     private int $now = 1_000_000;
 
+    /** @var list<int> the accounts that logged out, as Accounts told of them */
+    private array $loggedOut = [];
+
     private string $uploads;
 
     private Application $app;
@@ -38,7 +41,9 @@ final class AccountApiTest extends TestCase
         $this->mailer = new RecordingMailer();
         $this->uploads = sys_get_temp_dir() . '/blazing-avatars-' . bin2hex(random_bytes(6));
         $mails = new AccountMails($this->mailer, new Templates(dirname(__DIR__, 2) . '/templates'), 'https://example.test');
-        $accounts = new Accounts($this->users, new ArraySession(), new CountingThrottle(), $mails, fn (): int => $this->now);
+        $accounts = new Accounts($this->users, new ArraySession(), new CountingThrottle(), $mails, fn (): int => $this->now, function (int $id): void {
+            $this->loggedOut[] = $id;
+        });
         $account = new AccountController($accounts, $this->users, new Avatars($this->uploads), is_file(...));
         // The "random" draw always picks the first remaining number: 1…12 are drawn.
         $bingo = new BingoController($accounts, $this->users, static fn (int $min, int $max): int => $min);
@@ -181,6 +186,17 @@ final class AccountApiTest extends TestCase
             self::assertSame(401, $this->post('account/login', ['username' => $i % 2 === 0 ? 'player_0' : 'nobody', 'password' => 'wrong password'])->status());
         }
         self::assertSame(429, $this->post('account/login', ['username' => 'player_0', 'password' => self::PASSWORD])->status());
+    }
+
+    public function testALogoutIsToldWithTheAccountOnce(): void
+    {
+        self::assertSame(200, $this->post('account/logout')->status());
+        self::assertSame([], $this->loggedOut, 'nobody was logged in');
+        $this->logIn();
+        $id = $this->users->byUsername('player_one')['id'] ?? 0;
+        $this->post('account/logout');
+        $this->post('account/logout');
+        self::assertSame([$id], $this->loggedOut);
     }
 
     public function testAForgottenPasswordIsResetOnceWithTheMailedLink(): void

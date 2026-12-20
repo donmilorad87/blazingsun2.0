@@ -608,6 +608,19 @@ final class RouletteRoomTest extends DatabaseTestCase
         self::assertSame([self::CREDITS, 1, RoomRoulette::SETTLE_BATCH], [$this->credits(2), $this->rows('room_roulette_winnings'), (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_rounds WHERE settled_at IS NULL')]);
     }
 
+    public function testReadingTheHallIsLimitedPerAccount(): void
+    {
+        $result = 'result?table=american&round=' . self::ROUND;
+        for ($request = 0; $request < RouletteRoomController::MAX_READS; $request++) {
+            self::assertNotSame(429, $this->call('GET', $request % 2 === 0 ? 'state' : $result)->status());
+        }
+        self::assertSame(429, $this->call('GET', 'state')->status());
+        self::assertSame(429, $this->call('GET', $result)->status());
+        // Another account is not held back by it.
+        $this->login(2);
+        self::assertSame(200, $this->call('GET', 'state')->status());
+    }
+
     public function testBettingIsLimitedToSixtyRequestsAMinute(): void
     {
         $bets = ['table' => 'american', 'bets' => [self::chip('straight', ['17'], null, 1, 1)]];

@@ -41,6 +41,12 @@ final readonly class RouletteRoomController
     public const int MAX_WRITES = 60;
     private const int WRITE_WINDOW_SEC = 60;
 
+    /**
+     * Requests for the state and the results, per account and minute. A page asks the state every five seconds while
+     * the hub is down, and a round's result a few times after its throw: far below this.
+     */
+    public const int MAX_READS = 120;
+
     /** Requests for the public feed, per address and minute: a page asks once after each table's spin. */
     public const int MAX_PUBLIC_READS = 30;
 
@@ -81,7 +87,10 @@ final readonly class RouletteRoomController
     /** GET /api/roulette-room/state — the hall now, and the rounds that became due are settled. */
     public function state(Request $request): JsonResponse
     {
-        return new JsonResponse(200, $this->room->state($this->accounts->require()) + ['hall' => RoomHall::LIMITS]);
+        $user = $this->accounts->require();
+        $this->limit("roulette-room-reads|{$user['id']}", self::MAX_READS);
+
+        return new JsonResponse(200, $this->room->state($user) + ['hall' => RoomHall::LIMITS]);
     }
 
     /**
@@ -118,6 +127,7 @@ final readonly class RouletteRoomController
     public function result(Request $request): JsonResponse
     {
         $user = $this->accounts->require();
+        $this->limit("roulette-room-reads|{$user['id']}", self::MAX_READS);
         $round = $request->query('round');
         if (!ctype_digit($round) || strlen($round) > 9) {
             throw new HttpException(422, 'Invalid round.');
@@ -171,9 +181,9 @@ final readonly class RouletteRoomController
 
     /**
      * GET /api/roulette-room/events — the hall as server-sent events: every event of RoomEvents as it happens, one
-     * JSON line each, and a ping every two seconds. Nothing is read from the database while it runs. Refused with
-     * 503 while the hub is down (the page then asks `state` now and then) and with 409 while the hall is full
-     * or the account holds RoomHall::MAX_STREAMS streams already.
+     * JSON line each, and a ping every two seconds. Nothing is read from the database while it runs; it ends when the
+     * account logs out. Refused with 503 while the hub is down (the page then asks `state` now and then) and with 409
+     * while the hall is full or the account holds RoomHall::MAX_STREAMS streams already.
      */
     public function events(Request $request): never
     {
@@ -194,8 +204,8 @@ final readonly class RouletteRoomController
         // The hub sends at least a ping every two seconds: the bound is far above what the time allows.
         for ($lines = 0; $lines < self::STREAM_SEC * 100 && time() < $until; $lines++) {
             $line = fgets($hub);
-            if ($line === false) {
-                break; // the hub is gone: the page reconnects
+            if ($line === false || RoomEvents::endsStreamOf($line, $user['id'])) {
+                break; // the hub is gone (the page reconnects), or the account logged out
             }
             echo RoomEvents::relay($line);
             flush();
