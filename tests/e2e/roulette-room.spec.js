@@ -174,6 +174,18 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await ana.page.keyboard.press( 'KeyW' );
 	await bob.page.waitForTimeout( 1500 );
 	expect( ( await place() )[ 1 ] ).toBe( stoppedZ );
+	// The mouse looks round with no button held, as in a first-person game: moved across the hall it turns her, and
+	// she walks on to the side.
+	if ( ! isMobile ) {
+		const [ straightX ] = await place();
+		const { x, y, width, height } = await ana.canvas.boundingBox();
+		await ana.page.mouse.move( x + width / 2, y + height / 2 );
+		await ana.page.mouse.move( x + width / 2 + 300, y + height / 2, { steps: 10 } );
+		await ana.canvas.focus();
+		await ana.page.keyboard.down( 'KeyW' );
+		await expect.poll( async () => Math.abs( ( await place() )[ 0 ] - straightX ), { message: 'Ana, turned by the mouse, walks to the side' } ).toBeGreaterThan( 0.3 );
+		await ana.page.keyboard.up( 'KeyW' );
+	}
 
 	// Ana goes to the French table and sits down with E; the page tells whoever builds on the seat.
 	await ana.page.evaluate( () => document.querySelector( '[data-roulette-room]' ).addEventListener( 'roulette-room:seated', ( { detail } ) => {

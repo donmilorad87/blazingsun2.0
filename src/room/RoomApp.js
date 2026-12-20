@@ -194,8 +194,9 @@ export class RoomApp {
 		canvas.addEventListener( 'keydown', ( event ) => press( event, true ), { signal } );
 		canvas.addEventListener( 'keyup', ( event ) => press( event, false ), { signal } );
 		canvas.addEventListener( 'blur', () => Object.assign( keys, { forward: 0, right: 0, up: 0, turn: 0 } ), { signal } );
-		// A click takes the mouse, as a first-person game does: it then looks round with no button held, until Escape
-		// lets it go. A finger (or a mouse the browser does not hand over) looks round by dragging.
+		// The mouse looks round as in a first-person game, with no button held: as soon as it moves over the hall, and
+		// without an end once a click has taken it (a browser hands the mouse over only on a click), until Escape lets
+		// it go. Seated, the mouse is for the terminal. A finger looks round by dragging.
 		const taken = () => document.pointerLockElement === canvas;
 		let dragged = null;
 		canvas.addEventListener( 'pointerdown', ( event ) => {
@@ -210,13 +211,12 @@ export class RoomApp {
 			}
 		}, { signal } );
 		canvas.addEventListener( 'pointermove', ( event ) => {
-			if ( taken() ) {
+			if ( taken() || ( event.pointerType === 'mouse' && ! this.root.hasAttribute( 'data-seated' ) ) ) {
 				camera.lookBy( event.movementX * LOOK, -event.movementY * LOOK ); // the view follows the mouse
 			} else if ( event.pointerId === dragged ) {
 				camera.lookBy( -event.movementX * LOOK, event.movementY * LOOK ); // the hall is pulled along
 			}
 		}, { signal } );
-		// Seated, the mouse is for the terminal.
 		this.root.addEventListener( 'roulette-room:seated', () => taken() && document.exitPointerLock(), { signal } );
 		document.addEventListener( 'pointerlockchange', () => this.root.toggleAttribute( 'data-mouse-look', taken() ), { signal } );
 		for ( const end of [ 'pointerup', 'pointercancel' ] ) {
