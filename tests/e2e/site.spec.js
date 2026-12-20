@@ -22,7 +22,7 @@ test( 'renders the hero and every section', async ( { page } ) => {
 	await expect( page.getByRole( 'heading', { level: 1 } ) ).toHaveText( 'Made by hand.' );
 	// A showcase of the products and the games, not a CV.
 	await expect( page.locator( '#products .products__card' ).first() ).toContainText( 'Chat' );
-	await expect( page.locator( '#games .products__card' ) ).toHaveCount( 12 );
+	await expect( page.locator( '#games .products__card' ) ).toHaveCount( 13 );
 	await expect( page.locator( '#about, #stack, #experience, #projects, #cv-highlights, .site-nav__links' ) ).toHaveCount( 0 );
 	// The contact box is the last section, under the products and the games.
 	await expect( page.locator( 'main > section' ).last() ).toHaveAttribute( 'id', 'contact' );

@@ -413,7 +413,7 @@ test( 'the product keeps its own pages inside the site: home, games, slot machin
 	// Logged in, the header has the Games menu (the same control as Products) in place of the sections' links.
 	await expect( page.locator( '.site-nav__links' ) ).toBeHidden();
 	await page.getByRole( 'button', { name: 'Games' } ).click();
-	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
+	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette Room', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
 	await expect( page.locator( '#games-menu a' ).nth( 1 ) ).toHaveAttribute( 'href', '/games/slot/' );
 	await page.keyboard.press( 'Escape' );
 	// The slot machine is a game of the site (/games/slot/); /space/ is this one page.

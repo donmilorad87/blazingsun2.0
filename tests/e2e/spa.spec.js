@@ -70,7 +70,7 @@ test( 'pages change without a reload, with the address, title, header and histor
 	await expect( page ).toHaveURL( /\/$/ );
 	await expect( page ).toHaveTitle( homeTitle );
 	await expect( page.locator( '.hero h1' ) ).toBeVisible();
-	await expect( page.locator( '#games .products__card' ) ).toHaveCount( 12 );
+	await expect( page.locator( '#games .products__card' ) ).toHaveCount( 13 );
 
 	// A menu link from another page opens the home page at that section.
 	await page.goForward();

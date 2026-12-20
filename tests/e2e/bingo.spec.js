@@ -105,11 +105,11 @@ test( 'one account for the site: register, activate, profile, wallet, bingo and 
 	await expect( page.locator( '.site-nav__links' ) ).toBeHidden();
 	await expect( page.locator( '.site-nav__controls > :last-child [data-account-name]' ) ).toHaveText( username );
 	await page.getByRole( 'button', { name: 'Games' } ).click();
-	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
+	await expect( page.locator( '#games-menu a' ) ).toHaveText( [ 'All games', 'Slot Machine', 'Roulette', 'Roulette Room', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
 	await page.locator( '#games-menu a' ).first().click();
 	await expect( page ).toHaveURL( /\/games\/$/ );
 	await expect( page.locator( '#games-menu' ) ).toBeHidden(); // a chosen item closes its menu
-	await expect( page.locator( '.products__card a' ) ).toHaveText( [ 'Slot Machine', 'Roulette', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
+	await expect( page.locator( '.products__card a' ) ).toHaveText( [ 'Slot Machine', 'Roulette', 'Roulette Room', 'Bingo', 'Dominoes', 'Lines', 'Solitaire', 'Mines', 'FreeCell', 'Spider', 'Hearts', 'Chess', 'Jamb' ] );
 	await page.locator( '[data-account-name]' ).click();
 	await expect( page.locator( '#account-menu a' ) ).toHaveText( [ 'Settings', 'Log out' ] );
 	await page.locator( '#account-menu a' ).first().click();
