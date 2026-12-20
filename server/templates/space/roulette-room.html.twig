@@ -23,7 +23,7 @@
 {% include 'space/roulette-loading.html.twig' with { label: 'Opening the hall' } %}
 <main class="roulette-room" data-roulette-room data-user-id="{{ user_id }}" data-wheels="{{ wheels|json_encode }}">
 	<header class="roulette-room__bar">
-		<a class="roulette-room__back" href="../">&larr; All games</a>
+		<a class="roulette-room__back" href="../">&larr; <span class="roulette-room__back-text">All games</span></a>
 		<h1 class="roulette-room__title">Roulette Room</h1>
 {% if user_id %}
 		<fieldset class="roulette-room__figure" data-room-figure>

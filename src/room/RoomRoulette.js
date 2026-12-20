@@ -27,6 +27,7 @@ const MOST_CHIPS = 200; // of one bet that are stood on the table
 const OTHERS = { shift: 30, radius: 17, most: 5 }; // the other seats' chips beside one's own: smaller, a few high
 const OUTSIDE = { low: 'range-low', high: 'range-high', even: 'parity-even', odd: 'parity-odd', red: 'color-red', black: 'color-black', '1st12': 'dozen-1st12', '2nd12': 'dozen-2nd12', '3rd12': 'dozen-3rd12' };
 const FRENCH_ZONES = [ 'tiers', 'orphelins', 'voisins', 'zero' ];
+const through = ( matrix, [ x, y, z ], row ) => matrix[ row ] * x + matrix[ 4 + row ] * y + matrix[ 8 + row ] * z + matrix[ 12 + row ];
 
 export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 	/**
@@ -67,6 +68,8 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		this.beat ??= null; // the beat of the table's rounds: [a throw's moment, a round's length] (expect)
 		this.faceShown = null; // what the wheel's picture was drawn with
 		this.fields = null; // field key => where it lies on the betting table and how the game names it
+		this.spread = null; // from where to where its fields reach, in the pixels of the game's canvas: { x, y }
+		this.turned = false; // whether the betting table lies turned a quarter, its long side up the terminal
 		super.cacheElements();
 		this.state.credits = Number.MAX_SAFE_INTEGER; // what a chip costs and whether it may be put is the server's business
 		const { table } = this.hall;
@@ -210,9 +213,11 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 	 * Sitting at a seat of this table lays the betting table on that seat's terminal; null (standing up) takes it off.
 	 *
 	 * @param {number|null} seat 0 to 7
+	 * @param {boolean} turned a quarter, for an upright screen: its long side up the terminal, the zeros at the wheel
 	 */
-	sitAt( seat ) {
+	sitAt( seat, turned = false ) {
 		this.onSeat = Number.isInteger( seat );
+		this.turned = this.onSeat && turned;
 		if ( ! this.onSeat ) {
 			this.boardPlace = null; // the board's shapes and picture are kept for the next time
 			return;
@@ -222,12 +227,13 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		const scale = BOARD_WIDTH / ( BOARD.x[ 1 ] - BOARD.x[ 0 ] );
 		// The terminal leans up towards the wheel; the board lies on it from its outer edge in.
 		const lean = Math.atan2( PANEL.inner[ 1 ] - PANEL.outer[ 1 ], PANEL.outer[ 0 ] - PANEL.inner[ 0 ] );
-		const middle = PANEL.outer[ 0 ] - 0.015 - ( BOARD.z[ 1 ] - BOARD.z[ 0 ] ) * scale / 2 * Math.cos( lean );
+		const reach = this.turned ? BOARD_WIDTH : ( BOARD.z[ 1 ] - BOARD.z[ 0 ] ) * scale;
+		const middle = PANEL.outer[ 0 ] - 0.015 - reach / 2 * Math.cos( lean );
 		if ( ! this.wheel3d.board ) {
 			this.wheel3d.setBoard( this.rouletteCanvas, BOARD );
 		}
 		const at = [ table.x + Math.cos( angle ) * middle, panelY( middle ) + BOARD_LIFT, table.z + Math.sin( angle ) * middle ];
-		this.boardPlace = placement( { at, of: [ ( BOARD.x[ 0 ] + BOARD.x[ 1 ] ) / 2, this.wheel3d.board.y, 0 ], scale, yaw: angle - Math.PI / 2, lean } );
+		this.boardPlace = placement( { at, of: [ ( BOARD.x[ 0 ] + BOARD.x[ 1 ] ) / 2, this.wheel3d.board.y, 0 ], scale, yaw: angle - Math.PI / 2, lean, turn: this.turned ? Math.PI / 2 : 0 } );
 		this.boardPlace.lamp = this.boardPlace.local( [ table.x, TABLE.signY, table.z ] );
 		this.showBets( [], new Map() );
 		this.fields ??= this.#findFields();
@@ -267,16 +273,41 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		if ( ! boardPlace || ! wheel3d.board ) {
 			return null;
 		}
-		const local = [ BOARD.x[ 0 ] + point.x / CANVAS.width * ( BOARD.x[ 1 ] - BOARD.x[ 0 ] ), wheel3d.board.y, BOARD.z[ 0 ] + ( point.y - CANVAS.board[ 0 ] ) / ( CANVAS.board[ 1 ] - CANVAS.board[ 0 ] ) * ( BOARD.z[ 1 ] - BOARD.z[ 0 ] ) ];
-		const at = ( matrix, [ x, y, z ], row ) => matrix[ row ] * x + matrix[ 4 + row ] * y + matrix[ 8 + row ] * z + matrix[ 12 + row ];
-		const inHall = [ 0, 1, 2 ].map( ( row ) => at( boardPlace.matrix, local, row ) );
-		const depth = at( viewProjection, inHall, 3 );
-		return depth <= 0 ? null : { x: at( viewProjection, inHall, 0 ) / depth, y: at( viewProjection, inHall, 1 ) / depth };
+		const inHall = this.#inHall( point );
+		const depth = through( viewProjection, inHall, 3 );
+		return depth <= 0 ? null : { x: through( viewProjection, inHall, 0 ) / depth, y: through( viewProjection, inHall, 1 ) / depth };
 	}
 
-	/** The middles of the betting table's edges, the far one and the one nearest the seat, in the pixels of the game's canvas. */
+	/** Where a point of the betting table (in the pixels of the game's canvas) is in the hall. */
+	#inHall( point ) {
+		const local = [ BOARD.x[ 0 ] + point.x / CANVAS.width * ( BOARD.x[ 1 ] - BOARD.x[ 0 ] ), this.wheel3d.board.y, BOARD.z[ 0 ] + ( point.y - CANVAS.board[ 0 ] ) / ( CANVAS.board[ 1 ] - CANVAS.board[ 0 ] ) * ( BOARD.z[ 1 ] - BOARD.z[ 0 ] ) ];
+		return [ 0, 1, 2 ].map( ( row ) => through( this.boardPlace.matrix, local, row ) );
+	}
+
+	/**
+	 * The middles of the betting table's edges, the far one and the one nearest the seat, in the pixels of the game's
+	 * canvas. Of a turned table: the ends of its fields (the felt round them needs no room on a small screen).
+	 */
 	get edges() {
-		return CANVAS.board.map( ( y ) => ( { x: CANVAS.width / 2, y } ) );
+		if ( ! this.turned ) {
+			return CANVAS.board.map( ( y ) => ( { x: CANVAS.width / 2, y } ) );
+		}
+		const { x, y } = this.spread;
+		return x.map( ( end ) => ( { x: end, y: ( y[ 0 ] + y[ 1 ] ) / 2 } ) );
+	}
+
+	/**
+	 * The betting table as a camera looks down on it (FreeCamera.over): the far and the near end of its fields in the
+	 * hall, how broad they lie and the table's own up. Null when it is not laid.
+	 */
+	get lying() {
+		const { boardPlace, wheel3d, spread } = this;
+		if ( ! boardPlace || ! wheel3d.board || ! spread ) {
+			return null;
+		}
+		const [ far, near ] = this.edges.map( ( edge ) => this.#inHall( edge ) );
+		const up = boardPlace.matrix.slice( 4, 7 );
+		return { far, near, width: ( spread.y[ 1 ] - spread.y[ 0 ] ) / CANVAS.width * BOARD_WIDTH, up: up.map( ( value ) => value / Math.hypot( ...up ) ) };
 	}
 
 	/** The key (roomBoard's) of the field at a point of the betting table; null where there is none. */
@@ -310,9 +341,12 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 	 */
 	#findFields() {
 		const found = new Map();
+		const spread = { x: [ Infinity, -Infinity ], y: [ Infinity, -Infinity ] };
 		const note = ( x, y, cell, zone ) => {
 			const key = this.#keyOf( cell, zone );
 			if ( key !== null ) {
+				spread.x = [ Math.min( spread.x[ 0 ], x ), Math.max( spread.x[ 1 ], x ) ];
+				spread.y = [ Math.min( spread.y[ 0 ], y ), Math.max( spread.y[ 1 ], y ) ];
 				const field = found.get( key ) ?? found.set( key, { cell, zone, points: [] } ).get( key );
 				field.points.push( [ x, y ] );
 			}
@@ -333,6 +367,7 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 			const nearest = field.points.reduce( ( best, point ) => ( Math.hypot( point[ 0 ] - middle[ 0 ], point[ 1 ] - middle[ 1 ] ) < Math.hypot( best[ 0 ] - middle[ 0 ], best[ 1 ] - middle[ 1 ] ) ? point : best ) );
 			Object.assign( field, { x: nearest[ 0 ], y: nearest[ 1 ], points: undefined } );
 		}
+		this.spread = spread;
 		return found;
 	}
 

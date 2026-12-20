@@ -4,6 +4,17 @@
 @use "tokens" as *;
 @use "glass" as *;
 
+// Read out, not seen.
+@mixin unseen {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 html,
 body {
 	height: 100%;
@@ -59,6 +70,8 @@ body {
 	&__bar {
 		z-index: 1;
 		display: flex;
+		grid-row: 1;
+		grid-column: 1;
 		flex-wrap: wrap;
 		gap: 14px;
 		align-items: center;
@@ -124,13 +137,7 @@ body {
 
 	// Read out with the choices; the word beside them says the same to the eye.
 	&__figure-title {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
+		@include unseen;
 	}
 
 	&__figure-hint {
@@ -255,14 +262,9 @@ body {
 
 	// Who is in the hall, in words: for screen readers, which do not see the figures.
 	&__people {
-		position: absolute;
-		width: 1px;
-		height: 1px;
+		@include unseen;
+
 		margin: 0;
-		padding: 0;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 
 	&__views {
@@ -361,6 +363,29 @@ body {
 	.roulette-room__message {
 		text-align: left;
 	}
+
+	// An upright screen (a phone) needs its whole height for the betting table, which lies turned a quarter there
+	// (RoomGame.js): the page's bar keeps the way back as its arrow, with "Stand up" at its other end and the
+	// round's line between them (.room-terminal__round); the rest is read out only (the terminal's bar shows the
+	// coins) or waits until one stands up (the figure).
+	@media (orientation: portrait) {
+		.roulette-room__title,
+		.roulette-room__back-text,
+		.roulette-room__message {
+			@include unseen;
+		}
+
+		.roulette-room__figure,
+		.roulette-room__credits {
+			display: none;
+		}
+
+		.roulette-room__seat {
+			grid-row: 1;
+			place-self: center end;
+			margin: 0 clamp(12px, 3vw, 24px) 0 0;
+		}
+	}
 }
 
 // The betting terminal of the table one sits at (src/room/RoomGame.js), under the view from the seat: the
@@ -452,19 +477,23 @@ body {
 		border: 2px dashed var(--cream);
 	}
 
+	// A phone held upright: the chips stand in two rows of five with "Clear" beside them, a row less than they
+	// would take: the betting table over the bars has that much more of the screen.
+	@media (orientation: portrait) and (width < 480px) {
+		.hud-chips {
+			max-width: 240px;
+		}
+	}
+
 	.hud-button {
 		height: 40px;
 	}
 
 	&__title,
 	&__say {
-		position: absolute;
-		width: 1px;
-		height: 1px;
+		@include unseen;
+
 		margin: 0;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 
 	// Where the round is (the time left to bet, the warning, the lock): over the view, between the wheel and the
@@ -494,6 +523,33 @@ body {
 		color: var(--win);
 	}
 
+	// On an upright screen the betting table has the view from the page's bar down: the line stands in that bar,
+	// between the way back (72px with its edge) and "Stand up" (132px), on two lines when it is long.
+	@media (orientation: portrait) {
+		&__round {
+			top: 10px;
+			right: 132px;
+			left: 72px;
+			display: grid;
+			place-items: center;
+			box-sizing: border-box;
+			width: fit-content;
+			min-height: 44px;
+			margin: 0 auto;
+			padding: 2px 12px;
+			transform: none;
+			border-radius: 22px;
+			font-size: 0.95rem;
+			line-height: 1.2;
+			text-align: center;
+			white-space: normal;
+
+			&:empty {
+				display: none;
+			}
+		}
+	}
+
 	// (&__say is said aloud when the round changes; the eye reads the line above and the winning number.)
 }
 
@@ -514,13 +570,7 @@ body {
 	&__legend,
 	&__label,
 	&__chip {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
+		@include unseen;
 	}
 
 	&__field,

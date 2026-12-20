@@ -235,7 +235,7 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	expect( [ ...ana.errors, ...bob.errors ] ).toEqual( [] );
 } );
 
-test( 'on a touch screen the stick walks the figure, and a seat\'s betting table fits the screen', async ( { browser, isMobile }, testInfo ) => {
+test( 'on a touch screen the stick walks the figure, and a seat\'s betting table fits the screen with fields a finger hits', async ( { browser, isMobile }, testInfo ) => {
 	test.skip( ! isMobile, 'the stick is for touch screens' );
 	test.setTimeout( 300_000 );
 	const { page, errors } = await player( browser, `dee_${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }` );
@@ -252,7 +252,9 @@ test( 'on a touch screen the stick walks the figure, and a seat\'s betting table
 	// Nothing wider than the window, with the player's controls in it.
 	expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
 	// Seated (the server seats the account; the page learns it from the state), the bars take the stick's place and
-	// the roulette's betting table lies in the picture: every field of the French table, each in the screen.
+	// the roulette's betting table lies in the picture: every field of the French table, each in the screen. On this
+	// upright screen it lies turned a quarter, its long side up the screen, and is looked at from above while bets
+	// are taken (while the ball rolls the view is on the wheel).
 	expect( ( await page.request.post( '/api/roulette-room/sit', { data: { table: 'french', seat: 4, figure: 'male' } } ) ).ok() ).toBe( true );
 	await page.reload();
 	const terminal = page.locator( '[data-room-terminal]' );
@@ -265,25 +267,44 @@ test( 'on a touch screen the stick walks the figure, and a seat\'s betting table
 	const { width } = page.viewportSize();
 	const bars = await terminal.boundingBox();
 	const centres = () => terminal.locator( '[data-field]' ).evaluateAll( ( all ) => all.map( ( one ) => one.getBoundingClientRect() ).map( ( box ) => [ Math.round( box.left + box.width / 2 ), Math.round( box.top + box.height / 2 ) ] ) );
+	// Bets are taken for a while yet, and the view has come to rest over the table (it flies there when they open).
+	const overTable = async ( needMs ) => {
+		await betsOpenFor( page, terminal, 'french', needMs );
+		let before = '';
+		await expect.poll( async () => {
+			const was = before;
+			before = String( await centres() );
+			return before === was;
+		}, { intervals: [ 2000 ], timeout: 60_000, message: 'the view rests' } ).toBe( true );
+	};
+	await overTable( 60_000 );
 	await expect.poll( async () => ( await centres() ).every( ( [ x, y ] ) => x > 0 && x < width && y > 0 && y < bars.y ), { message: 'every field in the screen, above the bars' } ).toBe( true );
 	expect( new Set( ( await centres() ).map( String ) ).size, 'every field at a place of its own' ).toBe( 161 );
-	// The table is the roulette's: 1, 2 and 3 in a column, 4 beside 1; the split of 8 and 11 between the two, the
-	// corner of 8, 9, 11 and 12 where the four meet.
+	// The table is the roulette's, turned a quarter: 1, 2 and 3 in a row across the screen, 4 under 1; the split of
+	// 8 and 11 between the two, the corner of 8, 9, 11 and 12 where the four meet.
 	const middle = async ( key ) => {
 		const box = await spot( key ).boundingBox();
 		return [ box.x + box.width / 2, box.y + box.height / 2 ];
 	};
 	const [ one, three, four, eight, nine, eleven, twelve, split, corner ] = await Promise.all( [ 'straight-1', 'straight-3', 'straight-4', 'straight-8', 'straight-9', 'straight-11', 'straight-12', 'split-8-11', 'corner-8-9-11-12' ].map( middle ) );
-	expect( three[ 1 ], '3 over 1' ).toBeLessThan( one[ 1 ] - 5 );
-	expect( four[ 0 ], '4 to the right of 1' ).toBeGreaterThan( one[ 0 ] + 5 );
+	expect( three[ 0 ], '3 to the right of 1' ).toBeGreaterThan( one[ 0 ] + 5 );
+	expect( four[ 1 ], '4 under 1' ).toBeGreaterThan( one[ 1 ] + 5 );
 	const between = ( ...points ) => [ 0, 1 ].map( ( axis ) => points.reduce( ( sum, point ) => sum + point[ axis ], 0 ) / points.length );
 	const apart = ( a, b ) => Math.hypot( a[ 0 ] - b[ 0 ], a[ 1 ] - b[ 1 ] );
 	expect( apart( split, between( eight, eleven ) ), 'the split between 8 and 11' ).toBeLessThan( 6 );
 	expect( apart( corner, between( eight, nine, eleven, twelve ) ), 'the corner where the four meet' ).toBeLessThan( 6 );
+	// A number is a field for a finger: its neighbours are well over 24 px away...
+	expect( Math.min( apart( eight, nine ), apart( eight, eleven ) ), 'from a number to the next' ).toBeGreaterThan( 30 );
 	// A tap on the table bets there: the server takes the chip, and it is told on the field.
-	await betsOpenFor( page, terminal, 'french', 30_000 );
-	await page.mouse.click( ...eight );
+	await overTable( 30_000 );
+	const tapped = await middle( 'straight-8' );
+	await page.mouse.click( ...tapped );
 	await expect( spot( 'straight-8' ).locator( '.room-board__chip:not(.room-board__chip--others)' ) ).toHaveText( '10' );
+	// ...and a finger's tap 12 px off its middle, to any side, is still a bet on it: 24 px to the finger, each way.
+	for ( const [ x, y ] of [ [ -12, 0 ], [ 12, 0 ], [ 0, -12 ], [ 0, 12 ] ] ) {
+		await page.touchscreen.tap( tapped[ 0 ] + x, tapped[ 1 ] + y );
+	}
+	await expect( spot( 'straight-8' ).locator( '.room-board__chip:not(.room-board__chip--others)' ) ).toHaveText( '50' );
 	expect( ( await ( await page.request.get( '/api/roulette-room/state' ) ).json() ).me.bets.map( ( { type, targets } ) => `${ type } ${ targets.join() }` ) ).toEqual( [ 'straight 8' ] );
 	// They are called by what they are, and the arrow keys go from one to the next.
 	await expect( spot( 'split-8-11' ) ).toHaveAccessibleName( 'Split 8 and 11' );
