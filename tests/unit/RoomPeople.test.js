@@ -16,6 +16,14 @@ test( 'somebody heard of for the first time stands there at once; my own events 
 	assert.deepEqual( [ person.id, person.nick, person.figure, person.x, person.z, person.dir, person.seat ], [ 12, 'player_12', 'female', 1.25, -3.5, 1.57, null ] );
 } );
 
+test( 'a hub event of somebody whose moves come peer to peer tells their name and that they are here, not their place', () => {
+	const people = new RoomPeople( ME );
+	people.hear( { e: 'pos', id: 12, x: 2, z: 3, dir: 0.5, figure: 'male' }, 1000 ); // first heard over a channel: no name
+	people.hear( pos( 12, -5, -5 ), 4000, false ); // the hub's late news
+	const [ person ] = people.list;
+	assert.deepEqual( [ person.nick, person.figure, person.tx, person.tz, person.tdir, person.heardMs ], [ 'player_12', 'female', 2, 3, 0.5, 4000 ] );
+} );
+
 test( 'between two positions a figure is eased there, its legs walking; a leap is not walked', () => {
 	const people = new RoomPeople( ME );
 	people.hear( pos( 12, 0, 0 ), 0 );

@@ -239,6 +239,39 @@ The stream keeps nothing and replays nothing: a page **opens the stream first, t
 `EventSource` does not show the status of a refused stream: a page that needs to tell "full" from "down" asks with
 `fetch` once, or simply falls back to asking `state`.
 
+## Moves peer to peer
+
+Where the figures walk also goes straight from page to page over WebRTC data channels (`src/room/RoomMesh.js`),
+which take far more moves than the hub (20 a second, a heartbeat every second when still) and drop a late move
+instead of waiting for it. Nothing else does: seats, bets, money and results only ever go through the endpoints
+above. The server introduces the pages to each other (the signalling of the video chat: `src/chat/PeerMesh.js`,
+`src/chat/Signaling.js`, room files of `ChatRooms` kind `hall`) and hands out the ICE servers
+(`RoomMeshController`, `IceServers`).
+
+| endpoint | what |
+|---|---|
+| `POST mesh/enter` | joins the mesh: `{"peer": "<16 hex>"}`, this page's peer id (kept in the session). 409 when 20 accounts are in it, or this account is in it from 2 tabs already |
+| `GET mesh/poll` | `{"peers": [{"id": "<peer>", "nick": "34"}], "signals": [{"from": "<peer>", "data": "…"}], "messages": []}`: the other accounts' peers (never one's own other tab) with the **account id the server put on them** in `nick`, and the offers/answers waiting for this page (each once). 410: this page is no longer in the mesh (enter again). A page asks every 4 s |
+| `POST mesh/signal` | `{"to": "<peer>", "data": "<offer or answer, at most 8000 bytes>"}`: always sent as the caller's own peer. 404 when `to` left, 422 for a bad `to` or `data` |
+| `POST mesh/leave` | the page is closed |
+| `GET ice` | `{"iceServers": [{"urls": ["stun:…"]}]}` for `RTCPeerConnection`: the configured STUN servers (`webrtc.stun`, a public one by default, `[]` on a LAN), or, with a Cloudflare Realtime TURN key in the config (`webrtc.turn_key_id`, `webrtc.turn_api_token`; the deploy writes them from `TURN_KEY_ID` / `TURN_KEY_API_TOKEN`), credentials minted for this request that last 4 hours (`IceServers::TTL_SEC`). The API token never leaves the server; when Cloudflare fails the answer is STUN only and the cause is logged. `Cache-Control: no-store` |
+
+All of them need the login (401) and are limited per account and minute (429): `enter` 10, `poll` 40, `signal`
+120, `ice` 10 (`RoomMeshController::LIMITS`).
+
+**A move over a channel** is `["m", seq, x, z, dir, figure]` (`figure`: the index in `male, female`). A page takes
+it only from a channel it opened with a listed peer, and moves **the account the server named for that peer** with
+it, whatever the move says; it keeps the move inside the hall's floor and `dir` within ±3.15, takes at most 30 a
+second from one peer (more are dropped) and only a `seq` higher than the last one of that peer (the channel is
+unordered and does not resend: the newest move wins).
+
+**The hub stays the fallback.** A page still sends its heartbeat (`POST move`) every 5 s, which keeps its seat and
+tells everybody it is there. It sends every move there too while somebody in the hall has no open channel to it
+(being connected, could not connect, or not in the mesh), and while its own mesh does not run (it tries again every
+15 s). A `pos` from the hub about somebody whose channel is open only tells their name and figure, not their place.
+With `?fps` in the address, the frame meter shows the channels, their round trip and how many moves of the others
+came which way.
+
 ## Money rules
 
 - **Bet:** in one transaction, behind the round's row lock: the clock is read again, the limits are checked over all

@@ -321,7 +321,7 @@ export class RoomApp {
 		const { pace, canvas, meter } = this;
 		this.#resize();
 		if ( meter ) {
-			meter.textContent = `${ pace.averageMs.toFixed( 1 ) } ms a frame (worst ${ pace.worstMs.toFixed( 0 ) }) · ${ Math.round( 1000 / pace.averageMs ) } frames/s · ${ this.renderer.draws } draw calls · ${ canvas.width }×${ canvas.height } (scale ${ pace.scale })`;
+			meter.textContent = `${ pace.averageMs.toFixed( 1 ) } ms a frame (worst ${ pace.worstMs.toFixed( 0 ) }) · ${ Math.round( 1000 / pace.averageMs ) } frames/s · ${ this.renderer.draws } draw calls · ${ canvas.width }×${ canvas.height } (scale ${ pace.scale })${ this.player ? ` · ${ this.player.meshLine() }` : '' }`;
 		}
 	}
 

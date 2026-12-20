@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Added
+- Roulette Room: the players' pages tell each other where they walk directly over WebRTC (peer to peer, up to 20 a second instead of 5), so the others' figures follow sooner and the server handles fewer requests. The server only introduces the pages, and a page can move only its own account's figure. Where two pages cannot connect directly, their moves still go through the server as before. Seats, bets and money stay on the server.
 ### Security
 - Roulette Room: a round that cannot be settled no longer holds up the others. It is written to the log and stays open, the rounds behind it are drawn and paid as usual, and the hall keeps answering.
 - Roulette Room: rounds older than 30 days are deleted only when the database keeps what they paid, so a database update that stopped halfway cannot lose any winnings.

@@ -9,6 +9,7 @@
 import { SEATS, TABLES } from './roomData.js';
 import { FIGURES, FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { MoveThrottle, RoomLink } from './RoomLink.js';
+import { RoomMesh } from './RoomMesh.js';
 import { RoomPeople } from './RoomPeople.js';
 import { WALKER, nearestSeat, stride, walk, wrapAngle } from './roomWalk.js';
 
@@ -54,7 +55,10 @@ export class RoomPlayer {
 		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure() };
 		this.people = new RoomPeople( id );
 		this.link = new RoomLink();
+		this.mesh = new RoomMesh( id ); // the moves peer to peer; the hub carries them too where a channel is missing
 		this.throttle = new MoveThrottle();
+		this.relaying = true; // whether my moves (not only the heartbeat) go through the hub
+		this.echo = { atMs: NaN, x: NaN, z: NaN, ms: NaN }; // my last move told to the hub, and how long it took to come back
 		this.stick = { forward: 0, right: 0 };
 		this.view = { position: [ 0, FOLLOW.height, 0 ], yaw: 0, pitch: FOLLOW.pitch }; // the camera's place, written anew every frame
 		this.labels = new Map(); // id => the name over that person's head
@@ -69,6 +73,7 @@ export class RoomPlayer {
 		app.camera.place( { position: [ this.me.x, FOLLOW.height, this.me.z + FOLLOW.behind ], yaw: 0, pitch: FOLLOW.pitch } );
 		this.#listen();
 		this.link.open();
+		this.mesh.start();
 		// A tab in the background draws no frames: the heartbeat that keeps the place and the seat goes on from here.
 		this.heartbeat = setInterval( () => document.hidden && this.#report( performance.now() ), TIDY_MS );
 	}
@@ -201,6 +206,7 @@ export class RoomPlayer {
 	destroy() {
 		clearInterval( this.heartbeat );
 		this.link.close();
+		this.mesh.stop();
 		this.listeners.abort();
 	}
 
@@ -310,10 +316,17 @@ export class RoomPlayer {
 		const x = me.seat ? me.seat.x : me.x;
 		const z = me.seat ? me.seat.z : me.z;
 		const dir = me.seat ? wrapAngle( me.seat.yaw ) : me.dir;
-		if ( this.sending || ! this.throttle.due( now, x, z, dir ) ) {
+		this.mesh.tell( now, x, z, dir, me.figure );
+		const relaying = this.mesh.needsRelay( this.people.list );
+		if ( relaying && ! this.relaying ) {
+			this.throttle.reset(); // somebody new hears of me through the hub: where I am now, at once
+		}
+		this.relaying = relaying;
+		if ( this.sending || ! this.throttle.due( now, x, z, dir, relaying ) ) {
 			return;
 		}
 		this.throttle.sent( now, x, z, dir );
+		Object.assign( this.echo, { atMs: now, x: Math.round( x * 100 ), z: Math.round( z * 100 ) } );
 		this.sending = true;
 		this.link.move( x, z, dir, me.figure ).then( ( { seated } ) => {
 			if ( seated === false && ! this.busy ) {
@@ -351,6 +364,9 @@ export class RoomPlayer {
 	#tidy( now ) {
 		const { people, labels, parts } = this;
 		people.prune( now );
+		if ( this.app.meter ) {
+			this.mesh.measure(); // the channels' round trip, only for the frame meter
+		}
 		for ( const [ id, label ] of labels ) {
 			if ( ! people.byId.has( id ) ) {
 				label.remove();
@@ -385,6 +401,30 @@ export class RoomPlayer {
 		}
 	}
 
+	/** An event of the hub. A `pos` of somebody whose moves come over a channel only says they are here, and under what name. */
+	#heard( event, now ) {
+		if ( event?.e !== 'pos' ) {
+			this.people.hear( event, now );
+			return;
+		}
+		const { echo, mesh } = this;
+		if ( event.id === this.people.me ) {
+			if ( Math.round( event.x * 100 ) === echo.x && Math.round( event.z * 100 ) === echo.z ) {
+				echo.ms = now - echo.atMs; // my move, back from the hub: what it takes the others to see it that way
+			}
+			return;
+		}
+		const placed = ! mesh.connected( event.id );
+		mesh.counts.hub += placed ? 1 : 0;
+		this.people.hear( event, now, placed );
+	}
+
+	/** For the frame meter (?fps): how the moves travel, and how fast. */
+	meshLine() {
+		const echo = Number.isFinite( this.echo.ms ) ? `${ this.echo.ms.toFixed( 0 ) } ms` : '–';
+		return `${ this.mesh.summary() } · hub round trip ${ echo }`;
+	}
+
 	/** The live stream was refused: said in words (and tried again, but for a session that ended). */
 	#offline( status ) {
 		const { status: line } = this.app;
@@ -404,7 +444,8 @@ export class RoomPlayer {
 		this.listeners = new AbortController();
 		const { signal } = this.listeners;
 		link.addEventListener( 'state', ( { detail } ) => this.#state( detail ), { signal } );
-		link.addEventListener( 'event', ( { detail } ) => this.people.hear( detail, performance.now() ), { signal } );
+		link.addEventListener( 'event', ( { detail } ) => this.#heard( detail, performance.now() ), { signal } );
+		this.mesh.addEventListener( 'pos', ( { detail } ) => this.people.hear( detail, performance.now() ), { signal } );
 		link.addEventListener( 'offline', ( { detail } ) => this.#offline( detail.status ), { signal } );
 		link.addEventListener( 'live', () => {
 			this.app.status.hidden = true;

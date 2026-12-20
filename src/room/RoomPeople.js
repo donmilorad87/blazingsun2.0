@@ -33,8 +33,10 @@ export class RoomPeople {
 	 *
 	 * @param {Object} event as docs/roulette-room.md lists them
 	 * @param {number} nowMs the clock every call here is given (any one clock)
+	 * @param {boolean} placed false: a `pos` tells only that the person is here, their name and figure (their place
+	 *   comes faster over a peer-to-peer channel, RoomMesh)
 	 */
-	hear( event, nowMs ) {
+	hear( event, nowMs, placed = true ) {
 		if ( ! event || ! Number.isInteger( event.id ) ) {
 			return;
 		}
@@ -42,7 +44,9 @@ export class RoomPeople {
 			const person = this.#person( event, nowMs );
 			if ( person ) {
 				person.heardMs = nowMs;
-				Object.assign( person, { tx: event.x, tz: event.z, tdir: event.dir } );
+				if ( placed ) {
+					Object.assign( person, { tx: event.x, tz: event.z, tdir: event.dir } );
+				}
 				this.version++;
 			}
 		} else if ( event.e === 'sit' ) {

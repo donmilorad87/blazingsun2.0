@@ -27,10 +27,11 @@ export class MoveThrottle {
 		this.dir = NaN;
 	}
 
-	due( nowMs, x, z, dir ) {
+	/** @param {boolean} moves false: only the heartbeat is due (everybody hears the moves peer to peer, RoomMesh) */
+	due( nowMs, x, z, dir, moves = true ) {
 		const since = nowMs - this.sentMs;
 		const moved = x !== this.x || z !== this.z || dir !== this.dir;
-		return since >= HEARTBEAT_MS || ( moved && since >= MOVE_MS );
+		return since >= HEARTBEAT_MS || ( moves && moved && since >= MOVE_MS );
 	}
 
 	sent( nowMs, x, z, dir ) {

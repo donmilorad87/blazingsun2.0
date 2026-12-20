@@ -183,6 +183,9 @@ test( 'moves are told at most five times a second while walking, and every five 
 	// A turn on the spot is a move; too soon after the last one it waits.
 	assert.equal( throttle.due( 10_000 + MOVE_MS - 1, 1, 2, 0.5 ), false );
 	assert.equal( throttle.due( 10_000 + MOVE_MS, 1, 2, 0.5 ), true );
+	// Everybody hears the moves peer to peer: only the heartbeat goes to the server.
+	assert.equal( throttle.due( 10_000 + MOVE_MS, 3, 2, 0.5, false ), false );
+	assert.equal( throttle.due( 10_000 + HEARTBEAT_MS, 3, 2, 0.5, false ), true );
 	throttle.reset();
 	assert.equal( throttle.due( 10_001, 1, 2, 0 ), true, 'after a reset the next one is due at once' );
 } );

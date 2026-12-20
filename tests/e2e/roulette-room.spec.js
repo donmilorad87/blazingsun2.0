@@ -126,13 +126,13 @@ async function betsOpenFor( page, terminal, tableKey, needMs ) {
 }
 
 /** A new, activated, logged-in account in its own browser, in the hall: its page and what went wrong on it. */
-async function player( browser, username, options = {} ) {
+async function player( browser, username, options = {}, path = '/games/roulette-room/' ) {
 	const context = await browser.newContext( options );
 	opened.push( context );
 	await registered( context, username, PASSWORD );
 	const page = await context.newPage();
 	const errors = problems( page );
-	await page.goto( '/games/roulette-room/' );
+	await page.goto( path );
 	await expect( page.locator( '.roulette-loading' ) ).toHaveCount( 0 );
 	return { page, errors, message: page.locator( '[data-room-message]' ), hall: page.locator( '[data-roulette-room]' ), canvas: page.locator( '[data-room-canvas]' ) };
 }
@@ -142,7 +142,8 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	test.skip( isMobile, 'runs once, in the desktop project' );
 	test.setTimeout( 480_000 ); // may wait a minute to register; the scenes are drawn in software
 	const stamp = `${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }`;
-	const [ ana, bob ] = await Promise.all( [ 'ana', 'bob' ].map( ( name ) => player( browser, `${ name }_${ stamp }` ) ) );
+	// Bob's page shows the frame meter (?fps), which counts the moves that reach it peer to peer and through the hub.
+	const [ ana, bob ] = await Promise.all( [ 'ana', 'bob' ].map( ( name ) => player( browser, `${ name }_${ stamp }`, {}, name === 'bob' ? '/games/roulette-room/?fps' : undefined ) ) );
 	const seen = ( watcher, name ) => watcher.page.locator( '[data-room-people] li', { hasText: `${ name }_${ stamp }` } );
 
 	// Each hears of the other within a heartbeat: in the list of people, and as a name over the figure's head.
@@ -163,7 +164,11 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await ana.canvas.focus();
 	await ana.page.keyboard.down( 'KeyW' );
 	await expect.poll( async () => ( await place() )[ 1 ], { message: 'Ana, as Bob sees her, walks away from the entrance' } ).toBeLessThan( startZ - 0.5 );
+	// Her moves reach Bob over a WebRTC data channel between the two pages (the server only introduced them).
+	const meter = bob.page.locator( '.roulette-room__meter' );
+	await expect( meter, 'a channel to Ana, and her moves over it' ).toHaveText( /p2p 1\/1 peers, rtt [\d.]+ ms · moves p2p [1-9]\d* \/ hub \d+/, { timeout: 60_000 } );
 	await ana.page.keyboard.up( 'KeyW' );
+	testInfo.annotations.push( { type: 'meter', description: await meter.textContent() } ); // the measured round trips, for the record
 	// A key with Ctrl is the browser's, not a step, and neither is a key typed while another control has the focus.
 	// First her last steps reach Bob (a busy test server answers one request at a time, so a step can be seconds
 	// late): where he sees her comes to rest.
