@@ -566,6 +566,11 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( hers.field( 'straight-7' ) ).toHaveAccessibleName( /^7 (red|black), your stake 20$/ );
 	await expect( his.others( 'straight-7' ) ).toHaveText( '2' );
 	await expect( his.mine( 'straight-7' ) ).toBeHidden();
+	// Every seat's terminal shows that seat's chips to the whole hall: Bob sees hers stacked on her seat's board (seat
+	// 1, two chips of 10), and her own seat's are on her live board, not under it.
+	const stacked = ( seat, stack ) => new RegExp( `(^| )${ table.key }:${ seat }:${ stack }( |$)` );
+	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 1, 'straight-7:10x2' ) );
+	await expect( ana.hall ).not.toHaveAttribute( 'data-seat-chips', stacked( 1, '\\S+' ) );
 	expect( ( await hallState( ana ) ).me.credits ).toBe( herCredits - 20 );
 	// Between the numbers: her chip on the split of 8 and 11 with the mouse and on the corner of 8, 9, 11 and 12 with
 	// the keyboard. Both lie on their points, and Bob sees them there as another's.
@@ -589,10 +594,14 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await his.click( 'color-red' );
 	await expect( his.mine( 'color-red' ) ).toHaveText( '5' );
 	await expect( hers.others( 'color-red' ) ).toHaveText( '1' );
+	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'color-red:5x1' ) ); // on his seat's board
+	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 1, 'split-8-11:10x1' ) );
+	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 1, 'corner-8-9-11-12:10x1' ) );
 	await his.terminal.getByRole( 'button', { name: 'Clear' } ).click();
 	await expect( his.mine( 'color-red' ) ).toBeHidden();
 	await expect( his.coins ).toHaveText( String( hisCredits ) );
 	await expect( hers.others( 'color-red' ) ).toBeHidden();
+	await expect( ana.hall ).not.toHaveAttribute( 'data-seat-chips', stacked( 5, 'color-red:\\S+' ) );
 
 	// Bob bets and stands up with Escape from the terminal: it closes, the focus is back in the hall, and he is told his bets stay.
 	await openFor( his, 20_000 );
@@ -604,6 +613,8 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( bob.canvas ).toBeFocused();
 	await expect( bob.page.locator( '[data-room-note]' ) ).toContainText( 'Your bets stay on the table' );
 	await expect( hers.others( 'straight-1' ) ).toHaveText( '1' ); // and they do
+	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) ); // on the seat he left
+	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) ); // and he sees them there now
 	// Nothing went wrong but the refusals that were asked for (the browser logs a refused request).
 	expect( [ ...ana.errors, ...bob.errors ].filter( ( error ) => ! error.includes( 'status of 409' ) ) ).toEqual( [] );
 } );

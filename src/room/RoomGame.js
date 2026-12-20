@@ -4,7 +4,8 @@
 // - the betting table of the table one sits at: the roulette's own table (RoomRoulette.js), lying on the seat's
 //   terminal in the hall's picture, bet on where it is clicked; over it, unseen, its fields as buttons (for the
 //   keyboard and a screen reader); under the view the bars with the chips, one's own bets and credits as the server
-//   answered them, and the round as the clock tells it (the countdown, the warning, the lock, the roll, the result).
+//   answered them, and the round as the clock tells it (the countdown, the warning, the lock, the roll, the result);
+// - every seat's chips on its terminal, at every table, as the state and the hall's events tell them (roomChips.js).
 // The server decides everything: this page only asks, and shows what it was told. The bars (coins, bet, history,
 // winning number, chips) are the roulette's own RouletteHud, which reads `this.hudGame` as it reads its game.
 import { RouletteHud } from '../space/RouletteHud.js';
@@ -12,6 +13,7 @@ import { FreeCamera } from './FreeCamera.js';
 import { HUD_STYLE, chipColour } from '../space/hudStyle.js';
 import { BATCH_MS, BetBatch, TableBets } from './roomBets.js';
 import { boardFields, fieldKeyOf } from './roomBoard.js';
+import { CHIP, seatStacks, writeChip } from './roomChips.js';
 import { TABLES } from './roomData.js';
 import { ballRolls, betsOpen, readClock, roundAt, roundText, throwMsOf } from './roomRound.js';
 import { SPIN_MS, pocketColour } from './roomWheel.js';
@@ -67,6 +69,7 @@ export class RoomGame {
 		this.eyes = null; // the view from the seat as the player took it (RoomPlayer)
 		this.shown = ''; // the chips the betting table shows
 		this.hallCredits = null; // the account's credits as the last state told them
+		this.hallBets = new Map( TABLES.map( ( { key } ) => [ key, new TableBets( key, null ) ] ) ); // every seat's chips, by table
 		this.table = null; // and what is known of it: { wheel, fields, buttons, bets, batch }
 		this.hud = null;
 		this.chip = 0; // the chip that is placed with a click
@@ -361,6 +364,8 @@ export class RoomGame {
 		}
 		this.#tick(); // first the clock: a state that comes while the ball rolls has what the round paid already
 		this.table?.bets.state( state );
+		this.hallBets.forEach( ( bets ) => bets.state( state ) );
+		this.#stack();
 		if ( Number.isFinite( state.me?.credits ) ) {
 			this.hallCredits = state.me.credits;
 		}
@@ -381,14 +386,59 @@ export class RoomGame {
 		}
 	}
 
-	/** An event of the hall: a number that was thrown, or chips at the seat's table. */
+	/** An event of the hall: a number that was thrown, or chips at a table (on its seats' terminals; at mine, on my board too). */
 	#heard( event ) {
 		if ( event.e === 'result' ) {
 			this.#result( event );
-		} else if ( ( event.e === 'bets' || event.e === 'clear' ) && this.table ) {
-			this.table.bets.hear( event );
-			this.#render();
+		} else if ( event.e === 'bets' || event.e === 'clear' ) {
+			this.hallBets.get( event.table )?.hear( event );
+			this.#stack();
+			if ( this.table ) {
+				this.table.bets.hear( event );
+				this.#render();
+			}
 		}
+	}
+
+	/** Every table's round: when one is over, the chips are gone from its seats' terminals, as from one's own board. */
+	#hallRounds() {
+		const now = this.app.now();
+		let over = false;
+		for ( const [ key, bets ] of this.hallBets ) {
+			const round = roundAt( this.rounds.get( key ), this.clock, now );
+			if ( round && round.roundNo > bets.roundNo ) {
+				over ||= bets.others.size > 0;
+				bets.round( round.roundNo );
+			}
+		}
+		if ( over ) {
+			this.#stack();
+		}
+	}
+
+	/**
+	 * Stands every seat's chips on its terminal, as the server told them: at one's own seat the live board shows them
+	 * instead. Written anew when they change (a few times a second at most), drawn with one call.
+	 */
+	#stack() {
+		const { app } = this;
+		const { renderer } = app;
+		const shown = [];
+		for ( const table of TABLES ) {
+			const roulette = app.roulettes[ table.index ];
+			if ( ! roulette?.ready ) {
+				continue; // stacked when the tables' roulettes are there (#wheels)
+			}
+			for ( const { seat, key, chip, tokens } of seatStacks( this.hallBets.get( table.key ).others, table.key === this.seat ? this.seatNo : null ) ) {
+				const spot = roulette.spotOf( key, chip );
+				if ( spot && shown.length < CHIP.capacity ) {
+					writeChip( renderer.chips, shown.length, { table, seat, tokens, ...spot } );
+					shown.push( `${ table.key }:${ seat }:${ key }:${ chip }x${ tokens }` );
+				}
+			}
+		}
+		renderer.setChips( shown.length );
+		app.root.dataset.seatChips = shown.join( ' ' ); // what the terminals show, for the page's tests
 	}
 
 	/** A round's number is known: it is kept with the table's last numbers, and its ball is thrown on every page alike. */
@@ -423,6 +473,7 @@ export class RoomGame {
 		if ( this.table ) {
 			this.table = null; // built anew on the new roulette
 		}
+		this.#stack();
 		if ( this.seat && this.clock ) {
 			this.#openTerminal();
 			this.link.refresh();
@@ -433,6 +484,7 @@ export class RoomGame {
 		const { camera } = this.app;
 		this.seat = key;
 		this.seatNo = seat;
+		this.#stack(); // my seat's chips are on my live board
 		this.eyes = camera.goal ?? { position: [ ...camera.position ], yaw: camera.yaw, pitch: camera.pitch };
 		if ( this.clock ) {
 			this.#openTerminal();
@@ -521,6 +573,7 @@ export class RoomGame {
 		this.seat = null;
 		this.table = null;
 		this.round = null;
+		this.#stack(); // the chips I leave on the table are on my seat's terminal now
 		clearTimeout( this.timers.note );
 		parts.note.textContent = staked ? 'You stood up. Your bets stay on the table and are settled with the round; they cannot be taken back now.' : '';
 		this.timers.note = setTimeout( () => {
@@ -589,6 +642,9 @@ export class RoomGame {
 	#tick() {
 		if ( this.seat && ! this.table && this.clock ) {
 			this.#openTerminal(); // seated before the table's roulette was there
+		}
+		if ( this.clock ) {
+			this.#hallRounds();
 		}
 		const { table, parts, app } = this;
 		if ( ! table || ! this.clock ) {

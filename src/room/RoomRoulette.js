@@ -84,13 +84,34 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		}
 	}
 
-	/** Every terminal of the table shows the roulette's own betting table, empty (one's own seat lays the real one over it). */
+	/**
+	 * Every terminal of the table shows the roulette's own betting table, empty (one's own seat lays the real one over
+	 * it); the seats' chips stand on it (roomChips.js), with the pictures of the game's own chips.
+	 */
 	#paintTerminals() {
 		this.pulseAnimationRunning = true; // the game's own pulse (of a Spin button that is not here) never starts
 		super.drawRouletteCanvas();
 		const { rouletteCanvas: canvas, hall } = this;
 		const [ top, bottom ] = CANVAS.board.map( ( y ) => y / CANVAS.height * canvas.height );
 		hall.renderer.paintLayout( hall.table.index, canvas, [ 0, top, canvas.width, bottom - top ] );
+		hall.renderer.paintChips( PICKER.values, ( context, x, y, radius, value ) => this.paintChip( context, x, y, radius, this.getChipColor( value ), value ) );
+	}
+
+	/**
+	 * Where a field lies on the table's terminals (u from the picture's left, v from its top, 0 to 1), and which of
+	 * the chips' pictures (PICKER's order) a chip of this worth has; null for a field this table does not have.
+	 *
+	 * @param {string} key roomBoard's key of the field
+	 * @param {number} chip what the chip is worth
+	 */
+	spotOf( key, chip ) {
+		this.fields ??= this.#findFields();
+		const field = this.fields.get( key );
+		if ( ! field ) {
+			return null;
+		}
+		const [ top, bottom ] = CANVAS.board;
+		return { u: field.x / CANVAS.width, v: ( field.y - top ) / ( bottom - top ), picture: Math.max( 0, PICKER.values.indexOf( chip ) ) };
 	}
 
 	/** The wheel is drawn with the hall's picture (draw); the game's wish to draw it only says its picture is old. */

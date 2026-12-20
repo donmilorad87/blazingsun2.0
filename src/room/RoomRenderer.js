@@ -3,11 +3,12 @@
 // material shows (NEEDS): the walls and the carpet, most of every picture, need no gleam, no mirrored ceiling and no
 // grain. A picture is drawn material by material: of each the four tables' cabinets, everybody in the hall (their
 // vertices are written anew for every picture: `crowd`) and then the hall behind them, so that what is hidden is not
-// shaded; then the tables' wheels, which are the roulettes' own and draw themselves into the picture (`wheels`);
+// shaded (the chips on the seats' terminals with the pictures: roomChips.js); then the tables' wheels, which are the roulettes' own and draw themselves into the picture (`wheels`);
 // last the tables' glass domes. Between the draw calls of a material nothing is switched but a table's place and
 // its strip of the atlas of pictures.
 import { ATLAS, CEILING_GRID, KIND, STRIDE, byMaterial, domeMesh, hallMesh, tableMesh } from './roomGeometry.js';
 import { HALL, TABLE, TABLES } from './roomData.js';
+import { CHIP, CHIP_INDICES, CHIP_VERTICES, chipIndices } from './roomChips.js';
 import { FIGURE_INDICES, FIGURE_MESHES, FIGURE_VERTICES } from './roomFigure.js';
 import { MAX_PEOPLE } from './RoomPeople.js';
 
@@ -233,6 +234,10 @@ export class RoomRenderer {
 		this.feetCount = 0;
 		this.hidden = new Float32Array( 3 ); // the terminal whose picture is not shown (hide)
 		this.shapes.crowd = this.#crowd();
+		// The stacks of chips on the seats' terminals: whoever knows the chips writes them here (roomChips's writeChip), then setChips.
+		this.chips = new Float32Array( CHIP.capacity * CHIP_VERTICES * STRIDE );
+		this.shapes.chips = this.#chips();
+		this.chipsPainted = false; // whether the atlas has the chips' pictures (paintChips)
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
 		this.atlas = this.#texture( atlas );
@@ -298,6 +303,55 @@ export class RoomRenderer {
 	}
 
 	/**
+	 * The pictures of the chips, painted by the roulette's game as it paints them, into the first strip of the atlas
+	 * (ATLAS.chips), once.
+	 *
+	 * @param {number[]} values the chips' worths, in the order of their pictures
+	 * @param {function(CanvasRenderingContext2D, number, number, number, number): void} paint (context, x, y, radius, worth)
+	 */
+	paintChips( values, paint ) {
+		const { gl } = this;
+		if ( this.chipsPainted ) {
+			return;
+		}
+		const [ x, y, cell, columns ] = ATLAS.chips;
+		const canvas = Object.assign( document.createElement( 'canvas' ), { width: cell * columns, height: cell * Math.ceil( values.length / columns ) } );
+		const context = canvas.getContext( '2d' );
+		if ( ! context ) {
+			console.warn( '[Roulette room] the chips on the terminals have no pictures: no 2D canvas' );
+			return;
+		}
+		context.fillStyle = '#062a10'; // the felt, which the chip's rim blends into from afar
+		context.fillRect( 0, 0, canvas.width, canvas.height );
+		values.forEach( ( value, index ) => paint( context, ( index % columns + 0.5 ) * cell, ( Math.floor( index / columns ) + 0.5 ) * cell, cell * CHIP.painted, value ) );
+		gl.bindTexture( gl.TEXTURE_2D, this.atlas );
+		gl.texSubImage2D( gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, canvas );
+		gl.generateMipmap( gl.TEXTURE_2D );
+		this.chipsPainted = true;
+	}
+
+	/**
+	 * The first `count` stacks written into `chips` are the ones on the terminals now (0: none, and no draw call).
+	 *
+	 * @param {number} count
+	 */
+	setChips( count ) {
+		const { gl, shapes, chips } = this;
+		const stacks = Math.max( 0, Math.min( count, CHIP.capacity ) );
+		shapes.chips.runs[ KIND.picture ][ 1 ] = stacks * CHIP_INDICES;
+		if ( stacks === 0 ) {
+			return;
+		}
+		this.bound = null; // the chips' buffer is bound now
+		gl.bindBuffer( gl.ARRAY_BUFFER, shapes.chips.vertices );
+		if ( this.second ) {
+			gl.bufferSubData( gl.ARRAY_BUFFER, 0, chips, 0, stacks * CHIP_VERTICES * STRIDE );
+		} else {
+			gl.bufferSubData( gl.ARRAY_BUFFER, 0, chips.subarray( 0, stacks * CHIP_VERTICES * STRIDE ) );
+		}
+	}
+
+	/**
 	 * The picture of the terminal round this point of the floor is not shown (one's own: the roulette's own table lies
 	 * over it, also turned); null shows every one.
 	 *
@@ -336,6 +390,7 @@ export class RoomRenderer {
 			this.#draw( shapes.dome, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
 		}
 		this.#draw( shapes.crowd, kind, 0, 0, 0, 0 );
+		this.#draw( shapes.chips, kind, 0, 0, 0, 0 );
 		this.#draw( shapes.hall, kind, 0, 0, 0, 0 );
 	}
 
@@ -390,6 +445,17 @@ export class RoomRenderer {
 		gl.bufferData( gl.ARRAY_BUFFER, this.crowd, gl.DYNAMIC_DRAW );
 		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, buffers.indices );
 		gl.bufferData( gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW );
+		return buffers;
+	}
+
+	/** Room for the stacks' vertices, and their indices once. */
+	#chips() {
+		const { gl } = this;
+		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), runs: { [ KIND.picture ]: [ 0, 0 ] } };
+		gl.bindBuffer( gl.ARRAY_BUFFER, buffers.vertices );
+		gl.bufferData( gl.ARRAY_BUFFER, this.chips, gl.DYNAMIC_DRAW );
+		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, buffers.indices );
+		gl.bufferData( gl.ELEMENT_ARRAY_BUFFER, chipIndices( CHIP.capacity ), gl.STATIC_DRAW );
 		return buffers;
 	}
 
