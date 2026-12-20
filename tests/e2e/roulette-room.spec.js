@@ -19,7 +19,7 @@ function problems( page ) {
 // would be over before its bets are placed. A failure still leaves its screenshot and the page's snapshot.
 test.use( { trace: 'off' } );
 
-test( 'the hall opens, draws its picture and is used with the keyboard and the mouse; no menu leads to it yet', async ( { page, isMobile } ) => {
+test( 'the hall opens, draws its picture and is used with the keyboard and the mouse; the Games page leads to it', async ( { page, isMobile } ) => {
 	test.setTimeout( 120_000 );
 	const errors = problems( page );
 	// A visitor's page asks the public feed of the rounds (and nothing of an account): its wheels spin with the players'.
@@ -79,10 +79,10 @@ test( 'the hall opens, draws its picture and is used with the keyboard and the m
 		await page.evaluate( () => document.exitPointerLock() );
 		await expect( hall ).toHaveCount( 0 );
 	}
-	// The page is the game's own document, at the address with the closing slash; the list of games does not have it yet.
+	// The page is the game's own document, at the address with the closing slash; the list of games has it.
 	await expect( page.locator( '.site-header, .site-footer' ) ).toHaveCount( 0 );
 	expect( ( await page.request.get( '/games/roulette-room', { maxRedirects: 0 } ) ).headers().location ).toBe( '/games/roulette-room/' );
-	expect( await ( await page.request.get( '/games/' ) ).text() ).not.toContain( 'roulette-room' );
+	expect( await ( await page.request.get( '/games/' ) ).text() ).toContain( 'href="/games/roulette-room/"' );
 	expect( errors ).toEqual( [] );
 } );
 
