@@ -7,7 +7,7 @@ const HEADER = 'X-Blazing-Visit';
 // their "Return to Blazing Sun" button loads this site again.
 // The slot machine and the roulette are whole documents without this site around them (only the game's own
 // stylesheet and script): they are opened by a normal page load.
-const OWN_DOCUMENT = /^(\/[a-z]{2})?\/games\/(slot|roulette)(\/|$)/;
+const OWN_DOCUMENT = /^(\/[a-z]{2})?\/games\/(slot|roulette|roulette-room)(\/|$)/;
 const NOT_A_PAGE = /^\/(api|adminportal|uploads|legacy|old|slotm)(\/|$)|\.[a-z0-9]+$/i;
 
 /**
