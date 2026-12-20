@@ -106,10 +106,14 @@ test( 'without WebGL the page says so and describes the hall in words', async ( 
 
 // A context a test opens itself is not closed for it when the test ends (the browser is the worker's), and a hall
 // left open keeps drawing in software: two of them left from one test took so much of the machine that in the next
-// test a page showed another player's chips more than half a minute late. Every test closes its players' pages.
+// test a page showed another player's chips more than half a minute late. Every test closes its players' pages,
+// and frees their seats first: a failed test's seats were still taken when it was tried again.
 const opened = [];
 test.afterEach( async () => {
-	await Promise.all( opened.splice( 0 ).map( ( context ) => context.close() ) );
+	await Promise.all( opened.splice( 0 ).map( async ( context ) => {
+		await context.request.post( '/api/roulette-room/stand' ); // 401 for a visitor
+		await context.close();
+	} ) );
 } );
 
 /** A new, activated, logged-in account in its own browser, in the hall: its page and what went wrong on it. */
@@ -363,11 +367,14 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	// The first round is watched to its end, and little is asked of the pages while its bets are open (a page drawn
 	// in software answers slowly): only the chips it is played with. Should sitting down have taken most of the round,
 	// it is the next one.
-	const seated = await hallState( ana );
-	if ( seated.tables.find( ( { key } ) => key === table.key ).throw_ms - seated.now_ms < 80_000 ) {
-		await expect( hers.terminal ).toHaveAttribute( 'data-phase', 'result', { timeout: 120_000 } );
-	}
-	await expect( hers.terminal ).toHaveAttribute( 'data-phase', 'betting', { timeout: 20_000 } );
+	const openFor = async ( { terminal }, needMs ) => {
+		const now = await hallState( ana );
+		if ( now.tables.find( ( { key } ) => key === table.key ).throw_ms - now.now_ms < needMs ) {
+			await expect( terminal ).toHaveAttribute( 'data-phase', 'result', { timeout: 120_000 } );
+		}
+		await expect( terminal ).toHaveAttribute( 'data-phase', 'betting', { timeout: 20_000 } );
+	};
+	await openFor( hers, 80_000 );
 	// Ana puts two chips of 10 on the 7 with the keyboard, Bob a chip of 5 on red and one on black.
 	await hers.field( 'straight-7' ).focus();
 	await ana.page.keyboard.press( 'Enter' );
@@ -476,7 +483,9 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	// As the server has them (two presses on the 7 are one bet or two, as fast as they came).
 	const herBets = ( await hallState( ana ) ).me.bets.map( ( { type, value, targets } ) => `${ type } ${ value } ${ targets.join( '-' ) }` );
 	expect( [ ...new Set( herBets ) ] ).toEqual( [ 'straight null 7', 'split null 8-11', 'corner null 8-9-11-12' ] );
-	// Bob bets on red and takes it back with Clear.
+	// Bob bets on red and takes it back with Clear. (Should a slow machine have used the round up, as CI did once
+	// by a second, what follows is done in the next one: none of it needs the chips above.)
+	await openFor( his, 45_000 );
 	await his.field( 'color-red' ).click();
 	await expect( his.mine( 'color-red' ) ).toHaveText( '5' );
 	await expect( hers.others( 'color-red' ) ).toHaveText( '1' );
@@ -486,6 +495,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( hers.others( 'color-red' ) ).toBeHidden();
 
 	// Bob bets and stands up with Escape from the terminal: it closes, the focus is back in the hall, and he is told his bets stay.
+	await openFor( his, 20_000 );
 	await his.field( 'straight-1' ).click();
 	await expect( his.mine( 'straight-1' ) ).toHaveText( '5' );
 	await his.field( 'straight-1' ).focus();
