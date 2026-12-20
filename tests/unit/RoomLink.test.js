@@ -152,11 +152,11 @@ test( 'a stream that does not answer at all is tried again too, and a closed lin
 test( 'sit, stand and move ask what the contract says, and a refusal is thrown with its message and status', async () => {
 	const { room, log } = link( { 'POST /api/roulette-room/sit': [ 409, { error: 'This seat is taken.' } ], 'POST /api/roulette-room/move': [ 200, { ok: true, seated: false } ] } );
 	await assert.rejects( room.sit( 'french', 2, 'female' ), ( error ) => error.message === 'This seat is taken.' && error.status === 409 );
-	assert.deepEqual( await room.move( 1.25, -3.5, 1.57, 'female' ), { ok: true, seated: false } );
+	assert.deepEqual( await room.move( 1.25, -3.5, 1.57, 'female', 'crouch' ), { ok: true, seated: false } );
 	await room.stand();
 	assert.deepEqual( log, [
 		'POST /api/roulette-room/sit {"table":"french","seat":2,"figure":"female"}',
-		'POST /api/roulette-room/move {"x":1.25,"z":-3.5,"dir":1.57,"figure":"female"}',
+		'POST /api/roulette-room/move {"x":1.25,"z":-3.5,"dir":1.57,"figure":"female","pose":"crouch"}',
 		'POST /api/roulette-room/stand',
 	] );
 } );
@@ -183,6 +183,13 @@ test( 'moves are told at most five times a second while walking, and every five 
 	// A turn on the spot is a move; too soon after the last one it waits.
 	assert.equal( throttle.due( 10_000 + MOVE_MS - 1, 1, 2, 0.5 ), false );
 	assert.equal( throttle.due( 10_000 + MOVE_MS, 1, 2, 0.5 ), true );
+	// So is a jump or a crouch on the spot, and the pose is what was sent with it.
+	assert.equal( throttle.due( 10_000 + MOVE_MS - 1, 1, 2, 0, true, 'jump' ), false );
+	assert.equal( throttle.due( 10_000 + MOVE_MS, 1, 2, 0, true, 'jump' ), true );
+	throttle.sent( 20_000, 1, 2, 0, 'crouch' );
+	assert.equal( throttle.due( 20_000 + MOVE_MS, 1, 2, 0, true, 'crouch' ), false );
+	assert.equal( throttle.due( 20_000 + MOVE_MS, 1, 2, 0, true, 'stand' ), true );
+	throttle.sent( 10_000, 1, 2, 0 );
 	// Everybody hears the moves peer to peer: only the heartbeat goes to the server.
 	assert.equal( throttle.due( 10_000 + MOVE_MS, 3, 2, 0.5, false ), false );
 	assert.equal( throttle.due( 10_000 + HEARTBEAT_MS, 3, 2, 0.5, false ), true );

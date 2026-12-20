@@ -1,23 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { POSES } from '../../src/room/roomWalk.js';
 import { Allowance, MAX_TEXT, PEER_RATE, POLL_MS, RETRY_MS, RoomMesh, SEND_MS, STILL_MS, decodeMove, encodeMove, needsRelay } from '../../src/room/RoomMesh.js';
 
 test( 'a move goes over a channel and comes back as it was sent, rounded to the centimetre', () => {
-	const text = encodeMove( 7, 1.23456, -3.5, 1.5707963, 'female' );
-	assert.equal( text, '["m",7,1.23,-3.5,1.571,1]' );
-	assert.deepEqual( decodeMove( text ), { seq: 7, x: 1.23, z: -3.5, dir: 1.571, figure: 'female' } );
+	const text = encodeMove( 7, 1.23456, -3.5, 1.5707963, 'female', 'crouch' );
+	assert.equal( text, '["m",7,1.23,-3.5,1.571,1,2]' );
+	assert.deepEqual( decodeMove( text ), { seq: 7, x: 1.23, z: -3.5, dir: 1.571, figure: 'female', pose: 'crouch' } );
 	assert.ok( text.length < MAX_TEXT );
+	for ( const pose of POSES ) {
+		assert.equal( decodeMove( encodeMove( 1, 0, 0, 0, 'male', pose ) ).pose, pose );
+	}
+	assert.equal( decodeMove( encodeMove( 1, 0, 0, 0, 'male', 'fly' ) ).pose, 'stand', 'what is no pose goes as standing' );
 } );
 
 test( 'a peer\'s move is kept inside the hall and its direction within a turn', () => {
-	assert.deepEqual( decodeMove( '["m",1,999,-999,99,0]' ), { seq: 1, x: 22, z: -16, dir: 3.15, figure: 'male' } );
+	assert.deepEqual( decodeMove( '["m",1,999,-999,99,0,0]' ), { seq: 1, x: 22, z: -16, dir: 3.15, figure: 'male', pose: 'stand' } );
 } );
 
 test( 'anything that is not a move is refused', () => {
 	const refused = [
-		undefined, 42, '', 'not json', '{"m":1}', '["m",1,0,0,0]', '["x",1,0,0,0,0]', '["m",-1,0,0,0,0]', '["m",1.5,0,0,0,0]',
-		'["m",1,"0",0,0,0]', '["m",1,null,0,0,0]', '["m",1,0,0,0,7]', '["m",1,0,0,0,0.5]', `["m",1,0,0,0,0,"${ 'x'.repeat( MAX_TEXT ) }"]`,
-		'["m",1,1e400,0,0,0]',
+		undefined, 42, '', 'not json', '{"m":1}', '["m",1,0,0,0]', '["m",1,0,0,0,0]', '["x",1,0,0,0,0,0]', '["m",-1,0,0,0,0,0]', '["m",1.5,0,0,0,0,0]',
+		'["m",1,"0",0,0,0,0]', '["m",1,null,0,0,0,0]', '["m",1,0,0,0,7,0]', '["m",1,0,0,0,0.5,0]', `["m",1,0,0,0,0,0,"${ 'x'.repeat( MAX_TEXT ) }"]`,
+		'["m",1,1e400,0,0,0,0]', '["m",1,0,0,0,0,4]', '["m",1,0,0,0,0,-1]', '["m",1,0,0,0,0,"jump"]', '["m",1,0,0,0,0,1.5]',
 	];
 	for ( const text of refused ) {
 		assert.equal( decodeMove( text ), null, String( text ) );
@@ -145,17 +150,17 @@ test( 'a channel moves the figure of the account the server named for it, whatev
 	assert.equal( mesh.connected( 34 ), true );
 	assert.equal( mesh.connected( 35 ), false );
 
-	fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: '["m",5,1,2,0.5,1]' } );
-	fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: '["m",4,9,9,0,1]' } ); // overtaken
-	fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: '["m",5,9,9,0,1]' } ); // the same again
-	fake.tell( 'message', { id: 'cccccccccccccccc', nick: '35', text: '["m",1,9,9,0,1]' } ); // never introduced
+	fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: '["m",5,1,2,0.5,1,3]' } );
+	fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: '["m",4,9,9,0,1,0]' } ); // overtaken
+	fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: '["m",5,9,9,0,1,0]' } ); // the same again
+	fake.tell( 'message', { id: 'cccccccccccccccc', nick: '35', text: '["m",1,9,9,0,1,0]' } ); // never introduced
 	fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: '{"e":"pos","id":35,"x":1,"z":1,"dir":0}' } ); // somebody else's
-	assert.deepEqual( heard, [ { e: 'pos', id: 34, x: 1, z: 2, dir: 0.5, figure: 'female' } ] );
+	assert.deepEqual( heard, [ { e: 'pos', id: 34, x: 1, z: 2, dir: 0.5, figure: 'female', pose: 'jump' } ] );
 	assert.deepEqual( mesh.counts, { p2p: 1, hub: 0, dropped: 4 } );
 
 	// A peer that floods is cut down to PEER_RATE moves.
 	for ( let seq = 6; seq < 6 + PEER_RATE * 3; seq++ ) {
-		fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: `["m",${ seq },1,2,0.5,1]` } );
+		fake.tell( 'message', { id: 'bbbbbbbbbbbbbbbb', nick: '34', text: `["m",${ seq },1,2,0.5,1,0]` } );
 	}
 	assert.ok( heard.length <= PEER_RATE + 1, `${ heard.length } moves taken` );
 } );
@@ -164,7 +169,7 @@ test( 'a peer that names no other account (one\'s own, or none) is no peer', asy
 	const { mesh, heard, fake } = await started();
 	for ( const nick of [ '1', '', 'x', '-3', '1.5' ] ) {
 		fake.tell( 'peer', { id: 'dddddddddddddddd', nick, state: 'connected' } );
-		fake.tell( 'message', { id: 'dddddddddddddddd', nick, text: '["m",1,1,2,0,0]' } );
+		fake.tell( 'message', { id: 'dddddddddddddddd', nick, text: '["m",1,1,2,0,0,0]' } );
 	}
 	assert.deepEqual( heard, [] );
 	assert.equal( mesh.peers.size, 0 );
@@ -172,12 +177,13 @@ test( 'a peer that names no other account (one\'s own, or none) is no peer', asy
 
 test( 'one\'s moves go to the peers at most every SEND_MS while walking and every STILL_MS when still', async () => {
 	const { mesh, fake } = await started();
-	mesh.tell( 0, 1, 2, 0, 'male' );
-	mesh.tell( SEND_MS - 1, 1.5, 2, 0, 'male' ); // too soon
-	mesh.tell( SEND_MS, 1.5, 2, 0, 'male' );
-	mesh.tell( SEND_MS * 2, 1.5, 2, 0, 'male' ); // still
-	mesh.tell( SEND_MS + STILL_MS, 1.5, 2, 0, 'male' );
-	assert.deepEqual( fake.sent, [ '["m",0,1,2,0,0]', '["m",1,1.5,2,0,0]', '["m",2,1.5,2,0,0]' ] );
+	mesh.tell( 0, 1, 2, 0, 'male', 'stand' );
+	mesh.tell( SEND_MS - 1, 1.5, 2, 0, 'male', 'stand' ); // too soon
+	mesh.tell( SEND_MS, 1.5, 2, 0, 'male', 'stand' );
+	mesh.tell( SEND_MS * 2, 1.5, 2, 0, 'male', 'stand' ); // still
+	mesh.tell( SEND_MS * 3, 1.5, 2, 0, 'male', 'jump' ); // a jump on the spot is a move
+	mesh.tell( SEND_MS * 3 + STILL_MS, 1.5, 2, 0, 'male', 'jump' );
+	assert.deepEqual( fake.sent, [ '["m",0,1,2,0,0,0]', '["m",1,1.5,2,0,0,0]', '["m",2,1.5,2,0,0,3]', '["m",3,1.5,2,0,0,3]' ] );
 } );
 
 test( 'while the mesh does not run, every move goes through the hub; it is tried again later, but not without a login', async () => {

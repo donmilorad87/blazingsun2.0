@@ -1,9 +1,9 @@
 // The other people of the hall of roulettes, as the hall's live events tell of them (docs/roulette-room.md): where
-// each one walks ('pos'), who sits where ('sit', 'stand', and the seats of GET state). Between two 'pos' a figure is
+// each one walks and what they do (running, crouched, jumping: 'pos'), who sits where ('sit', 'stand', and the seats of GET state). Between two 'pos' a figure is
 // eased towards where it was last heard of; whoever is silent for too long has left.
 import { SEATS, SEATS_PER_TABLE, TABLES, seatOf } from './roomData.js';
 import { FIGURES } from './roomFigure.js';
-import { WALKER } from './roomWalk.js';
+import { JUMP, POSES, WALKER, stepGait } from './roomWalk.js';
 
 export const MAX_PEOPLE = 40; // as many as the hall lets in
 export const SILENCE_MS = 15_000; // three missed heartbeats: gone
@@ -11,6 +11,7 @@ export const SEATED_SILENCE_MS = 30_000; // as long as the server keeps a seat
 const EASE = 8; // this part of the way to where a figure was heard of, every second
 const LEAP = 6; // metres: further than this it is not walked, the figure is simply there
 const NICK_LENGTH = 40;
+const WANTS = { run: false, crouch: false, jump: false, moving: true }; // what a person's pose asks of the gait: reused every frame
 
 /** The place of a seat in SEATS, or -1. */
 function seatIndex( tableKey, seat ) {
@@ -45,7 +46,10 @@ export class RoomPeople {
 			if ( person ) {
 				person.heardMs = nowMs;
 				if ( placed ) {
-					Object.assign( person, { tx: event.x, tz: event.z, tdir: event.dir } );
+					const pose = POSES.includes( event.pose ) ? event.pose : POSES[ 0 ];
+					// A jump is told by every move while it lasts: it is played once, from where it begins.
+					person.hop ||= pose === 'jump' && person.pose !== 'jump';
+					Object.assign( person, { tx: event.x, tz: event.z, tdir: event.dir, pose } );
 				}
 				this.version++;
 			}
@@ -110,6 +114,11 @@ export class RoomPeople {
 			const walked = apart > LEAP ? 0 : apart * near;
 			person.phase += walked * WALKER.cadence;
 			person.pace += ( Math.min( 1, walked / seconds / WALKER.speed * 2 ) - person.pace ) * part;
+			WANTS.run = person.pose === 'run';
+			WANTS.crouch = person.pose === 'crouch';
+			WANTS.jump = person.hop;
+			stepGait( person, WANTS, seconds );
+			person.hop &&= person.air < 0;
 		}
 	}
 
@@ -125,7 +134,7 @@ export class RoomPeople {
 			}
 			// Somebody new stands where they are first heard of.
 			const at = [ x, z, dir ].map( ( value ) => Number.isFinite( value ) ? value : 0 );
-			person = { id, nick: '', figure: FIGURES[ 0 ], x: at[ 0 ], z: at[ 1 ], dir: at[ 2 ], tx: at[ 0 ], tz: at[ 1 ], tdir: at[ 2 ], phase: 0, pace: 0, seat: null, heardMs: nowMs };
+			person = { id, nick: '', figure: FIGURES[ 0 ], x: at[ 0 ], z: at[ 1 ], dir: at[ 2 ], tx: at[ 0 ], tz: at[ 1 ], tdir: at[ 2 ], phase: 0, pace: 0, seat: null, heardMs: nowMs, pose: POSES[ 0 ], hop: false, crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1 };
 			this.byId.set( id, person );
 			this.list.push( person );
 		}

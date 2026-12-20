@@ -112,6 +112,49 @@ test( 'who is silent has left: after 15 seconds walking, after 30 seated, and th
 	assert.equal( people.byId.size, 0 );
 } );
 
+test( 'somebody\'s pose is seen: a crouch and a run come and go smoothly, a jump is played once from the floor', () => {
+	const people = new RoomPeople( ME );
+	people.hear( pos( 12, 0, 0 ), 0 );
+	const [ person ] = people.list;
+	assert.deepEqual( [ person.pose, person.crouch, person.run, person.lift ], [ 'stand', 0, 0, 0 ], 'no pose: standing' );
+	people.hear( pos( 12, 0, 0, { pose: 'crouch' } ), 100 );
+	people.step( 1 / 60 );
+	assert.ok( person.crouch > 0 && person.crouch < 0.3, `easing down (${ person.crouch })` );
+	for ( let frame = 0; frame < 60; frame++ ) {
+		people.step( 1 / 60 );
+	}
+	assert.ok( person.crouch > 0.99 );
+	people.hear( pos( 12, 0, 0, { pose: 'run' } ), 200 );
+	for ( let frame = 0; frame < 60; frame++ ) {
+		people.step( 1 / 60 );
+	}
+	assert.ok( person.crouch < 0.01 && person.run > 0.99 );
+	// A jump: many moves say so while it lasts, but it is one jump.
+	let jumps = 0;
+	for ( let frame = 0; frame < 60; frame++ ) {
+		if ( frame % 3 === 0 && frame < 45 ) {
+			people.hear( pos( 12, 0, 0, { pose: 'jump' } ), 300 + frame );
+		}
+		const before = person.lift;
+		people.step( 1 / 60 );
+		jumps += before === 0 && person.lift > 0 ? 1 : 0;
+	}
+	assert.equal( jumps, 1 );
+	assert.equal( person.lift, 0, 'down again' );
+	// A new jump after standing.
+	people.hear( pos( 12, 0, 0, { pose: 'stand' } ), 400 );
+	people.hear( pos( 12, 0, 0, { pose: 'jump' } ), 500 );
+	for ( let frame = 0; frame < 20; frame++ ) {
+		people.step( 1 / 60 );
+	}
+	assert.ok( person.lift > 0.3, 'jumping again' );
+	// A hub event of somebody heard peer to peer does not set their pose; an unknown pose is standing.
+	people.hear( pos( 12, 0, 0, { pose: 'crouch' } ), 600, false );
+	assert.equal( person.pose, 'jump' );
+	people.hear( pos( 12, 0, 0, { pose: 'fly' } ), 700 );
+	assert.equal( person.pose, 'stand' );
+} );
+
 test( 'what is not an event of people changes nothing, and the hall holds 40', () => {
 	const people = new RoomPeople( ME );
 	for ( const event of [ null, 'pos', {}, { e: 'pos', id: '12', x: 0, z: 0, dir: 0 }, { e: 'pos', id: 12, x: 'a', z: 0, dir: 0 }, { e: 'pos', id: 12, x: 0, z: 0 }, { e: 'sit', id: 12, table: 'french', seat: 9 }, { e: 'sit', id: 12, table: 'x', seat: 0 }, { e: 'result', table: 'french', number: '7' }, { e: 'bets', id: 12, table: 'french', seat: 1 } ] ) {

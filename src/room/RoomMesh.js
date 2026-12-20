@@ -5,11 +5,12 @@
 // account's figure and nobody else's, whatever its messages say. Where a page cannot be reached so, the hub's
 // `pos` events (POST move) still carry the moves (RoomPlayer asks needsRelay()). Seats, bets and money never pass here.
 //
-// Events: 'pos' detail: { e: 'pos', id, x, z, dir, figure }, as the hub's events, for RoomPeople.hear().
+// Events: 'pos' detail: { e: 'pos', id, x, z, dir, figure, pose }, as the hub's events, for RoomPeople.hear().
 import { PeerMesh } from '../chat/PeerMesh.js';
 import { Signaling } from '../chat/Signaling.js';
 import { HALL } from './roomData.js';
 import { FIGURES } from './roomFigure.js';
+import { POSES } from './roomWalk.js';
 
 export const SEND_MS = 50; // between two moves told to the peers while walking: 20 a second (the hub takes 5)
 export const STILL_MS = 1000; // standing still: told this often, so a newcomer's channel soon shows where one is
@@ -22,12 +23,12 @@ const MAX_DIR = 3.15;
 const CHANNEL = { ordered: false, maxRetransmits: 0 };
 const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
 
-/** One move as it goes over a channel: ['m', seq, x, z, dir, figure's index]. */
-export function encodeMove( seq, x, z, dir, figure ) {
-	return JSON.stringify( [ KIND, seq, Math.round( x * 100 ) / 100, Math.round( z * 100 ) / 100, Math.round( dir * 1000 ) / 1000, Math.max( 0, FIGURES.indexOf( figure ) ) ] );
+/** One move as it goes over a channel: ['m', seq, x, z, dir, figure's index, pose's index (roomWalk's POSES)]. */
+export function encodeMove( seq, x, z, dir, figure, pose ) {
+	return JSON.stringify( [ KIND, seq, Math.round( x * 100 ) / 100, Math.round( z * 100 ) / 100, Math.round( dir * 1000 ) / 1000, Math.max( 0, FIGURES.indexOf( figure ) ), Math.max( 0, POSES.indexOf( pose ) ) ] );
 }
 
-/** A peer's move, checked and kept inside the hall: { seq, x, z, dir, figure }, or null for anything else. */
+/** A peer's move, checked and kept inside the hall: { seq, x, z, dir, figure, pose }, or null for anything else. */
 export function decodeMove( text ) {
 	if ( typeof text !== 'string' || text.length > MAX_TEXT ) {
 		return null;
@@ -38,14 +39,14 @@ export function decodeMove( text ) {
 	} catch {
 		return null;
 	}
-	if ( ! Array.isArray( move ) || move.length !== 6 || move[ 0 ] !== KIND ) {
+	if ( ! Array.isArray( move ) || move.length !== 7 || move[ 0 ] !== KIND ) {
 		return null;
 	}
-	const [ , seq, x, z, dir, figure ] = move;
-	if ( ! Number.isSafeInteger( seq ) || seq < 0 || ! [ x, z, dir ].every( Number.isFinite ) || ! Number.isInteger( figure ) || ! FIGURES[ figure ] ) {
+	const [ , seq, x, z, dir, figure, pose ] = move;
+	if ( ! Number.isSafeInteger( seq ) || seq < 0 || ! [ x, z, dir ].every( Number.isFinite ) || ! Number.isInteger( figure ) || ! FIGURES[ figure ] || ! Number.isInteger( pose ) || ! POSES[ pose ] ) {
 		return null;
 	}
-	return { seq, x: clamp( x, HALL.minX, HALL.maxX ), z: clamp( z, HALL.minZ, HALL.maxZ ), dir: clamp( dir, -MAX_DIR, MAX_DIR ), figure: FIGURES[ figure ] };
+	return { seq, x: clamp( x, HALL.minX, HALL.maxX ), z: clamp( z, HALL.minZ, HALL.maxZ ), dir: clamp( dir, -MAX_DIR, MAX_DIR ), figure: FIGURES[ figure ], pose: POSES[ pose ] };
 }
 
 /** How many moves a peer may still send: `rate` a second, at most `rate` at once (a token bucket). */
@@ -119,7 +120,7 @@ export class RoomMesh extends EventTarget {
 		this.stopped = false;
 		this.timer = 0;
 		this.seq = 0;
-		this.sent = { atMs: -Infinity, x: NaN, z: NaN, dir: NaN };
+		this.sent = { atMs: -Infinity, x: NaN, z: NaN, dir: NaN, pose: '' };
 		this.counts = { p2p: 0, hub: 0, dropped: 0 }; // moves of others taken over channels and from the hub, and refused
 		this.rttMs = NaN; // the channels' round trip, as the browser measures it
 		this.routes = ''; // how they go: host (the LAN), srflx (through NATs), relay (the TURN server)
@@ -158,16 +159,16 @@ export class RoomMesh extends EventTarget {
 		}
 	}
 
-	/** Tells the peers where one's figure is: while it walks (not too often), and now and then when it is still. */
-	tell( nowMs, x, z, dir, figure ) {
+	/** Tells the peers where one's figure is and what it does: while it moves (not too often), and now and then when it is still. */
+	tell( nowMs, x, z, dir, figure, pose ) {
 		const { sent } = this;
 		const since = nowMs - sent.atMs;
-		const moved = x !== sent.x || z !== sent.z || dir !== sent.dir;
+		const moved = x !== sent.x || z !== sent.z || dir !== sent.dir || pose !== sent.pose;
 		if ( ! this.mesh || ! ( since >= STILL_MS || ( moved && since >= SEND_MS ) ) ) {
 			return;
 		}
-		Object.assign( sent, { atMs: nowMs, x, z, dir } );
-		this.mesh.send( encodeMove( this.seq++, x, z, dir, figure ) );
+		Object.assign( sent, { atMs: nowMs, x, z, dir, pose } );
+		this.mesh.send( encodeMove( this.seq++, x, z, dir, figure, pose ) );
 	}
 
 	/** Whether this account's figure moves over an open channel to this page (its hub moves are then late news). */
@@ -272,6 +273,6 @@ export class RoomMesh extends EventTarget {
 		}
 		peer.seq = move.seq;
 		this.counts.p2p++;
-		this.dispatchEvent( new CustomEvent( 'pos', { detail: { e: 'pos', id: peer.user, x: move.x, z: move.z, dir: move.dir, figure: move.figure } } ) );
+		this.dispatchEvent( new CustomEvent( 'pos', { detail: { e: 'pos', id: peer.user, x: move.x, z: move.z, dir: move.dir, figure: move.figure, pose: move.pose } } ) );
 	}
 }

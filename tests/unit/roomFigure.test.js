@@ -87,6 +87,34 @@ test( 'walking swings the legs and the arms against each other, and standing sti
 	assert.deepEqual( posed( 'male', { ...STANDING, phase: Math.PI / 2, pace: 0 } ).map( ( { z } ) => z ), posed( 'male', STANDING ).map( ( { z } ) => z ), 'at rest whatever the phase' );
 } );
 
+test( 'crouched, a figure is lower with its knees bent and its feet on the floor; jumping, it is off the floor', () => {
+	for ( const name of FIGURES ) {
+		const [ standLow, standHigh ] = bounds( posed( name, STANDING ), 'y' );
+		const crouched = posed( name, { ...STANDING, crouch: 1 } );
+		const [ low, high ] = bounds( crouched, 'y' );
+		assert.ok( Math.abs( low ) < 0.03, `${ name }: crouched feet at ${ low }` );
+		assert.ok( high < standHigh - 0.3 && high > standHigh - 0.7, `${ name }: crouched head at ${ high }` );
+		assert.ok( bounds( crouched, 'z' )[ 0 ] < bounds( posed( name, STANDING ), 'z' )[ 0 ] - 0.15, `${ name }: the knees come forward` );
+		const half = bounds( posed( name, { ...STANDING, crouch: 0.5 } ), 'y' )[ 1 ];
+		assert.ok( half < standHigh && half > high, 'half way is between' );
+		const [ airLow, airHigh ] = bounds( posed( name, { ...STANDING, lift: 0.5 } ), 'y' );
+		assert.ok( airLow > standLow + 0.3 && airHigh > standHigh + 0.3, `${ name }: in the air from ${ airLow } to ${ airHigh }` );
+		// Seated, neither counts.
+		const seat = SEATS[ 0 ];
+		assert.deepEqual( posed( name, { ...STANDING, seat, crouch: 1, lift: 0.5, run: 1 } ).map( ( { y } ) => y ), posed( name, { ...STANDING, seat } ).map( ( { y } ) => y ) );
+	}
+} );
+
+test( 'running, the legs and arms swing further than walking', () => {
+	const reach = ( person ) => {
+		const [ back, front ] = bounds( posed( 'male', person ), 'z' );
+		return front - back;
+	};
+	const walking = { ...STANDING, phase: Math.PI / 2, pace: 1 };
+	assert.ok( reach( { ...walking, run: 1 } ) > reach( walking ) + 0.1, `${ reach( { ...walking, run: 1 } ) } against ${ reach( walking ) }` );
+	assert.ok( bounds( posed( 'male', { ...walking, run: 1 } ), 'y' )[ 0 ] > -0.03, 'no foot under the floor' );
+} );
+
 test( 'seated, a figure sits on its stool, facing the wheel, knees towards the table and under its top', () => {
 	for ( const name of FIGURES ) {
 		const seat = SEATS[ 0 ]; // on the +x side of its table, looking along -x

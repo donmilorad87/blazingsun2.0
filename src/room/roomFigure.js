@@ -20,7 +20,14 @@ const ARM_DROP = 0.075; // the arm turns in the shoulder, this far under the sho
 const QUARTER = Math.PI / 2;
 const NO_PICTURE = -1;
 // The gait: how far a thigh and an arm swing, how far the knee of the leg behind bends; seated: the arms on the table.
-const GAIT = Object.freeze( { thigh: 0.6, knee: 0.35, arm: 0.5, bob: 0.02, seatedArm: 0.95, seatedShin: 0.12 } );
+// Running swings further (run*), crouched the thighs come forward and the shins back (crouch*), in the air the knees
+// are drawn up (tuck*, fully from tuckAt metres up).
+const GAIT = Object.freeze( {
+	thigh: 0.6, knee: 0.35, arm: 0.5, bob: 0.02, seatedArm: 0.95, seatedShin: 0.12,
+	runThigh: 0.35, runKnee: 0.6, runArm: 0.4, runBob: 0.03,
+	crouchThigh: 1.25, crouchShin: 0.95, crouchArm: 0.5, crouchStep: 0.5,
+	tuckThigh: 0.6, tuckShin: 0.5, tuckArm: 0.7, tuckAt: 0.2,
+} );
 
 /**
  * A figure's measures in metres (widths and depths are halves): where its hips and knees are, how wide its
@@ -173,6 +180,25 @@ function leg( figure, thigh, thighAngle, shinAngle ) {
 }
 
 /**
+ * How far the hips sink when the thighs come forward by `thigh` and the shins go back by `shin` (radians): as far as
+ * keeps the lowest point of the shoes (the toes, once the heels lift) on the floor.
+ */
+function sink( figure, thigh, shin ) {
+	if ( thigh === 0 && shin === 0 ) {
+		return 0;
+	}
+	const [ cos, sin ] = [ Math.cos( shin ), Math.sin( shin ) ];
+	const { rest, part } = figure;
+	let low = 0; // under the knee, the lowest point of the shin turned so
+	for ( let vertex = 0, from = 0; vertex < figure.count; vertex++, from += STRIDE ) {
+		if ( part[ vertex ] === PART.shinL ) {
+			low = Math.min( low, rest[ from + 1 ] * cos - rest[ from + 2 ] * sin );
+		}
+	}
+	return figure.hip - figure.thigh * Math.cos( thigh ) + low;
+}
+
+/**
  * Writes one person into the renderer's vertices, as they are now.
  *
  * @param {Float32Array} out the vertices of everybody (FIGURE_VERTICES × STRIDE numbers a person)
@@ -180,30 +206,42 @@ function leg( figure, thigh, thighAngle, shinAngle ) {
  * @param {Object} figure one of FIGURE_MESHES
  * @param {{x: number, z: number, dir: number, phase: number, pace: number, seat: ?Object}} person where they stand
  *   and look (dir: 0 along -z, as the camera's yaw), how far into the stride they are (radians) and how much they
- *   walk (0 standing to 1), or the seat (of roomData's SEATS) they sit on
+ *   walk (0 standing to 1), or the seat (of roomData's SEATS) they sit on; and, if given, how much they run and
+ *   crouch (0 to 1) and how high a jump has them (lift, metres), as roomWalk's stepGait() writes them
  */
 export function poseFigure( out, slot, figure, person ) {
 	const { seat } = person;
-	const swing = seat ? 0 : Math.sin( person.phase ) * person.pace;
+	const crouch = seat ? 0 : person.crouch || 0;
+	const run = seat ? 0 : person.run || 0;
+	const lift = seat ? 0 : person.lift || 0;
+	const tuck = Math.min( 1, lift / GAIT.tuckAt );
+	const swing = seat ? 0 : Math.sin( person.phase ) * person.pace * ( 1 - crouch * GAIT.crouchStep );
 	if ( seat ) {
 		leg( figure, PART.thighL, QUARTER, GAIT.seatedShin );
 		leg( figure, PART.thighR, QUARTER, GAIT.seatedShin );
 	} else {
-		leg( figure, PART.thighL, swing * GAIT.thigh, swing * GAIT.thigh - Math.max( 0, -swing ) * GAIT.knee );
-		leg( figure, PART.thighR, -swing * GAIT.thigh, -swing * GAIT.thigh - Math.max( 0, swing ) * GAIT.knee );
+		const [ thigh, knee ] = [ GAIT.thigh + run * GAIT.runThigh, GAIT.knee + run * GAIT.runKnee ];
+		const bentThigh = crouch * GAIT.crouchThigh + tuck * GAIT.tuckThigh;
+		const bentShin = -crouch * GAIT.crouchShin - tuck * GAIT.tuckShin;
+		leg( figure, PART.thighL, bentThigh + swing * thigh, bentShin + swing * thigh - Math.max( 0, -swing ) * knee );
+		leg( figure, PART.thighR, bentThigh - swing * thigh, bentShin - swing * thigh - Math.max( 0, swing ) * knee );
 	}
+	const arm = seat ? GAIT.seatedArm : crouch * GAIT.crouchArm + tuck * GAIT.tuckArm;
+	const armSwing = swing * ( GAIT.arm + run * GAIT.runArm );
 	turn( PART.body, 0, 0, 0 );
 	turn( PART.lap, seat && figure.flows ? QUARTER : 0, figure.hip, 0 );
-	turn( PART.armL, seat ? GAIT.seatedArm : -swing * GAIT.arm, figure.joints[ PART.armL * 3 + 1 ], 0 );
-	turn( PART.armR, seat ? GAIT.seatedArm : swing * GAIT.arm, figure.joints[ PART.armR * 3 + 1 ], 0 );
+	turn( PART.armL, arm - armSwing, figure.joints[ PART.armL * 3 + 1 ], 0 );
+	turn( PART.armR, arm + armSwing, figure.joints[ PART.armR * 3 + 1 ], 0 );
 
 	const yaw = seat ? seat.yaw : person.dir;
 	const sinYaw = Math.sin( yaw );
 	const cosYaw = Math.cos( yaw );
 	const placeX = seat ? seat.x : person.x;
 	const placeZ = seat ? seat.z : person.z;
-	// Seated, the thighs lie on the stool; walking, the body rises and sinks a little with every step.
-	const placeY = seat ? STOOL.seatY + 0.08 - figure.hip : Math.abs( Math.cos( person.phase ) ) * person.pace * GAIT.bob;
+	// Seated, the thighs lie on the stool; walking, the body rises and sinks a little with every step (more running),
+	// crouched it sinks on its bent legs, and a jump lifts it.
+	const bob = Math.abs( Math.cos( person.phase ) ) * person.pace * ( GAIT.bob + run * GAIT.runBob );
+	const placeY = seat ? STOOL.seatY + 0.08 - figure.hip : bob + lift - sink( figure, crouch * GAIT.crouchThigh, -crouch * GAIT.crouchShin );
 	const { rest, part, joints } = figure;
 	let to = slot * figure.count * STRIDE;
 	for ( let vertex = 0, from = 0; vertex < figure.count; vertex++, from += STRIDE, to += STRIDE ) {

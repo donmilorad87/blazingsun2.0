@@ -25,17 +25,21 @@ export class MoveThrottle {
 		this.x = NaN;
 		this.z = NaN;
 		this.dir = NaN;
+		this.pose = '';
 	}
 
-	/** @param {boolean} moves false: only the heartbeat is due (everybody hears the moves peer to peer, RoomMesh) */
-	due( nowMs, x, z, dir, moves = true ) {
+	/**
+	 * @param {boolean} moves false: only the heartbeat is due (everybody hears the moves peer to peer, RoomMesh)
+	 * @param {string} pose what the figure does (roomWalk's POSES): a change is a move
+	 */
+	due( nowMs, x, z, dir, moves = true, pose = 'stand' ) {
 		const since = nowMs - this.sentMs;
-		const moved = x !== this.x || z !== this.z || dir !== this.dir;
+		const moved = x !== this.x || z !== this.z || dir !== this.dir || pose !== this.pose;
 		return since >= HEARTBEAT_MS || ( moves && moved && since >= MOVE_MS );
 	}
 
-	sent( nowMs, x, z, dir ) {
-		Object.assign( this, { sentMs: nowMs, x, z, dir } );
+	sent( nowMs, x, z, dir, pose = 'stand' ) {
+		Object.assign( this, { sentMs: nowMs, x, z, dir, pose } );
 	}
 }
 
@@ -99,9 +103,9 @@ export class RoomLink extends EventTarget {
 		return this.#send( 'POST', '/stand' );
 	}
 
-	/** Tells where the figure is: answers { ok, seated }. */
-	move( x, z, dir, figure ) {
-		return this.#send( 'POST', '/move', { x, z, dir, figure } );
+	/** Tells where the figure is and what it does (roomWalk's POSES): answers { ok, seated }. */
+	move( x, z, dir, figure, pose ) {
+		return this.#send( 'POST', '/move', { x, z, dir, figure, pose } );
 	}
 
 	/** Places chips at the table one sits at: answers { round_no, credits, stake, bets }, or throws the refusal. */
