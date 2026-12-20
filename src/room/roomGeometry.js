@@ -11,9 +11,10 @@ export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, pic
 
 /**
  * The atlas of pictures (roomTextures.js draws it): a square of `size` pixels, a strip `strip` high for every table,
- * and in each strip the wheel from above, the layout of a terminal and the sign: [x, y, width, height].
+ * and in each strip the wheel from above, the layout of a terminal and the sign: [x, y, width, height]. In the first
+ * strip only, the chips the seats' terminals stack (roomChips.js): [x, y, a chip's square, chips in a row].
  */
-export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 836, 512 ], sign: [ 1536, 0, 512, 128 ] } );
+export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 836, 512 ], sign: [ 1536, 0, 512, 128 ], chips: [ 1536, 128, 96, 5 ] } );
 
 const HALF_SIDE = Math.PI / SEATS_PER_TABLE; // from the middle of a side of the octagon to its corner
 const NO_PICTURE = [ -1, -1 ];
@@ -41,6 +42,21 @@ export const PANEL_LEAN = Math.atan2( PANEL.inner[ 1 ] - PANEL.outer[ 1 ], PANEL
  * At one's own seat it is the roulette's own (RoomRoulette.js), at every other its picture (the atlas, ATLAS.layout).
  */
 export const TERMINAL_BOARD = Object.freeze( { width: 0.66, depth: 0.66 * 1224 / 2000, edge: PANEL.outer[ 0 ] - 0.015 } );
+const PICTURE_LIFT = 0.004; // a terminal's picture over its glass
+
+/**
+ * Where a point of a seat's picture lies on the table (standing at 0, 0, 0): `across` from its left (0) to its right
+ * (1) and `down` from its top (0, the far edge, towards the wheel) to its bottom (1), as seen from the seat.
+ *
+ * @param {number} seat 0 to 7
+ * @param {number} across
+ * @param {number} down
+ */
+export function terminalPoint( seat, across, down ) {
+	const { width, depth, edge } = TERMINAL_BOARD;
+	const apothem = edge - ( 1 - down ) * depth * Math.cos( PANEL_LEAN );
+	return turned( [ apothem, panelY( apothem ) + PICTURE_LIFT, width / 2 - across * width ], seat * 2 * HALF_SIDE );
+}
 const FOOTREST = { apothem: 1.43, y: 0.24, half: 0.46 };
 
 const empty = () => ( { vertices: [], indices: [] } );
@@ -159,7 +175,7 @@ function side() {
 	const flat = ( [ inner, outer ], half, lift ) => [ [ inner, panelY( inner ) + lift, half ], [ inner, panelY( inner ) + lift, -half ], [ outer, panelY( outer ) + lift, -half ], [ outer, panelY( outer ) + lift, half ] ];
 	// Seen from the seat, the far edge is the picture's top and +z its left.
 	const { width, depth, edge } = TERMINAL_BOARD;
-	polygon( mesh, flat( [ edge - depth * Math.cos( PANEL_LEAN ), edge ], width / 2, 0.004 ), made( [ 1, 1, 1 ], KIND.picture ), pictureCorners( ATLAS.layout ) );
+	polygon( mesh, flat( [ edge - depth * Math.cos( PANEL_LEAN ), edge ], width / 2, PICTURE_LIFT ), made( [ 1, 1, 1 ], KIND.picture ), pictureCorners( ATLAS.layout ) );
 	const out = TABLE.bodyApothem + 0.006;
 	polygon( mesh, [ [ out, 0.16, 0.36 ], [ out, 0.16, -0.36 ], [ out, 0.8, -0.36 ], [ out, 0.8, 0.36 ] ], WOOD_PANEL );
 	const { apothem, y, half } = FOOTREST;
