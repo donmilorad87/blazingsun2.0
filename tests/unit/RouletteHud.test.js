@@ -62,3 +62,8 @@ test( 'with free physics the wheel may be spun without chips on the table, but n
 	assert.equal( hudState( game( { freePhysics: true, wheelAnimating: true } ), [] ).buttons.spin.enabled, false );
 	assert.equal( hudState( game(), [] ).buttons.spin.enabled, false );
 } );
+
+test( 'credits not told yet are shown as not known, never as 0 (the hall\'s terminal on a page loaded mid-spin)', () => {
+	assert.equal( hudState( game( { state: { credits: null } } ), [] ).coins, '–' );
+	assert.equal( hudState( game( { state: { credits: 0 } } ), [] ).coins, '0' );
+} );

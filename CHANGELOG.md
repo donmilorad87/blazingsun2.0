@@ -15,6 +15,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room on a phone: at a seat the betting table lies turned a quarter, long side up the screen, and is seen from straight above while bets are taken, so its numbers are about twice as large (40 px apart on a 412 px wide phone, were about 21) and a finger near a number's middle bets on that number. While the ball rolls the view goes to the wheel.
 - Roulette Room: the visitors' feed and the hall's state read the last results of all four tables at once, so a request costs the database less.
 ### Fixed
+- Roulette Room: a page opened while the ball rolls no longer shows the credits as 0 before it knows them (a dash until then), and what a round paid shows as soon as the ball lies in its pocket instead of up to four seconds later.
 - Roulette Room: a state of the hall that was asked just before one sat down or stood up, and answered after, no longer undoes it: the seat stays taken (or given up) and the keyboard's focus stays on Stand up.
 
 ## [1.2.25] - 2026-12-20

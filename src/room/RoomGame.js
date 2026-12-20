@@ -13,7 +13,7 @@ import { HUD_STYLE, chipColour } from '../space/hudStyle.js';
 import { BATCH_MS, BetBatch, TableBets } from './roomBets.js';
 import { boardFields, fieldKeyOf } from './roomBoard.js';
 import { TABLES } from './roomData.js';
-import { betsOpen, readClock, roundAt, roundText, throwMsOf } from './roomRound.js';
+import { ballRolls, betsOpen, readClock, roundAt, roundText, throwMsOf } from './roomRound.js';
 import { SPIN_MS, pocketColour } from './roomWheel.js';
 
 const TICK_MS = 200; // how often the clock is read: phases change on the clock, not on events
@@ -96,7 +96,8 @@ export class RoomGame {
 			state: {
 				// The bar shows the coins less the bet; the server's credits are already less it.
 				get credits() {
-					return game.#credits() + game.#stake();
+					const credits = game.table?.bets.credits ?? null;
+					return credits === null ? null : credits + game.#stake();
 				},
 			},
 			calculateTotalBet: () => this.#stake(),
@@ -155,9 +156,10 @@ export class RoomGame {
 	/** The seat's table's last numbers whose ball lies still by now, newest first. */
 	#history() {
 		const now = this.app.now();
+		const landed = this.#payout() ? this.round?.roundNo : null; // the running round's ball lies (before its 20 s are up)
 		const shown = [];
 		for ( const { round_no: roundNo, number } of this.results.get( this.seat ) ?? [] ) {
-			if ( throwMsOf( this.rounds.get( this.seat ), this.clock, roundNo ) + SPIN_MS <= now ) {
+			if ( roundNo === landed || throwMsOf( this.rounds.get( this.seat ), this.clock, roundNo ) + SPIN_MS <= now ) {
 				shown.push( number );
 			}
 		}
@@ -606,7 +608,7 @@ export class RoomGame {
 			table.batch.clear();
 			this.landed = false;
 		}
-		const rolling = now >= round.throwMs && now < round.landsMs;
+		const rolling = ballRolls( round, now, app.ballPocket( this.seat ) !== null );
 		if ( table.bets.held !== rolling ) {
 			table.bets.hold( rolling );
 			this.#render(); // the credits a round paid show when its ball lies, with or without its result

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ASK_AFTER_THROW_MS, ASK_AGAIN_MS, betsOpen, publicAskIn, readClock, roundAt, roundText, throwMsOf } from '../../src/room/roomRound.js';
+import { ASK_AFTER_THROW_MS, ASK_AGAIN_MS, ballRolls, betsOpen, publicAskIn, readClock, roundAt, roundText, throwMsOf } from '../../src/room/roomRound.js';
 
 // The clock as GET state gives it (docs/roulette-room.md), and a table whose round 7 started at second 1000.
 const CLOCK = { bet: 120, warning: 114, lock: 119, spin: 20, rest: 5, cycle: 145, shift: 30 };
@@ -92,4 +92,14 @@ test( 'without a table it can tell the time of, the feed is asked again in half 
 	assert.equal( publicAskIn( [], readClock( CLOCK ), 5 ), 30_000 );
 	assert.equal( publicAskIn( [ { round_no: 'x' }, null ], readClock( CLOCK ), 5 ), 30_000 );
 	assert.equal( publicAskIn( undefined, null, 5 ), 30_000 );
+} );
+
+test( 'a round\'s ball rolls from its throw until it lies in its pocket, at the latest until the round says it has landed', () => {
+	const round = at( 125 );
+	assert.equal( ballRolls( round, round.throwMs - 1, false ), false, 'not thrown yet' );
+	assert.equal( ballRolls( round, round.throwMs, false ), true );
+	assert.equal( ballRolls( round, round.throwMs + 16_000, true ), false, 'it lies: the hold ends then, not at the round\'s 20 s' );
+	assert.equal( ballRolls( round, round.landsMs - 1, false ), true, 'not seen to lie (no number yet): rolls on' );
+	assert.equal( ballRolls( round, round.landsMs, false ), false );
+	assert.equal( ballRolls( null, 5, false ), false );
 } );

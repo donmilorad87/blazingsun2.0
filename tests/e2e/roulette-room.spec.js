@@ -473,7 +473,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	const [ , number, colour ] = hisEnd.said.match( /^(\d+), (\w+)\./ );
 	for ( const end of [ hisEnd, herEnd ] ) {
 		expect( end.said.startsWith( `${ number }, ${ colour }. ` ), end.said ).toBe( true );
-		expect( end ).toMatchObject( { phase: 'result', ball: number, shown: number, last: number } );
+		expect( end ).toMatchObject( { ball: number, shown: number, last: number } );
 		expect( end.won ).toContain( `straight-${ number }` );
 	}
 	// What each won and has now is the server's count: Bob's red or black paid 10 back unless a zero came.
@@ -493,11 +493,13 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	const during = ( notes, ...phases ) => notes.filter( ( { phase } ) => phases.includes( phase ) );
 	expect( during( hisNotes, 'warning' ).map( ( { round } ) => round ).join() ).toMatch( /The ball is thrown in [1-5] seconds?/ );
 	expect( during( hisNotes, 'betting', 'warning' ).every( ( { boardOff } ) => ! boardOff ), 'open while bets are taken' ).toBe( true );
-	const closed = during( hisNotes, 'locked', 'spinning' );
+	// While the ball rolls: until it lies in its pocket (by 19 s of the 20; a page drawn in software may see it later).
+	expect( [ 'spinning', 'result' ] ).toContain( hisEnd.phase );
+	const closed = during( hisNotes.slice( 0, hisNotes.indexOf( hisEnd ) ), 'locked', 'spinning' );
 	expect( closed.length ).toBeGreaterThan( 0 );
 	expect( closed.every( ( { boardOff, clearOff } ) => boardOff && clearOff ), 'locked from a second before the throw' ).toBe( true );
 	expect( during( hisNotes, 'spinning' ).some( ( { spinNote } ) => spinNote === 'Spinning' ) ).toBe( true );
-	expect( during( hisNotes, 'locked', 'spinning' ).every( ( { landed, won } ) => ! landed && won.length === 0 ), 'no number before the ball lies' ).toBe( true );
+	expect( closed.every( ( { landed, won } ) => ! landed && won.length === 0 ), 'no number before the ball lies' ).toBe( true );
 	// Nor anything of what it paid: his coins stood still from the lock until the ball lay, though the server paid at the throw.
 	expect( [ ...new Set( closed.map( ( { coins } ) => coins ) ) ], 'the coins while the ball rolls' ).toHaveLength( 1 );
 	if ( colour !== 'green' ) {

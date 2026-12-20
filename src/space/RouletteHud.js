@@ -43,7 +43,7 @@ export function hudState( game, values ) {
 	buttons.spin.enabled ||= Boolean( game.freePhysics ) && ! game.isSpinning && ! game.wheelAnimating;
 	buttons.remove = { enabled: true, pressed: Boolean( game.removeMode ), label: game.removeMode ? 'Stop removing' : 'Remove' };
 	return {
-		coins: String( Math.max( 0, ( game.state?.credits ?? 0 ) - bet ) ),
+		coins: game.state?.credits === null ? '–' : String( Math.max( 0, ( game.state?.credits ?? 0 ) - bet ) ), // null: not told yet
 		bet: multiplier > 1 ? `${ bet } ×${ multiplier }` : String( bet ),
 		chips: values.map( ( value ) => ( { value, colour: game.getChipColor( value ), pressed: game.currentChipValue === value } ) ),
 		buttons,

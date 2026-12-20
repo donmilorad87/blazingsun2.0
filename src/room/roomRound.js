@@ -59,6 +59,16 @@ export function throwMsOf( table, clock, roundNo ) {
 	return table.starts_ms + ( ( roundNo - table.round_no ) * clock.cycle + clock.bet ) * 1000;
 }
 
+/**
+ * Whether a round's ball is in the air: from its throw until the page sees it lie in its pocket (when the wheel
+ * stands, roomSpin's restS), at the latest until the round's spin is over by the clock.
+ *
+ * @param {Object} round roundAt()'s
+ * @param {number} nowMs the server's clock
+ * @param {boolean} lies the ball is seen in its pocket
+ */
+export const ballRolls = ( round, nowMs, lies ) => Boolean( round ) && nowMs >= round.throwMs && nowMs < round.landsMs && ! lies;
+
 /** Whether chips can be placed and taken back in this part of a round. */
 export const betsOpen = ( phase ) => phase === 'betting' || phase === 'warning';
 

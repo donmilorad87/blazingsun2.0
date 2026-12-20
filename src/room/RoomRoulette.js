@@ -13,7 +13,6 @@ import { fieldKeyOf } from './roomBoard.js';
 import { SEATS_PER_TABLE, TABLE } from './roomData.js';
 import { PANEL, panelY } from './roomGeometry.js';
 import { LEAD_S, aimed, leadAngle, leadOf, seeded } from './roomSpin.js';
-import { SPIN_MS } from './roomWheel.js';
 
 const FACE = 640; // the wheel's picture, in pixels: a wheel of the hall is seen from a seat at the nearest
 const BOARD = boardArea( [ 1.75, 6.2 ] ); // where it lies on the roulette's own table: lit as there, out of the bowl's shade
@@ -172,12 +171,13 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 			}
 		}
 		this.spinFrame( thrown.frame, SPIN_UP + flying, () => {} );
+		thrown.frame.lies = seconds >= spin.restS; // this picture has the ball in its pocket (lyingIn)
 	}
 
 	/** The pocket the ball lies in once the round's spin is over; null while it rolls or when there is no ball. */
 	lyingIn( nowMs ) {
 		const { thrown } = this;
-		if ( ! thrown?.frame || nowMs < thrown.atMs + SPIN_MS || ! this.ballVisible ) {
+		if ( ! thrown?.frame?.lies || nowMs < thrown.atMs + thrown.spin.restS * 1000 || ! this.ballVisible ) {
 			return null;
 		}
 		return this.wheelOrder[ pocketAt( this.ballAngle - this.wheelRotation, this.wheelOrder.length ) ];
