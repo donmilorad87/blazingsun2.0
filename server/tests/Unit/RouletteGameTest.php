@@ -174,6 +174,16 @@ final class RouletteGameTest extends TestCase
         self::assertSame($paid, RouletteGame::winnings($bets, $number));
     }
 
+    /** The room E2E's chips of 5 on red and on black when 0 comes: half of each back, rounded down, only on the mini wheel. */
+    public function testRedAndBlackOnZeroGiveFourBackOnlyOnTheMiniWheel(): void
+    {
+        $chips = [self::bet('color', ['value' => 'red', 'key' => 'color-red', 'multiplier' => 5]), self::bet('color', ['value' => 'black', 'key' => 'color-black', 'multiplier' => 5])];
+        $paid = static fn (array $wheel): int => RouletteGame::winnings(RouletteGame::bets($chips, $wheel), '0');
+
+        self::assertSame(4, $paid(RouletteGame::MINI_WHEEL));
+        self::assertSame([0, 0, 0], array_map($paid, [RouletteGame::EUROPEAN_WHEEL, RouletteGame::WHEEL, RouletteGame::TRIPLE_WHEEL]));
+    }
+
     public function testTheMiniTableRefusesWhatIsNotOnIt(): void
     {
         foreach ([[self::bet('dozen', ['value' => '1st12']), 'Unsupported bet type.'], [self::bet('straight', ['targets' => ['13']]), 'Invalid target number selected.']] as [$bet, $message]) {

@@ -479,8 +479,10 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 		expect( end ).toMatchObject( { ball: number, shown: number, last: number } );
 		expect( end.won ).toContain( `straight-${ number }` );
 	}
-	// What each won and has now is the server's count: Bob's red or black paid 10 back unless a zero came.
-	expect( hisEnd.said ).toContain( colour === 'green' ? 'No win this round.' : 'You won 10.' );
+	// What each won and has now is the server's count: Bob's red or black paid 10 back unless a zero came; on the mini
+	// wheel its one zero gives half of each chip of 5 back, rounded down (la partage): 4 (RouletteGameTest pins it).
+	const hisZeroWin = table.key === 'mini' ? 'You won 4.' : 'No win this round.';
+	expect( hisEnd.said ).toContain( colour === 'green' ? hisZeroWin : 'You won 10.' );
 	expect( herEnd.said ).toContain( number === '7' ? 'You won 720.' : 'No win this round.' );
 	for ( const [ who, end ] of [ [ ana, herEnd ], [ bob, hisEnd ] ] ) {
 		const now = ( await hallState( who ) ).me.credits;
