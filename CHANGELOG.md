@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.26] - 2026-12-20
 ### Added
 - Roulette Room: the players' pages tell each other where they walk directly over WebRTC (peer to peer, up to 20 a second instead of 5), so the others' figures follow sooner and the server handles fewer requests. The server only introduces the pages, and a page can move only its own account's figure. Where two pages cannot connect directly, their moves still go through the server as before. Seats, bets and money stay on the server.
 - Roulette Room, local development: a TURN server (coturn) runs in Docker beside the site, so the direct connections can also be tested through a relay on the LAN; the server gives each player one-hour credentials for it and never the shared secret. `?fps&relay` in the address forces the relay and the frame meter shows which way the connections go.
@@ -266,7 +268,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.25...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.26...HEAD
+[1.2.26]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.25...v1.2.26
 [1.2.25]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.24...v1.2.25
 [1.2.24]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.23...v1.2.24
 [1.2.23]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.22...v1.2.23
