@@ -4,6 +4,11 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Security
+- Roulette Room: a round that cannot be settled no longer holds up the others. It is written to the log and stays open, the rounds behind it are drawn and paid as usual, and the hall keeps answering.
+- Roulette Room: rounds older than 30 days are deleted only when the database keeps what they paid, so a database update that stopped halfway cannot lose any winnings.
+### Changed
+- Roulette Room: the visitors' feed and the hall's state read the last results of all four tables at once, so a request costs the database less.
 
 ## [1.2.25] - 2026-12-20
 ### Changed

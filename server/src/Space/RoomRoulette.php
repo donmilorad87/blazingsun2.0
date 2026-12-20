@@ -147,6 +147,7 @@ final readonly class RoomRoulette
     private function rounds(array $moments): array
     {
         assert(count($moments) === count(RouletteGame::TABLES), 'a moment per table');
+        $results = $this->store->results(array_keys(RouletteGame::TABLES), self::RESULTS);
         $rounds = [];
         foreach (array_keys(RouletteGame::TABLES) as $index => $table) {
             $moment = $moments[$index];
@@ -158,7 +159,7 @@ final readonly class RoomRoulette
                 'starts_ms' => $moment['starts_ms'],
                 'throw_ms' => $moment['throw_ms'],
                 'ends_ms' => $moment['ends_ms'],
-                'results' => array_map(static fn (array $result): array => $result + ['color' => RouletteGame::color($result['number'], self::wheel($table))], $this->store->results($table, self::RESULTS)),
+                'results' => array_map(static fn (array $result): array => $result + ['color' => RouletteGame::color($result['number'], self::wheel($table))], $results[$table]),
             ];
         }
 

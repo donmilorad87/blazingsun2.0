@@ -577,13 +577,12 @@ final class RouletteRoomTest extends DatabaseTestCase
         self::assertSame([1, 4], [$this->rows('room_roulette_winnings'), count($this->users->transactions(1, 10))], 'the welcome credits, the two bets and one winning: no credits moved for the stuck round');
 
         // The hall stays open to everybody: the state answers, with the results that there are.
-        $state = null;
-        $this->logged(function () use (&$state): void {
+        $this->logged(function (): void {
             $state = $this->call('GET', 'state');
+            self::assertSame(200, $state->status(), $state->body());
+            self::assertSame([[['round_no' => self::ROUND + 1, 'number' => '0', 'color' => 'green']], []], array_slice(array_column($state->payload()['tables'], 'results'), 0, 2));
+            self::assertSame(self::CREDITS - 20 + 360, $state->payload()['me']['credits']);
         });
-        self::assertSame(200, $state->status(), $state->body());
-        self::assertSame([[['round_no' => self::ROUND + 1, 'number' => '0', 'color' => 'green']], []], array_slice(array_column($state->payload()['tables'], 'results'), 0, 2));
-        self::assertSame(self::CREDITS - 20 + 360, $state->payload()['me']['credits']);
     }
 
     public function testMoreStuckRoundsThanOneBatchDoNotKeepTheCronFromTheRoundsBehindThem(): void
@@ -656,6 +655,27 @@ final class RouletteRoomTest extends DatabaseTestCase
         $cleared = $this->call('POST', 'bets/clear', ['table' => 'american'])->payload();
         self::assertSame(['round_no' => self::ROUND, 'credits' => self::CREDITS, 'refunded' => 87], $cleared);
         self::assertSame([0, self::CREDITS], [$this->rows('room_roulette_bets'), $this->credits(1)]);
+    }
+
+    public function testAnEarlierBetNamedInTheOrderItsNumbersWereSentInCountsToItsFieldAndIsPaidOnce(): void
+    {
+        // Migration 012 named the inside bets placed before it by their numbers as they were sent ("00,0"), the
+        // room names them sorted ("0,00"): new chips on that field make a row beside the old one. The money holds.
+        $roundId = (new RoomRouletteStore($this->connection))->round('american', self::ROUND);
+        $this->connection->execute("INSERT INTO room_roulette_bets (round_id, user_id, seat, bet_type, targets_json, tokens, chip, stake, field_key) VALUES (?, 1, 0, 'split', '[\"00\",\"0\"]', 2, 10, 20, 'split||00,0')", [$roundId]);
+
+        $this->bet('american', [self::chip('split', ['0', '00'])]);
+        self::assertSame(2, $this->rows('room_roulette_bets'));
+        // The field's 16 chips count over both rows: 3 lie there, 13 more fit, the next one does not.
+        $this->bet('american', [self::chip('split', ['0', '00'], null, 13, 1)]);
+        self::assertSame(400, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('split', ['00', '0'], null, 1, 1)]])->status());
+        self::assertSame(self::CREDITS - 23, $this->credits(1));
+
+        // Every row is paid once, 17 to 1 with its stake: (20 + 10 + 13) * 18.
+        $this->nowMs = self::at('american', 120);
+        self::assertSame(774, $this->call('GET', 'result?table=american&round=' . self::ROUND)->payload()['won']);
+        self::assertSame(0, $this->room->settleDue(), 'settled, and not again');
+        self::assertSame([3, self::CREDITS - 23 + 774], [$this->rows('room_roulette_winnings'), $this->credits(1)]);
     }
 
     public function testTheStateListsABoundedNumberOfChipsAndAlwaysAllOfTheCallers(): void
@@ -749,6 +769,18 @@ final class RouletteRoomTest extends DatabaseTestCase
         }
         self::assertSame(429, $this->call('GET', 'public', null, [], '203.0.113.7')->status());
         self::assertSame(200, $this->call('GET', 'public', null, [], '203.0.113.8')->status());
+    }
+
+    public function testTheLastResultsOfAllTablesCostAVisitorsRequestOneStatement(): void
+    {
+        $rounds = implode(', ', array_map(static fn (int $round): string => "('american', $round, '$round', NOW(), NOW()), ('mini', " . ($round + 20) . ", '" . ($round % 13) . "', NOW(), NOW())", range(1, 12)));
+        $this->connection->execute("INSERT INTO room_roulette_rounds (table_key, round_no, result_number, thrown_at, settled_at) VALUES $rounds, ('french', 7, NULL, NULL, NULL)");
+
+        self::assertSame(1, $this->statements(fn (): array => $this->room->feed()) - $this->statements(static fn () => null));
+        $feed = $this->room->feed();
+        // Each table's own last ten, newest first; a round without a number is no result.
+        self::assertSame([range(12, 3), [], [], range(32, 23)], array_map(static fn (array $table): array => array_column($table['results'], 'round_no'), $feed['tables']));
+        self::assertSame([['round_no' => 12, 'number' => '12', 'color' => 'red'], ['round_no' => 32, 'number' => '12', 'color' => RouletteGame::color('12', RouletteGame::wheel('mini'))]], [$feed['tables'][0]['results'][0], $feed['tables'][3]['results'][0]]);
     }
 
     public function testATransactionInsideAnotherIsUndoneWithIt(): void

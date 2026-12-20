@@ -84,15 +84,27 @@ final readonly class RoomRouletteStore
         );
     }
 
-    /** @return list<array{round_no: int, number: string}> what a table threw last, newest first */
-    public function results(string $table, int $limit): array
+    /**
+     * What each of the tables threw last, newest first, $limit a table: one statement for all of them (a visitor's
+     * request costs no more), each part read from the end of the table's rounds.
+     *
+     * @param list<string> $tables
+     * @return array<string, list<array{round_no: int, number: string}>> by table; every table is there
+     */
+    public function results(array $tables, int $limit): array
     {
-        assert($limit > 0, 'a bounded list');
+        assert($tables !== [] && $limit > 0, 'a bounded list for some tables');
+        $part = '(SELECT table_key, round_no, result_number FROM room_roulette_rounds WHERE table_key = ? AND settled_at IS NOT NULL ORDER BY round_no DESC LIMIT ?)';
+        $params = [];
+        foreach ($tables as $table) {
+            array_push($params, $table, $limit);
+        }
+        $results = array_fill_keys($tables, []);
+        foreach ($this->connection->select(implode(' UNION ALL ', array_fill(0, count($tables), $part)) . ' ORDER BY round_no DESC', $params) as $row) {
+            $results[(string) $row['table_key']][] = ['round_no' => (int) $row['round_no'], 'number' => (string) $row['result_number']];
+        }
 
-        return array_map(
-            static fn (array $row): array => ['round_no' => (int) $row['round_no'], 'number' => (string) $row['result_number']],
-            $this->connection->select('SELECT round_no, result_number FROM room_roulette_rounds WHERE table_key = ? AND settled_at IS NOT NULL ORDER BY round_no DESC LIMIT ?', [$table, $limit]),
-        );
+        return $results;
     }
 
     /** @return array{table: string, seat: int}|null where the account sits ($now: Unix time; an expired seat is no seat) */
