@@ -254,16 +254,15 @@ body {
 		}
 	}
 
-	// Jumping and crouching on touch screens: in the other bottom corner from the stick.
+	// Jumping and crouching on touch screens: over the stick (the other corner has "About this hall").
 	&__moves {
 		z-index: 1;
 		display: none;
 		grid-row: 2;
 		grid-column: 1;
-		flex-direction: column;
 		gap: 10px;
-		place-self: end start;
-		margin: 12px;
+		place-self: end end;
+		margin: 12px 12px 152px; // the stick's 116px and its margins under them
 
 		@media (any-pointer: coarse) {
 			display: flex;
