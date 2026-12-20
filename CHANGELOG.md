@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.27] - 2026-12-21
 ### Added
 - Roulette Room: Space jumps, holding Shift runs (about twice as fast), and holding Ctrl or pressing C crouches (C again stands up; Ctrl+W still closes the tab, so walk crouched with the up arrow). On touch screens the stick runs when pushed all the way, with Jump and Crouch buttons beside it. The other players see the figure jump, run and crouch.
 - Roulette Room: every seat's terminal shows that player's chips to everybody in the hall, as stacks of the roulette's own chips on their fields; they come and go as the server takes or clears the bets and are gone when the round ends. One's own seat keeps its live board.
@@ -282,7 +284,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.26...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.27...HEAD
+[1.2.27]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.26...v1.2.27
 [1.2.26]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.25...v1.2.26
 [1.2.25]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.24...v1.2.25
 [1.2.24]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.23...v1.2.24
