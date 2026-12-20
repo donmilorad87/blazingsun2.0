@@ -5,6 +5,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
 ### Added
+- Roulette Room: everybody in the hall has a soft shadow at their feet, so the figures stand on the carpet and no longer seem to float.
 - Roulette Room: the hall's bar always shows the account's credits, the same credits as everywhere on Blazing Sun.
 - Roulette Room is in the Games menu and on the Games page.
 - Roulette Room: `?fps` in the page's address shows a frame meter: milliseconds a frame (average and worst), frames a second, draw calls and the size the hall is drawn at.

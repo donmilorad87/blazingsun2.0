@@ -32,7 +32,7 @@ const NEEDS = Object.freeze( {
 // hall's large and far surfaces last (its walls and ceiling are paint, its floor the carpet). The glass comes after.
 const OPAQUE = Object.freeze( [ KIND.picture, KIND.screen, KIND.leather, KIND.brass, KIND.wood, KIND.paint, KIND.light, KIND.carpet ] );
 const ATTRIBUTES = Object.freeze( [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ] ); // name, size, offset
-const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas' ] );
+const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas', 'uFeet', 'uFeetCount' ] );
 
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
@@ -68,6 +68,10 @@ ${ NEEDS[ kind ].map( ( need ) => `#define ${ need }` ).join( '\n' ) }
 uniform sampler2D uAtlas;
 uniform vec3 uEye;
 uniform vec2 uTables[${ TABLES.length }]; // the tables' axes on the floor (x, z)
+#ifdef SHADE
+uniform vec2 uFeet[${ CROWD }]; // where the people stand on the floor (x, z)
+uniform float uFeetCount; // how many of them there are
+#endif
 varying vec3 vPosition;
 varying vec3 vNormal;
 varying vec2 vUv;
@@ -154,6 +158,15 @@ void main() {
 		shade *= mix(0.4, 1.0, smoothstep(1.2, 2.9, distance(vPosition.xz, uTables[table])));
 #endif
 	}
+#ifdef SHADE
+	// The light comes from the ceiling: everybody has a soft shadow at their feet, and so stands on the carpet.
+	for (int person = 0; person < ${ CROWD }; person++) {
+		if (float(person) >= uFeetCount) {
+			break;
+		}
+		shade *= mix(0.3, 1.0, smoothstep(0.08, 0.62, distance(vPosition.xz, uFeet[person])));
+	}
+#endif
 	vec3 light = vec3(0.27, 0.23, 0.21) + vec3(1.0, 0.9, 0.74) * lamps * 1.55 + vec3(0.85, 0.8, 0.76) * (0.5 + 0.5 * normal.y) * 0.6;
 	colour = vPaint.rgb * light;
 #if KIND == ${ KIND.glass }
@@ -211,6 +224,8 @@ export class RoomRenderer {
 		this.shapes = { hall: this.#shape( hallMesh() ), table: this.#shape( tableMesh() ), wheel: this.#shape( wheelMesh() ), dome: this.#shape( domeMesh() ), ball: this.#shape( ballShape() ) };
 		// Everybody's vertices: whoever places the people writes them here (roomFigure's poseFigure) before a picture.
 		this.crowd = new Float32Array( CROWD * FIGURE_VERTICES * STRIDE );
+		this.feet = new Float32Array( CROWD * 2 ); // and where each of them stands (x, z), for the shadow on the carpet
+		this.feetCount = 0;
 		this.shapes.crowd = this.#crowd();
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
@@ -234,7 +249,8 @@ export class RoomRenderer {
 		gl.viewport( 0, 0, canvas.width, canvas.height );
 		gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
 		this.draws = 0;
-		this.#people( Math.min( people, CROWD ) );
+		this.feetCount = Math.min( people, CROWD );
+		this.#people( this.feetCount );
 		for ( let index = 0; index < OPAQUE.length; index++ ) {
 			this.#material( OPAQUE[ index ], viewProjection, eye, turns, balls );
 		}
@@ -252,6 +268,10 @@ export class RoomRenderer {
 		this.uniforms = this.programs[ kind ].uniforms;
 		gl.uniformMatrix4fv( this.uniforms.uViewProjection, false, viewProjection );
 		gl.uniform3f( this.uniforms.uEye, eye[ 0 ], eye[ 1 ], eye[ 2 ] );
+		if ( kind === KIND.carpet ) {
+			gl.uniform2fv( this.uniforms.uFeet, this.feet );
+			gl.uniform1f( this.uniforms.uFeetCount, this.feetCount );
+		}
 		// Shape by shape, not table by table: a shape's buffers are bound once for its four places.
 		for ( let index = 0; index < TABLES.length; index++ ) {
 			this.#draw( shapes.table, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );

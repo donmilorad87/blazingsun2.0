@@ -320,17 +320,25 @@ export class RoomPlayer {
 
 	#draw() {
 		const { me } = this;
-		const { crowd } = this.app.renderer;
 		const { list } = this.people;
 		let count = 0;
 		// Seated, one looks out of one's own eyes: no figure of one's own in the way.
 		if ( ! me.seat ) {
-			poseFigure( crowd, count++, FIGURE_MESHES[ me.figure ], me );
+			this.#pose( me, count++ );
 		}
 		for ( let index = 0; index < list.length; index++ ) {
-			poseFigure( crowd, count++, FIGURE_MESHES[ list[ index ].figure ], list[ index ] );
+			this.#pose( list[ index ], count++ );
 		}
 		this.count = count;
+	}
+
+	/** Writes one person for the renderer: the figure, and where it stands (its shadow lies there). */
+	#pose( person, slot ) {
+		const { crowd, feet } = this.app.renderer;
+		const place = person.seat ?? person;
+		poseFigure( crowd, slot, FIGURE_MESHES[ person.figure ], person );
+		feet[ slot * 2 ] = place.x;
+		feet[ slot * 2 + 1 ] = place.z;
 	}
 
 	/** Once a second: who was silent for too long goes, with their name, and the list of people is brought up to date. */
