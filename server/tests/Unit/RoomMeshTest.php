@@ -159,7 +159,9 @@ final class RoomMeshTest extends TestCase
         self::assertSame(422, self::post($ana, 'mesh/signal', ['to' => '../x', 'data' => 'offer'])->status());
         self::assertSame(422, self::post($ana, 'mesh/signal', ['to' => $bobPeer, 'data' => str_repeat('x', 8001)])->status());
         self::assertSame(422, self::post($ana, 'mesh/signal', ['to' => $bobPeer, 'data' => ['type' => 'offer']])->status());
-        self::assertSame(404, self::post($ana, 'mesh/signal', ['to' => '0123456789abcdef', 'data' => 'offer'])->status());
+        // A peer that left a moment ago: no error (the browser would log one), and nothing is queued.
+        $gone = self::post($ana, 'mesh/signal', ['to' => '0123456789abcdef', 'data' => 'offer']);
+        self::assertSame([200, ['ok' => false]], [$gone->status(), $gone->payload()]);
         // Not in the mesh: nothing to signal as.
         self::assertSame(410, self::post($this->browser(56), 'mesh/signal', ['to' => $bobPeer, 'data' => 'offer'])->status());
     }

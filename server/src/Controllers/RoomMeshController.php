@@ -77,7 +77,7 @@ final readonly class RoomMeshController
         return new JsonResponse(200, ['peers' => $peers, 'signals' => $polled['signals'], 'messages' => []]);
     }
 
-    /** POST /api/roulette-room/mesh/signal {to, data} — an offer or answer for another peer, sent as this page's own. */
+    /** POST /api/roulette-room/mesh/signal {to, data} — an offer or answer for another peer, sent as this page's own; { ok: false } when that peer has left. */
     public function signal(Request $request): JsonResponse
     {
         $id = $this->account('signal');
@@ -90,7 +90,17 @@ final readonly class RoomMeshController
         if (!is_string($data) || $data === '' || strlen($data) > self::MAX_SIGNAL_LEN) {
             throw new HttpException(422, 'Invalid data');
         }
-        $this->rooms->signal(self::KIND, self::HALL, $this->peer($id), $to, $data);
+        $from = $this->peer($id);
+        try {
+            $this->rooms->signal(self::KIND, self::HALL, $from, $to, $data);
+        } catch (ChatException $error) {
+            if ($error->getCode() !== 404) {
+                throw $error;
+            }
+
+            // The addressee left a moment ago: a race of the mesh, not a fault (its connection simply never comes up).
+            return new JsonResponse(200, ['ok' => false]);
+        }
 
         return new JsonResponse(200, ['ok' => true]);
     }
