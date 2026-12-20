@@ -28,7 +28,8 @@ async function logIn( page, username ) {
 /**
  * Waits for the 3D table's first picture: the page takes its loading screen away once it is drawn (roulette-2.js).
  * In the software-drawn browser that first picture costs a page tens of seconds under load (the later ones well under
- * one), so every table a test opens is one of them: the tests open as few as they can.
+ * one), so every table a test opens is one of them: the tests open as few as they can. It is waited for before any
+ * other check of the table: while the table is built the page answers nothing, and a short check times out meanwhile.
  */
 function firstPicture( page ) {
 	return expect( page.locator( '.roulette-loading:not(.roulette-loading--done)' ) ).toHaveCount( 0, { timeout: 240_000 } );
@@ -199,6 +200,7 @@ test.describe( 'roulette in 3D', () => {
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 		await page.setViewportSize( { width: 900, height: 900 } );
 		await page.goto( '/games/roulette/american/' );
+		await firstPicture( page ); // before anything is asked of the table: its building blocks the page
 		const game = page.locator( 'mini-roulette-table' );
 		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
 		const wheel = game.locator( '#wheelCanvas' );
@@ -239,11 +241,11 @@ test.describe( 'roulette in 3D', () => {
 		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 		await page.setViewportSize( { width: 1100, height: 700 } ); // wide enough for one table, and fewer pixels to draw in software
 		await page.goto( '/games/roulette/american/' );
+		await firstPicture( page ); // before anything is asked of the table: its building blocks the page
 		const game = page.locator( 'mini-roulette-table' );
 		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
 		const scene = game.locator( '#wheelCanvas' );
 		await expect( scene ).toBeVisible();
-		await firstPicture( page );
 		// The American table: 0 and 00 on a wheel of 38 pockets, and the racetrack's zone round the 00.
 		expect( await game.evaluate( ( element ) => [ element.wheelOrder.length, element.wheel3d.slots, element.getRouletteZone( 200, 380 ) ] ) ).toEqual( [ 38, 38, 'doubleZero' ] );
 		// The game's own table is not shown; the scene is as wide as the window.
@@ -340,9 +342,10 @@ test.describe( 'roulette in 3D', () => {
 		await page.setViewportSize( { width: 1440, height: 900 } );
 		await page.goto( '/games/roulette/' );
 		await page.getByRole( 'link', { name } ).click();
+		await page.waitForURL( /\/games\/roulette\/[a-z-]+\/$/ ); // the table's page, with its own loading screen
 		const game = page.locator( 'mini-roulette-table' );
+		await firstPicture( page ); // before anything is asked of the table: its building blocks the page
 		await expect( game.locator( '#wheelCanvas' ) ).toBeVisible();
-		await firstPicture( page );
 		return game;
 	}
 
@@ -365,8 +368,8 @@ test.describe( 'roulette in 3D', () => {
 		await frame.getByRole( 'link', { name: /French roulette/ } ).click();
 		await expect( page ).toHaveURL( /\/games\/roulette\/french\/$/ );
 		const game = frame.locator( 'mini-roulette-table' );
+		await firstPicture( page ); // before anything is asked of the table: its building blocks the page
 		await expect( game.locator( '#wheelCanvas' ) ).toBeVisible();
-		await firstPicture( page );
 		const table = await game.evaluate( ( element ) => {
 			// A click in the band of Voisins, on one of its numbers and in the pill of Jeu zéro.
 			const zones = [ element.getRouletteZone( 1150, 380 ), element.getRouletteZone( 1050, 270 ), element.getRouletteZone( 1500, 380 ), element.getRouletteZone( 800, 380 ), element.getRouletteZone( 200, 380 ) ];
