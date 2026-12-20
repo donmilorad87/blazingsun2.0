@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, KIND, STRIDE, byMaterial, domeMesh, hallMesh, tableMesh } from '../../src/room/roomGeometry.js';
+import { ATLAS, KIND, PANEL, STRIDE, TERMINAL_BOARD, byMaterial, domeMesh, hallMesh, tableMesh } from '../../src/room/roomGeometry.js';
 import { COLLIDERS, HALL, SEATS_PER_TABLE, STOOL, TABLE } from '../../src/room/roomData.js';
+// The game's table canvas (src/space/tableBoard.js's TABLE, which needs a browser to load): 2000 wide, its board from 148 to 1372.
+const CANVAS = { width: 2000, board: [ 148, 1372 ] };
 
 /** The vertices of a mesh as objects. */
 function vertices( mesh ) {
@@ -76,6 +78,20 @@ test( 'the eight terminals show the layout and the four faces of the sign the na
 	assert.ok( apart( ATLAS.layout, ATLAS.sign ) );
 	assert.ok( ATLAS.sign[ 0 ] + ATLAS.sign[ 2 ] <= ATLAS.size && ATLAS.strip * 4 <= ATLAS.size );
 	assert.ok( [ ATLAS.layout, ATLAS.sign ].every( ( [ , y, , height ] ) => y + height <= ATLAS.strip ) );
+} );
+
+test( 'each terminal\'s picture lies where the roulette\'s own betting table lies at one\'s seat: as wide, as deep, at the same edge', () => {
+	assert.ok( Math.abs( TERMINAL_BOARD.depth / TERMINAL_BOARD.width - ( CANVAS.board[ 1 ] - CANVAS.board[ 0 ] ) / CANVAS.width ) < 1e-9, 'shaped as the game\'s table' );
+	const [ , , width, height ] = ATLAS.layout;
+	assert.ok( Math.abs( width / height - TERMINAL_BOARD.width / TERMINAL_BOARD.depth ) < 0.01, 'its place in the atlas too' );
+	// Terminal 0 lies along +x: its picture from the board's inner edge to its outer edge, as wide as the board.
+	const first = vertices( tableMesh() ).filter( ( point ) => point.kind === KIND.picture && point.x > 0 && Math.abs( Math.atan2( point.z, point.x ) ) < 0.4 );
+	assert.equal( first.length, 4 );
+	const lean = Math.atan2( PANEL.inner[ 1 ] - PANEL.outer[ 1 ], PANEL.outer[ 0 ] - PANEL.inner[ 0 ] );
+	const [ near, far ] = bounds( first, 'x' );
+	assert.ok( Math.abs( far - TERMINAL_BOARD.edge ) < 1e-9 && Math.abs( ( far - near ) / Math.cos( lean ) - TERMINAL_BOARD.depth ) < 1e-9 );
+	const [ left, right ] = bounds( first, 'z' );
+	assert.ok( Math.abs( right - left - TERMINAL_BOARD.width ) < 1e-9 );
 } );
 
 test( 'the glass dome covers the roulette\'s wheel and its bowl, and stands on the wooden ring round them', () => {

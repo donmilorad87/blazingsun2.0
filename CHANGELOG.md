@@ -13,6 +13,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room: logging out ends the hall's live stream of that account within a few seconds, instead of up to four minutes later.
 - Roulette Room: an account may ask the hall's state and the round results 120 times a minute; past that it is asked to wait a moment.
 ### Changed
+- Roulette Room: every terminal of every table shows that roulette's own betting table, the same as on the single roulettes, at all times and also for visitors (it was a simpler painted layout everywhere but at one's own seat). It is drawn once per table when the hall opens, so the hall draws no more than before.
 - Roulette Room on a phone: at a seat the betting table lies turned a quarter, long side up the screen, and is seen from straight above while bets are taken, so its numbers are about twice as large (40 px apart on a 412 px wide phone, were about 21) and a finger near a number's middle bets on that number. While the ball rolls the view goes to the wheel.
 - Roulette Room: the visitors' feed and the hall's state read the last results of all four tables at once, so a request costs the database less.
 ### Fixed

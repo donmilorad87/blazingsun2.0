@@ -33,7 +33,7 @@ const NEEDS = Object.freeze( {
 // hall's large and far surfaces last (its walls and ceiling are paint, its floor the carpet). The glass comes after.
 const OPAQUE = Object.freeze( [ KIND.picture, KIND.screen, KIND.leather, KIND.brass, KIND.wood, KIND.paint, KIND.light, KIND.carpet ] );
 const ATTRIBUTES = Object.freeze( [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ] ); // name, size, offset
-const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas', 'uFeet', 'uFeetCount' ] );
+const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas', 'uFeet', 'uFeetCount', 'uHidden' ] );
 
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
@@ -69,6 +69,9 @@ ${ NEEDS[ kind ].map( ( need ) => `#define ${ need }` ).join( '\n' ) }
 uniform sampler2D uAtlas;
 uniform vec3 uEye;
 uniform vec2 uTables[${ TABLES.length }]; // the tables' axes on the floor (x, z)
+#if KIND == ${ KIND.picture }
+uniform vec3 uHidden; // a terminal whose picture is not shown (where on the floor, how far round it): one's own seat's
+#endif
 #ifdef SHADE
 uniform vec2 uFeet[${ CROWD }]; // where the people stand on the floor (x, z)
 uniform float uFeetCount; // how many of them there are
@@ -182,6 +185,7 @@ void main() {
 	// Black glass: its own faint glow, and the ceiling in it.
 	colour = vPaint.rgb * (0.6 + 0.4 * light) + vec3(0.95, 0.9, 0.85) * (above * (0.1 + fresnel) + shine * 0.7) + fresnel * 0.05;
 #elif KIND == ${ KIND.picture }
+	picture = mix(picture, vec3(0.02), step(distance(vPosition.xz, uHidden.xy), uHidden.z)); // the roulette's own table lies there
 	colour = picture * (0.25 + 0.75 * light) + vec3(1.0, 0.95, 0.85) * (shine * 0.3 + above * fresnel * 0.5);
 #elif KIND == ${ KIND.carpet }
 	colour = carpet(vPosition.xz, far) * light * shade;
@@ -227,6 +231,7 @@ export class RoomRenderer {
 		this.crowd = new Float32Array( CROWD * FIGURE_VERTICES * STRIDE );
 		this.feet = new Float32Array( CROWD * 2 ); // and where each of them stands (x, z), for the shadow on the carpet
 		this.feetCount = 0;
+		this.hidden = new Float32Array( 3 ); // the terminal whose picture is not shown (hide)
 		this.shapes.crowd = this.#crowd();
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
@@ -267,6 +272,41 @@ export class RoomRenderer {
 		gl.disable( gl.BLEND );
 	}
 
+	/**
+	 * The picture of a table's terminals is the roulette's own betting table (its game's canvas, once it has drawn
+	 * it): that part of the canvas is drawn into the table's strip of the atlas.
+	 *
+	 * @param {number} strip the table's index
+	 * @param {HTMLCanvasElement} image
+	 * @param {number[]} from [x, y, width, height] of the image
+	 */
+	paintLayout( strip, image, from ) {
+		const { gl } = this;
+		const [ x, y, width, height ] = ATLAS.layout;
+		const canvas = Object.assign( document.createElement( 'canvas' ), { width, height } );
+		const context = canvas.getContext( '2d' );
+		if ( ! context || ! ( strip >= 0 && strip < TABLES.length ) ) {
+			console.warn( '[Roulette room] the terminals keep their painted layout: no 2D canvas or no such table', strip );
+			return;
+		}
+		context.fillStyle = '#062a10'; // the felt, where the canvas is see-through
+		context.fillRect( 0, 0, width, height );
+		context.drawImage( image, ...from, 0, 0, width, height );
+		gl.bindTexture( gl.TEXTURE_2D, this.atlas );
+		gl.texSubImage2D( gl.TEXTURE_2D, 0, x, y + strip * ATLAS.strip, gl.RGBA, gl.UNSIGNED_BYTE, canvas );
+		gl.generateMipmap( gl.TEXTURE_2D );
+	}
+
+	/**
+	 * The picture of the terminal round this point of the floor is not shown (one's own: the roulette's own table lies
+	 * over it, also turned); null shows every one.
+	 *
+	 * @param {number[]|null} at [x, z, how far round it]
+	 */
+	hide( at ) {
+		this.hidden.set( at ?? [ 0, 0, 0 ] );
+	}
+
 	/** The hall's own picture and buffers are the context's again (after a wheel used it). */
 	#own() {
 		const { gl } = this;
@@ -285,6 +325,8 @@ export class RoomRenderer {
 		if ( kind === KIND.carpet ) {
 			gl.uniform2fv( this.uniforms.uFeet, this.feet );
 			gl.uniform1f( this.uniforms.uFeetCount, this.feetCount );
+		} else if ( kind === KIND.picture ) {
+			gl.uniform3fv( this.uniforms.uHidden, this.hidden );
 		}
 		// Shape by shape, not table by table: a shape's buffers are bound once for its four places.
 		for ( let index = 0; index < TABLES.length; index++ ) {

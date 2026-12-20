@@ -13,7 +13,7 @@ export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, pic
  * The atlas of pictures (roomTextures.js draws it): a square of `size` pixels, a strip `strip` high for every table,
  * and in each strip the wheel from above, the layout of a terminal and the sign: [x, y, width, height].
  */
-export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 1024, 384 ], sign: [ 1536, 0, 512, 128 ] } );
+export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 836, 512 ], sign: [ 1536, 0, 512, 128 ] } );
 
 const HALF_SIDE = Math.PI / SEATS_PER_TABLE; // from the middle of a side of the octagon to its corner
 const NO_PICTURE = [ -1, -1 ];
@@ -34,6 +34,13 @@ const CEILING = made( [ 0.075, 0.05, 0.05 ], KIND.paint );
 // The terminals slope up from the rim towards the wheel: [apothem, height] at their outer and inner edge.
 export const PANEL = { outer: [ 1.385, TABLE.rimY + 0.003 ], inner: [ 0.68, 1.09 ] };
 export const panelY = ( apothem ) => PANEL.outer[ 1 ] + ( PANEL.outer[ 0 ] - apothem ) / ( PANEL.outer[ 0 ] - PANEL.inner[ 0 ] ) * ( PANEL.inner[ 1 ] - PANEL.outer[ 1 ] );
+export const PANEL_LEAN = Math.atan2( PANEL.inner[ 1 ] - PANEL.outer[ 1 ], PANEL.outer[ 0 ] - PANEL.inner[ 0 ] );
+/**
+ * The roulette's betting table on a terminal, in metres: as wide as `width`, as deep as the game's table canvas has
+ * it (tableBoard.js's TABLE: its board 1224 of its 2000 wide), from the terminal's outer `edge` up towards the wheel.
+ * At one's own seat it is the roulette's own (RoomRoulette.js), at every other its picture (the atlas, ATLAS.layout).
+ */
+export const TERMINAL_BOARD = Object.freeze( { width: 0.66, depth: 0.66 * 1224 / 2000, edge: PANEL.outer[ 0 ] - 0.015 } );
 const FOOTREST = { apothem: 1.43, y: 0.24, half: 0.46 };
 
 const empty = () => ( { vertices: [], indices: [] } );
@@ -151,8 +158,8 @@ function side() {
 	const mesh = empty();
 	const flat = ( [ inner, outer ], half, lift ) => [ [ inner, panelY( inner ) + lift, half ], [ inner, panelY( inner ) + lift, -half ], [ outer, panelY( outer ) + lift, -half ], [ outer, panelY( outer ) + lift, half ] ];
 	// Seen from the seat, the far edge is the picture's top and +z its left.
-	// (Narrower than the betting table laid over it at one's own seat: RoomRoulette.js.)
-	polygon( mesh, flat( [ 1.1, 1.365 ], 0.32, 0.004 ), made( [ 1, 1, 1 ], KIND.picture ), pictureCorners( ATLAS.layout ) );
+	const { width, depth, edge } = TERMINAL_BOARD;
+	polygon( mesh, flat( [ edge - depth * Math.cos( PANEL_LEAN ), edge ], width / 2, 0.004 ), made( [ 1, 1, 1 ], KIND.picture ), pictureCorners( ATLAS.layout ) );
 	const out = TABLE.bodyApothem + 0.006;
 	polygon( mesh, [ [ out, 0.16, 0.36 ], [ out, 0.16, -0.36 ], [ out, 0.8, -0.36 ], [ out, 0.8, 0.36 ] ], WOOD_PANEL );
 	const { apothem, y, half } = FOOTREST;

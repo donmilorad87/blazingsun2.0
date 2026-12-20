@@ -11,12 +11,11 @@ import { placement } from '../space/shapes3d.js';
 import { Wheel3D } from '../space/Wheel3D.js';
 import { fieldKeyOf } from './roomBoard.js';
 import { SEATS_PER_TABLE, TABLE } from './roomData.js';
-import { PANEL, panelY } from './roomGeometry.js';
+import { PANEL_LEAN, TERMINAL_BOARD, panelY } from './roomGeometry.js';
 import { LEAD_S, aimed, leadAngle, leadOf, seeded } from './roomSpin.js';
 
 const FACE = 640; // the wheel's picture, in pixels: a wheel of the hall is seen from a seat at the nearest
 const BOARD = boardArea( [ 1.75, 6.2 ] ); // where it lies on the roulette's own table: lit as there, out of the bowl's shade
-const BOARD_WIDTH = 0.66; // metres, on the seat's terminal
 const BOARD_LIFT = 0.008; // over the terminal's glass, its picture and its screen
 const LAMP = [ 0.9, 5.5, 0.9 ]; // the lamp over the table, in the wheel's own measures
 const FAR_M = 5; // from further than this a wheel is drawn with its large shapes only (Wheel3D's far)
@@ -38,7 +37,7 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 	static at( app, table ) {
 		const game = document.createElement( 'room-roulette' );
 		Object.assign( game.dataset, { wheel: table.wheel, wheelOrder: JSON.stringify( app.tableWheels[ table.wheel ] ), chipMultipliers: JSON.stringify( PICKER.values ), maxTokens: '100000', credits: '0' } );
-		game.hall = { gl: app.renderer.gl, canvas: app.canvas, table };
+		game.hall = { gl: app.renderer.gl, canvas: app.canvas, table, renderer: app.renderer };
 		game.hidden = true;
 		game.setAttribute( 'aria-hidden', 'true' );
 		app.root.append( game );
@@ -75,9 +74,21 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		this.wheelPlace = placement( { at: [ table.x, TABLE.wheelY, table.z ], scale: TABLE.wheelScale } );
 		this.boardPlace = null;
 		this.ready = Boolean( this.wheel3d );
+		if ( this.ready ) {
+			this.#paintTerminals();
+		}
 		if ( this.ready && this.early ) {
 			this.spinTo( ...this.early );
 		}
+	}
+
+	/** Every terminal of the table shows the roulette's own betting table, empty (one's own seat lays the real one over it). */
+	#paintTerminals() {
+		this.pulseAnimationRunning = true; // the game's own pulse (of a Spin button that is not here) never starts
+		super.drawRouletteCanvas();
+		const { rouletteCanvas: canvas, hall } = this;
+		const [ top, bottom ] = CANVAS.board.map( ( y ) => y / CANVAS.height * canvas.height );
+		hall.renderer.paintLayout( hall.table.index, canvas, [ 0, top, canvas.width, bottom - top ] );
 	}
 
 	/** The wheel is drawn with the hall's picture (draw); the game's wish to draw it only says its picture is old. */
@@ -218,17 +229,20 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 	sitAt( seat, turned = false ) {
 		this.onSeat = Number.isInteger( seat );
 		this.turned = this.onSeat && turned;
+		const { table, renderer } = this.hall;
 		if ( ! this.onSeat ) {
 			this.boardPlace = null; // the board's shapes and picture are kept for the next time
+			renderer.hide( null );
 			return;
 		}
-		const { table } = this.hall;
 		const angle = seat / SEATS_PER_TABLE * Math.PI * 2;
-		const scale = BOARD_WIDTH / ( BOARD.x[ 1 ] - BOARD.x[ 0 ] );
-		// The terminal leans up towards the wheel; the board lies on it from its outer edge in.
-		const lean = Math.atan2( PANEL.inner[ 1 ] - PANEL.outer[ 1 ], PANEL.outer[ 0 ] - PANEL.inner[ 0 ] );
-		const reach = this.turned ? BOARD_WIDTH : ( BOARD.z[ 1 ] - BOARD.z[ 0 ] ) * scale;
-		const middle = PANEL.outer[ 0 ] - 0.015 - reach / 2 * Math.cos( lean );
+		const { width, depth, edge } = TERMINAL_BOARD;
+		const pictured = edge - depth / 2 * Math.cos( PANEL_LEAN ); // the middle of the seat's picture
+		renderer.hide( [ table.x + Math.cos( angle ) * pictured, table.z + Math.sin( angle ) * pictured, Math.hypot( width, depth ) / 2 + 0.01 ] );
+		const scale = width / ( BOARD.x[ 1 ] - BOARD.x[ 0 ] );
+		// The terminal leans up towards the wheel; the board lies on it from its outer edge in, over its picture.
+		const lean = PANEL_LEAN;
+		const middle = edge - ( this.turned ? width : depth ) / 2 * Math.cos( lean );
 		if ( ! this.wheel3d.board ) {
 			this.wheel3d.setBoard( this.rouletteCanvas, BOARD );
 		}
@@ -307,7 +321,7 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		}
 		const [ far, near ] = this.edges.map( ( edge ) => this.#inHall( edge ) );
 		const up = boardPlace.matrix.slice( 4, 7 );
-		return { far, near, width: ( spread.y[ 1 ] - spread.y[ 0 ] ) / CANVAS.width * BOARD_WIDTH, up: up.map( ( value ) => value / Math.hypot( ...up ) ) };
+		return { far, near, width: ( spread.y[ 1 ] - spread.y[ 0 ] ) / CANVAS.width * TERMINAL_BOARD.width, up: up.map( ( value ) => value / Math.hypot( ...up ) ) };
 	}
 
 	/** The key (roomBoard's) of the field at a point of the betting table; null where there is none. */
