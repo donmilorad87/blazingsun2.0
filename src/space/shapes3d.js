@@ -173,3 +173,25 @@ export function ballMesh( rings = 12, sides = 20 ) {
 	}
 	return { vertices, indices: gridIndices( rings + 1, sides ) };
 }
+
+/**
+ * Where a shape stands in a larger scene: its own measures made the scene's. A point of the shape is leant about
+ * its z axis (tilt: its +x side up), turned about its y axis (yaw, as turned() turns), made `scale` times larger
+ * and moved to `at`.
+ *
+ * @param {{at: number[], scale?: number, yaw?: number, tilt?: number}} place
+ * @return {{matrix: number[], local: function(number[]): number[]}} matrix: column-major, for multiply(); local: a
+ *   point of the scene in the shape's own measures (where the camera and the lamp are, for the shape's shader)
+ */
+export function placement( { at, scale = 1, yaw = 0, tilt = 0 } ) {
+	const [ cy, sy, ct, st ] = [ Math.cos( yaw ), Math.sin( yaw ), Math.cos( tilt ), Math.sin( tilt ) ];
+	// The shape's own x, y and z axes in the scene.
+	const axes = [ [ ct * cy, st, ct * sy ], [ -st * cy, ct, -st * sy ], [ -sy, 0, cy ] ];
+	return {
+		matrix: [ ...axes[ 0 ].map( ( value ) => value * scale ), 0, ...axes[ 1 ].map( ( value ) => value * scale ), 0, ...axes[ 2 ].map( ( value ) => value * scale ), 0, ...at, 1 ],
+		local: ( point ) => {
+			const from = point.map( ( value, axis ) => ( value - at[ axis ] ) / scale );
+			return axes.map( ( axis ) => axis[ 0 ] * from[ 0 ] + axis[ 1 ] * from[ 1 ] + axis[ 2 ] * from[ 2 ] );
+		},
+	};
+}

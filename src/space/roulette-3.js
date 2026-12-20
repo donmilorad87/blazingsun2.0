@@ -5,13 +5,12 @@
 // its table. Above the table is a bar with the coins, the bet, the history and the winning number, and under it the
 // chips and the game's buttons, as real buttons (RouletteHud.js). On a narrow screen the page is Roulette 2's.
 import { MiniRoulette3D, PICKER, canDraw3D, chooseView, pickerChip, restoreTable } from './roulette-2.js';
+import { BoardOnFelt, TABLE, boardArea } from './tableBoard.js';
 import { RouletteHud } from './RouletteHud.js';
 import { HUD_STYLE } from './hudStyle.js';
 import { PHYSICS, PHYSICS_DEFAULTS } from './BallPhysics.js';
 import { PHYSICS_CONTROLS, PHYSICS_KEY, restorePhysics } from './PhysicsSettings.js';
 
-// The game's table canvas, in its own units (2000 wide): the info panel, the betting table, the chips and buttons.
-const TABLE = { width: 2000, height: 1640, board: [ 148, 1372 ] };
 // The camera above the middle of the table, and the felt as far as it sees: of the colour the game's betting table
 // has (#0a3d0a), so that the betting table is printed on one felt that also lies under the wheel.
 // The camera is far away with a long lens: seen from near, the wheel at the side of the view leans away from the
@@ -32,9 +31,7 @@ const FRAME = [ -1.9, -1.9, 6.6, 1.9 ]; // its x0 end is a half circle about the
 // The table is of wood; the felt lies around the betting table only.
 const FELT_MARGIN = 0.2;
 // Where the betting table lies (the wheel's radius is 1.33, its axis at 0): as deep as its part of the canvas is high.
-const BOARD_X = [ 1.75, 6.2 ];
-const BOARD_DEPTH = ( BOARD_X[ 1 ] - BOARD_X[ 0 ] ) * ( TABLE.board[ 1 ] - TABLE.board[ 0 ] ) / TABLE.width;
-const BOARD = { x: BOARD_X, z: [ -BOARD_DEPTH / 2, BOARD_DEPTH / 2 ], v: TABLE.board.map( ( y ) => y / TABLE.height ) };
+const BOARD = boardArea( [ 1.75, 6.2 ] );
 SCENE.feltArea = [ BOARD.x[ 0 ] - FELT_MARGIN, BOARD.z[ 0 ] - FELT_MARGIN, BOARD.x[ 1 ] + FELT_MARGIN, BOARD.z[ 1 ] + FELT_MARGIN ];
 
 const STYLE = `
@@ -291,7 +288,7 @@ const FLAT_STYLE = `
 	}
 `;
 
-class MiniRouletteTable extends MiniRoulette3D {
+class MiniRouletteTable extends BoardOnFelt( MiniRoulette3D ) {
 	/** On the 3D table the racetrack's zones are bare felt with raised letters (MiniRouletteGame.js); flat, they are tinted. */
 	get printedOnFelt() {
 		return Boolean( this.wheel3d ) && this.wide?.matches === true;
@@ -347,55 +344,6 @@ class MiniRouletteTable extends MiniRoulette3D {
 		this.#lookAround( this.wheelElement );
 		this.#lightControls();
 		this.#waysOut();
-	}
-
-	/** The game tells where it draws a chip on its table (MiniRouletteGame.js): those of the betting table stand up. */
-	onSmallChip( x, y, size, color ) {
-		if ( ! this.tableChips || y < TABLE.board[ 0 ] || y > TABLE.board[ 1 ] ) {
-			return;
-		}
-		const values = this.#stackAt( x, y );
-		// A place the game's own geometry does not name: one chip of the colour the game drew.
-		const stack = values.length ? values : [ PICKER.values.find( ( value ) => this.getChipColor( value ) === color ) ?? PICKER.values[ 0 ] ];
-		this.tableChips.push( { u: x / TABLE.width, v: y / TABLE.height, radius: size / 2 / TABLE.width, layers: stack.map( pickerChip ) } );
-	}
-
-	/** The chips that were put on the place of the betting table at this point, in the order they were put: their values. */
-	#stackAt( x, y ) {
-		const cell = this.getBoardCell( x, y );
-		if ( ! cell ) {
-			return [];
-		}
-		// On a number lie the chips put on it and those of the race track's sectors that cover it.
-		const number = cell.type === 'straight' ? String( cell.targets?.[ 0 ] ) : null;
-		const here = ( bet ) => bet.key === cell.key || ( number !== null && bet.type === 'sector' && ( bet.targets ?? [] ).map( String ).includes( number ) );
-		return this.state.placements.filter( here ).flatMap( ( bet ) => new Array( Math.max( 1, Number( bet.tokens ) || 1 ) ).fill( Number( bet.multiplier ) ) );
-	}
-
-	/** Whatever the game draws on its table is seen on the 3D table; the bar and the controls show the game as it is. */
-	drawRouletteCanvas() {
-		this.tableChips = [];
-		super.drawRouletteCanvas();
-		this.hud?.update();
-		const table = this.rouletteCanvas;
-		if ( ! this.wheel3d?.board || ! table?.width ) {
-			return;
-		}
-		// While chips lie on the table the game draws it again on every frame, for the pulse of its Spin button. The
-		// 3D table takes a new picture only when something on the betting table can have changed: its chips, what
-		// the mouse is over, the last number; and every second and a half anyway (less often where drawing it is slow), for what this list does not know.
-		const state = JSON.stringify( [ this.tableChips, this.hoveredBoardCell, this.rouletteHoveredZone, this.lastWinningNumber, this.winningDisplayState, this.removeMode ] );
-		const now = performance.now();
-		if ( state === this.tableState && now - this.tableShown < Math.max( 1500, ( this.tableCost ?? 0 ) * 20 ) ) {
-			return;
-		}
-		[ this.tableState, this.tableShown ] = [ state, now ];
-		this.wheel3d.setChips( this.tableChips );
-		this.wheel3d.boardChanged();
-		if ( ! this.spinDraws ) {
-			this.renderCanvasWheel(); // a spin draws every frame itself
-		}
-		this.tableCost = performance.now() - now;
 	}
 
 	/**

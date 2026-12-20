@@ -227,6 +227,7 @@ precision mediump float;
 uniform sampler2D uWheel;
 uniform vec2 uWheelTurn; // cos, sin of how far the wheel has turned
 uniform float uDrawnScale; // the wheel's radius on the game's drawing, as a part of the drawing's width
+uniform vec2 uFaceTurn; // cos, sin: how far the game's drawing must be turned to lie as the wheel does (1, 0: it is drawn turned)
 uniform vec3 uEye;
 uniform vec4 uBall; // xyz: the ball's centre, w: its radius (0: no ball)
 uniform vec3 uFeltColor;
@@ -416,7 +417,8 @@ vec3 wheelAt(vec2 on) {
 	if (length(on) > 0.82) {
 		return wood(vec3(on.x, 0.05, on.y));
 	}
-	vec4 drawn = texture2D(uWheel, 0.5 + on * uDrawnScale);
+	vec2 onDrawing = vec2(uFaceTurn.x * on.x - uFaceTurn.y * on.y, uFaceTurn.y * on.x + uFaceTurn.x * on.y);
+	vec4 drawn = texture2D(uWheel, 0.5 + onDrawing * uDrawnScale);
 	return mix(wood(vec3(on.x, 0.05, on.y)), drawn.rgb, drawn.a);
 }
 void main() {
@@ -1291,14 +1293,18 @@ function surfaceHeight( radius ) {
 }
 
 export class Wheel3D {
+	static #programs = new WeakMap(); // a context's program: several wheels in one scene share it
+
 	/**
 	 * @param {HTMLCanvasElement} canvas a canvas without a context yet; throws when the browser has no WebGL
 	 * @param {number} flatSize the width (CSS pixels) of the square canvas the game draws its flat wheel on
 	 * @param {{taper?: number, fine?: boolean, slots?: number}} [options] taper: how much narrower the bowl is at its foot than
 	 *   under its top; fine: the bowl of Roulette 3 (deflectors cut as gems, thin rings on its wall, a thicker roof);
-	 *   slots: the wheel's pockets, 38 (American) or 37 (European)
+	 *   slots: the wheel's pockets, 38 (American) or 37 (European); gl: another scene's context (its canvas is then
+	 *   `canvas`): the wheel is a part of that scene, drawn into its picture with drawIn() and boardIn(), never with
+	 *   render(), and leaves the context's settings as they are
 	 */
-	constructor( canvas, flatSize, { taper = 0, fine = false, slots = SLOTS } = {} ) {
+	constructor( canvas, flatSize, { taper = 0, fine = false, slots = SLOTS, gl: shared = null } = {} ) {
 		this.canvas = canvas;
 		this.slots = slots;
 		this.drawnScale = ( flatSize / 2 - EDGE_INSET ) / flatSize;
@@ -1307,7 +1313,7 @@ export class Wheel3D {
 		this.board = null; // the betting table on the felt, see setBoard()
 		this.frame = null; // the table's rim, see setFrame()
 		this.moulding = null; // the gold round the felt, made again when the felt moves (see feltMoulding)
-		const gl = canvas.getContext( 'webgl2', { antialias: true } ) || canvas.getContext( 'webgl', { antialias: true } );
+		const gl = shared || canvas.getContext( 'webgl2', { antialias: true } ) || canvas.getContext( 'webgl', { antialias: true } );
 		if ( ! gl ) {
 			throw new Error( 'WebGL is not available' );
 		}
@@ -1317,8 +1323,9 @@ export class Wheel3D {
 		// Drawn by the processor instead of a graphics card (SwiftShader, llvmpipe): every pixel is costly, so the
 		// scene is drawn at one pixel per CSS pixel, however sharp the screen.
 		this.software = Wheel3D.#isSoftware( gl );
-		this.program = this.#program();
-		this.uniforms = Object.fromEntries( [ 'uViewProjection', 'uPlace', 'uTurn', 'uWheel', 'uEye', 'uBall', 'uKind', 'uDrawnScale', 'uWheelTurn', 'uFelt', 'uFeltColor', 'uFeltArea', 'uLamp', 'uFine', 'uTableArea', 'uHole', 'uUvTurn', 'uBoardArea', 'uPocketDrop', 'uTurret', 'uDiamond', 'uCavityLight', 'uTunnel', 'uHandle', 'uHandleSize', 'uHandleShort' ].map( ( name ) => [ name, gl.getUniformLocation( this.program, name ) ] ) );
+		this.program = Wheel3D.#programs.get( gl ) ?? this.#program();
+		Wheel3D.#programs.set( gl, this.program );
+		this.uniforms = Object.fromEntries( [ 'uFaceTurn', 'uViewProjection', 'uPlace', 'uTurn', 'uWheel', 'uEye', 'uBall', 'uKind', 'uDrawnScale', 'uWheelTurn', 'uFelt', 'uFeltColor', 'uFeltArea', 'uLamp', 'uFine', 'uTableArea', 'uHole', 'uUvTurn', 'uBoardArea', 'uPocketDrop', 'uTurret', 'uDiamond', 'uCavityLight', 'uTunnel', 'uHandle', 'uHandleSize', 'uHandleShort' ].map( ( name ) => [ name, gl.getUniformLocation( this.program, name ) ] ) );
 		this.shapes = {
 			wheel: this.#shape( lathe( BODY, ( flatSize / 2 - EDGE_INSET ) / flatSize ) ),
 			bowl: this.#shape( joined( lathe( wallLayers( taper, 4 ) ), lathe( fine ? [ ...ROOF, ...SLOPE ] : BOWL ) ) ),
@@ -1333,13 +1340,78 @@ export class Wheel3D {
 		this.vault = { floor: this.#shape( vaultFloor() ), pile: null }; // the heap's chips once their pictures are known (setChipPictures)
 		this.closed = { perPocket: closed.perPocket, ...Object.fromEntries( [ 'doors', 'hinges' ].map( ( name ) => [ name, this.#shape( closed[ name ] ) ] ) ) };
 		this.texture = this.#texture();
+		if ( shared ) {
+			// In another scene: lit as Roulette 3's table is, on a felt that does not fade (the betting table's step).
+			Object.assign( this.view, { fine: 1, felt: [ 100, 101 ], feltColor: [ 10 / 255, 61 / 255, 10 / 255 ] } );
+			return;
+		}
 		gl.useProgram( this.program );
 		gl.enable( gl.DEPTH_TEST );
 		gl.enable( gl.BLEND );
 		gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA ); // colours are multiplied by their alpha in the shader
 		gl.clearColor( 0, 0, 0, 0 );
 		gl.uniform1i( this.uniforms.uWheel, 0 );
-		gl.uniform1f( this.uniforms.uDrawnScale, ( flatSize / 2 - EDGE_INSET ) / flatSize );
+		gl.uniform1f( this.uniforms.uDrawnScale, this.drawnScale );
+	}
+
+	/**
+	 * Draws the wheel into another scene's picture (a wheel made with that scene's context): its bowl, its gold, its
+	 * pockets with their doors and the ball; no table under it. The scene's program, texture and buffers are not put
+	 * back: the scene binds its own again.
+	 *
+	 * @param {number[]|Float32Array} viewProjection the scene's camera
+	 * @param {{matrix: number[], eye: number[], lamp: number[]}} place where the wheel stands in the scene
+	 *   (shapes3d's placement()), and where the camera and the lamp are in the wheel's own measures
+	 * @param {{turn?: number, ball?: Object|null, gate?: Object|null, ringLift?: number}} now as render() takes them
+	 * @param {HTMLCanvasElement|null} [flat] the wheel as the game drew it from above, NOT turned (the wheel turns
+	 *   it); given when it was drawn anew, else the last one is shown
+	 */
+	drawIn( viewProjection, place, { turn = 0, ball = null, gate = null, ringLift = 0 } = {}, flat = null ) {
+		this.#enter( viewProjection, place );
+		if ( flat ) {
+			this.#face( flat );
+		}
+		this.#wheel( turn, ball, gate, ringLift, false );
+	}
+
+	/** Draws the betting table (setBoard) with its chips into another scene's picture, lying where `place` says. */
+	boardIn( viewProjection, place ) {
+		this.#enter( viewProjection, place );
+		this.#drawBoard( [ 0, 0, 0, 1 ] );
+	}
+
+	#enter( viewProjection, { matrix, eye, lamp } ) {
+		const { gl, uniforms } = this;
+		gl.useProgram( this.program );
+		gl.uniform1i( uniforms.uWheel, 0 );
+		gl.uniform1f( uniforms.uDrawnScale, this.drawnScale );
+		gl.bindTexture( gl.TEXTURE_2D, this.texture );
+		this.#lit( multiply( viewProjection, matrix ), eye, lamp );
+	}
+
+	/** The camera and the light of a picture, and the felt the view has. */
+	#lit( matrix, eye, lamp ) {
+		const { gl, uniforms } = this;
+		const { felt, feltColor, feltArea = [ 0, 0, 0, 0 ], fine = 0 } = this.view;
+		gl.uniformMatrix4fv( uniforms.uViewProjection, false, matrix );
+		gl.uniform3fv( uniforms.uEye, eye );
+		gl.uniform2fv( uniforms.uFelt, felt );
+		gl.uniform3fv( uniforms.uFeltColor, feltColor );
+		gl.uniform4fv( uniforms.uFeltArea, feltArea );
+		gl.uniform4fv( uniforms.uBoardArea, this.board ? [ this.board.area.x[ 0 ], this.board.area.z[ 0 ], this.board.area.x[ 1 ], this.board.area.z[ 1 ] ] : [ 0, 0, 0, 0 ] );
+		gl.uniform3fv( uniforms.uLamp, lamp );
+		gl.uniform1f( uniforms.uFine, fine );
+		gl.uniform4fv( uniforms.uTableArea, this.frame?.area ?? [ 0, 0, 0, 0 ] );
+	}
+
+	/** Takes the game's drawing of the wheel as the wheel's picture. */
+	#face( flat ) {
+		const { gl } = this;
+		gl.bindTexture( gl.TEXTURE_2D, this.texture );
+		gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flat );
+		if ( this.mipmaps ) {
+			gl.generateMipmap( gl.TEXTURE_2D );
+		}
 	}
 
 	/**
@@ -1353,7 +1425,7 @@ export class Wheel3D {
 	 *   1: open; both doors or each)
 	 */
 	render( flat, turn, ball, gate, ringLift = 0 ) {
-		const { gl, canvas, uniforms, shapes } = this;
+		const { gl, canvas, shapes } = this;
 		const ratio = this.software ? 1 : window.devicePixelRatio || 1;
 		const [ width, height ] = [ Math.round( ( canvas.clientWidth || 600 ) * ratio ), Math.round( ( canvas.clientHeight || 338 ) * ratio ) ];
 		if ( canvas.width !== width || canvas.height !== height ) {
@@ -1361,81 +1433,11 @@ export class Wheel3D {
 		}
 		gl.viewport( 0, 0, width, height );
 		gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
-		const { eye, target, felt, feltColor, feltArea = [ 0, 0, 0, 0 ], lamp = [ 1.5, 2, -1 ], fine = 0 } = this.view;
-		gl.uniformMatrix4fv( uniforms.uViewProjection, false, multiply( perspective( 2 * Math.atan( this.#halfHeightTan( width, height ) ), width / height, 0.1, 40 ), lookAt( eye, target ) ) );
-		gl.uniform3fv( uniforms.uEye, eye );
-		gl.uniform2fv( uniforms.uFelt, felt );
-		gl.uniform3fv( uniforms.uFeltColor, feltColor );
-		gl.uniform4fv( uniforms.uFeltArea, feltArea );
-		gl.uniform4fv( uniforms.uBoardArea, this.board ? [ this.board.area.x[ 0 ], this.board.area.z[ 0 ], this.board.area.x[ 1 ], this.board.area.z[ 1 ] ] : [ 0, 0, 0, 0 ] );
-		gl.uniform3fv( uniforms.uLamp, lamp );
-		gl.uniform1f( uniforms.uFine, fine );
-		// The pockets lean in only where the ball leaves under the lifted ring; with the trapdoors their floor is flat.
-		const drop = this.showDoors ? 0 : PHYSICS.pocketDrop;
-		gl.uniform1f( uniforms.uPocketDrop, drop );
-		gl.uniform2f( uniforms.uTurret, PHYSICS.turretHeight, PHYSICS.turretWidth );
-		gl.uniform3fv( uniforms.uDiamond, diamondMiddle() );
-		const handle = handleShape();
-		gl.uniform4f( uniforms.uHandle, handle.inner, handle.top, handle.long.reach, handle.short.reach );
-		gl.uniform4f( uniforms.uHandleSize, handle.long.thin, handle.short.thin, handle.long.half, handle.long.thick );
-		gl.uniform2f( uniforms.uHandleShort, handle.short.half, handle.short.thick );
-		gl.uniform1f( uniforms.uCavityLight, Math.min( 1, ringLift / Math.max( 0.001, PHYSICS.ringLift ) ) );
-		gl.uniform2f( uniforms.uTunnel, this.slots, tunnelHalf( this.slots ) );
-		gl.bindTexture( gl.TEXTURE_2D, this.texture );
-		gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flat );
-		if ( this.mipmaps ) {
-			gl.generateMipmap( gl.TEXTURE_2D );
-		}
-		const place = ball ? Wheel3D.#ballPlace( ball, drop ) : [ 0, 0, 0, 0 ];
+		const { eye, target, feltArea = [ 0, 0, 0, 0 ], lamp = [ 1.5, 2, -1 ] } = this.view;
+		this.#lit( multiply( perspective( 2 * Math.atan( this.#halfHeightTan( width, height ) ), width / height, 0.1, 40 ), lookAt( eye, target ) ), eye, lamp );
+		this.#face( flat );
+		this.#wheel( turn, ball, gate, ringLift, true );
 		const here = [ 0, 0, 0, 1 ];
-		gl.uniform4fv( uniforms.uBall, place );
-		gl.uniform2f( uniforms.uWheelTurn, Math.cos( turn ), Math.sin( turn ) );
-		// The drawing on the wheel is already turned; the gold that stands on the wheel turns here.
-		gl.uniform2f( uniforms.uTurn, 1, 0 );
-		gl.uniform4fv( uniforms.uTableArea, this.frame?.area ?? [ 0, 0, 0, 0 ] );
-		gl.uniform2f( uniforms.uUvTurn, 1, 0 );
-		const opened = gate !== null && gate !== undefined && Math.max( ...[ gate.open ].flat() ) > 0.001;
-		// Without doors (the ball leaves under the lifted inner ring) the pockets' floor is whole, and nothing is under it to see.
-		if ( this.showDoors ) {
-			gl.uniform4f( uniforms.uHole, this.slots, ...doorCut( this.slots ), 0 );
-		}
-		this.#draw( shapes.wheel, 0, here );
-		gl.uniform4f( uniforms.uHole, 0, 0, 0, 0 );
-		if ( this.showDoors ) {
-			this.#drawShutDoors( turn, opened ? gate.angle : null );
-		}
-		this.#draw( shapes.bowl, 5, here );
-		this.#draw( shapes.bowlGold, 3, here );
-		this.#draw( shapes.innerRing, 3, [ 0, Math.min( ringLift, RING_GUIDE ), 0, 1 ] ); // round: it need not turn with the wheel
-		if ( ringLift > 0 ) {
-			// The tunnels lean on their own (made with the pockets' tilt), not as the vertex shader leans the pockets.
-			this.#draw( shapes.mouthWall, 5, here ); // wood
-			gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
-			gl.uniform2f( uniforms.uUvTurn, 1, 0 );
-			gl.uniform1f( uniforms.uPocketDrop, 0 );
-			this.#draw( shapes.tunnels, 12, here );
-			this.#draw( shapes.slotFloor, 12, here );
-			this.#draw( shapes.tunnelSides, 3, here );
-			this.#draw( shapes.tunnelEnds, 11, here );
-			gl.uniform1f( uniforms.uPocketDrop, drop );
-			gl.uniform2f( uniforms.uTurn, 1, 0 );
-		}
-		if ( opened ) {
-			const meshes = trapdoorMesh( gate.angle, gate.open, this.slots, this.drawnScale );
-			for ( const [ name, kind ] of [ [ 'doors', 0 ], [ 'doorEdges', 5 ], [ 'hinges', 3 ] ] ) {
-				gl.bindBuffer( gl.ARRAY_BUFFER, shapes[ name ].vertices );
-				gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( meshes[ name ].vertices ), gl.DYNAMIC_DRAW );
-				this.#draw( shapes[ name ], kind, here );
-			}
-		}
-		if ( ball ) {
-			gl.uniform1f( uniforms.uPocketDrop, 0 ); // the ball is placed on the tilted floor already (#ballPlace)
-			this.#draw( shapes.ball, 1, place );
-			gl.uniform1f( uniforms.uPocketDrop, drop );
-		}
-		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
-		this.#draw( shapes.wheelGold, 3, here );
-		gl.uniform2f( uniforms.uTurn, 1, 0 );
 		// What lies under the wheel comes last, the carpet last of all: what is hidden is then not worked out.
 		if ( feltArea[ 2 ] > feltArea[ 0 ] ) {
 			if ( this.moulding?.key !== feltArea.join() ) {
@@ -1455,6 +1457,79 @@ export class Wheel3D {
 		if ( this.frame ) {
 			this.#draw( this.frame.floor, 7, here );
 		}
+	}
+
+	/**
+	 * The wheel in its bowl, with the ball and the open pocket's doors. turnedFace: the game's drawing is already
+	 * turned as the wheel is (the roulette's own page draws it anew for every picture); else it is turned here.
+	 */
+	#wheel( turn, ball, gate, ringLift, turnedFace ) {
+		const { gl, uniforms, shapes } = this;
+		const face = turnedFace ? [ 1, 0 ] : [ Math.cos( turn ), -Math.sin( turn ) ];
+		gl.uniform2fv( uniforms.uFaceTurn, face );
+		// The pockets lean in only where the ball leaves under the lifted ring; with the trapdoors their floor is flat.
+		const drop = this.showDoors ? 0 : PHYSICS.pocketDrop;
+		gl.uniform1f( uniforms.uPocketDrop, drop );
+		gl.uniform2f( uniforms.uTurret, PHYSICS.turretHeight, PHYSICS.turretWidth );
+		gl.uniform3fv( uniforms.uDiamond, diamondMiddle() );
+		const handle = handleShape();
+		gl.uniform4f( uniforms.uHandle, handle.inner, handle.top, handle.long.reach, handle.short.reach );
+		gl.uniform4f( uniforms.uHandleSize, handle.long.thin, handle.short.thin, handle.long.half, handle.long.thick );
+		gl.uniform2f( uniforms.uHandleShort, handle.short.half, handle.short.thick );
+		gl.uniform1f( uniforms.uCavityLight, Math.min( 1, ringLift / Math.max( 0.001, PHYSICS.ringLift ) ) );
+		gl.uniform2f( uniforms.uTunnel, this.slots, tunnelHalf( this.slots ) );
+		const place = ball ? Wheel3D.#ballPlace( ball, drop ) : [ 0, 0, 0, 0 ];
+		const here = [ 0, 0, 0, 1 ];
+		gl.uniform4fv( uniforms.uBall, place );
+		gl.uniform2f( uniforms.uWheelTurn, Math.cos( turn ), Math.sin( turn ) );
+		// The drawing on the wheel is already turned; the gold that stands on the wheel turns here.
+		gl.uniform2f( uniforms.uTurn, 1, 0 );
+		gl.uniform2fv( uniforms.uUvTurn, face );
+		const opened = gate !== null && gate !== undefined && Math.max( ...[ gate.open ].flat() ) > 0.001;
+		// Without doors (the ball leaves under the lifted inner ring) the pockets' floor is whole, and nothing is under it to see.
+		if ( this.showDoors ) {
+			gl.uniform4f( uniforms.uHole, this.slots, ...doorCut( this.slots ), 0 );
+		}
+		this.#draw( shapes.wheel, 0, here );
+		gl.uniform2f( uniforms.uUvTurn, 1, 0 );
+		gl.uniform4f( uniforms.uHole, 0, 0, 0, 0 );
+		if ( this.showDoors ) {
+			this.#drawShutDoors( turn, opened ? gate.angle : null, turnedFace );
+		}
+		this.#draw( shapes.bowl, 5, here );
+		this.#draw( shapes.bowlGold, 3, here );
+		this.#draw( shapes.innerRing, 3, [ 0, Math.min( ringLift, RING_GUIDE ), 0, 1 ] ); // round: it need not turn with the wheel
+		if ( ringLift > 0 ) {
+			// The tunnels lean on their own (made with the pockets' tilt), not as the vertex shader leans the pockets.
+			this.#draw( shapes.mouthWall, 5, here ); // wood
+			gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
+			gl.uniform2f( uniforms.uUvTurn, 1, 0 );
+			gl.uniform1f( uniforms.uPocketDrop, 0 );
+			this.#draw( shapes.tunnels, 12, here );
+			this.#draw( shapes.slotFloor, 12, here );
+			this.#draw( shapes.tunnelSides, 3, here );
+			this.#draw( shapes.tunnelEnds, 11, here );
+			gl.uniform1f( uniforms.uPocketDrop, drop );
+			gl.uniform2f( uniforms.uTurn, 1, 0 );
+		}
+		if ( opened ) {
+			const meshes = trapdoorMesh( gate.angle, gate.open, this.slots, this.drawnScale );
+			gl.uniform2fv( uniforms.uUvTurn, face ); // the doors show the drawing where they are
+			for ( const [ name, kind ] of [ [ 'doors', 0 ], [ 'doorEdges', 5 ], [ 'hinges', 3 ] ] ) {
+				gl.bindBuffer( gl.ARRAY_BUFFER, shapes[ name ].vertices );
+				gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( meshes[ name ].vertices ), gl.DYNAMIC_DRAW );
+				this.#draw( shapes[ name ], kind, here );
+			}
+			gl.uniform2f( uniforms.uUvTurn, 1, 0 );
+		}
+		if ( ball ) {
+			gl.uniform1f( uniforms.uPocketDrop, 0 ); // the ball is placed on the tilted floor already (#ballPlace)
+			this.#draw( shapes.ball, 1, place );
+			gl.uniform1f( uniforms.uPocketDrop, drop );
+		}
+		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
+		this.#draw( shapes.wheelGold, 3, here );
+		gl.uniform2f( uniforms.uTurn, 1, 0 );
 	}
 
 	/** The half height of the view at distance 1: the wheel fills the width, as long as it fits the height. */
@@ -1625,12 +1700,14 @@ export class Wheel3D {
 	}
 
 	/** The vault of coins under the wheel and every pocket's shut doors, hinges and shaft, turned with the wheel; not the open pocket's doors (at openAngle). */
-	#drawShutDoors( turn, openAngle ) {
+	#drawShutDoors( turn, openAngle, turnedFace = true ) {
 		const { gl, uniforms, closed, slots } = this;
+		// The doors turn with the wheel: on a drawing that is turned too they show it where they come to lie.
+		const shown = turnedFace ? [ Math.cos( turn ), Math.sin( turn ) ] : [ 1, 0 ];
 		const slice = Math.PI * 2 / slots;
 		const open = openAngle === null ? -1 : ( ( Math.round( ( openAngle - turn + Math.PI / 2 ) / slice - 0.5 ) % slots ) + slots ) % slots;
 		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
-		gl.uniform2f( uniforms.uUvTurn, Math.cos( turn ), Math.sin( turn ) );
+		gl.uniform2fv( uniforms.uUvTurn, shown );
 		// The vault under the wheel, seen only through an open trapdoor (none open: not drawn at all): its gold floor
 		// and the heap of chips (their pictures are not turned with the wheel's drawing).
 		if ( openAngle !== null ) {
@@ -1643,7 +1720,7 @@ export class Wheel3D {
 				this.#draw( shape, 10, [ 0, 0, 0, 1 ] );
 			}
 			gl.bindTexture( gl.TEXTURE_2D, this.texture );
-			gl.uniform2f( uniforms.uUvTurn, Math.cos( turn ), Math.sin( turn ) );
+			gl.uniform2fv( uniforms.uUvTurn, shown );
 		}
 		for ( const [ name, kind ] of [ [ 'doors', 0 ], [ 'hinges', 3 ] ] ) {
 			const per = closed.perPocket[ name ];
