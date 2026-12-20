@@ -93,3 +93,25 @@ test( 'it tells what may be in its picture: a ball in front of it, not one behin
 	assert.equal( camera.sees( [ edge[ 0 ] + 0.4, edge[ 1 ], edge[ 2 ] ], 0.6 ), true );
 	assert.equal( camera.sees( [ 0, 1.6, 0.3 ], 0.6 ), true );
 } );
+
+test( 'a view square down on a leaning table: its far and near edges where they are asked for, or all of its breadth in the picture', () => {
+	// A table that rises towards -x, looked at from its +x end; 0.4 m broad (along z).
+	const [ far, close ] = [ [ 2.35, 1.13, 0 ], [ 3, 1, 0 ] ];
+	const long = Math.hypot( 0.65, 0.13 );
+	const table = { far, near: close, width: 0.4, up: [ 0.13 / long, 0.65 / long, 0 ] };
+	const camera = new FreeCamera();
+	const shown = ( aspect, [ x, y, z ] ) => {
+		const matrix = camera.viewProjection( aspect );
+		const at = ( row ) => matrix[ row ] * x + matrix[ 4 + row ] * y + matrix[ 8 + row ] * z + matrix[ 12 + row ];
+		return [ at( 0 ) / at( 3 ), at( 1 ) / at( 3 ) ];
+	};
+	camera.place( FreeCamera.over( table, 0.6, 0.7, -0.3 ) );
+	assert.ok( near( camera.pitch, Math.atan2( 0.13, 0.65 ) - Math.PI / 2 ) && near( camera.yaw, -Math.PI / 2 ), 'along the table\'s own up, its far edge up the picture' );
+	assert.ok( near( shown( 0.6, far )[ 0 ], 0 ) && near( shown( 0.6, far )[ 1 ], 0.7 ), 'the far edge' );
+	assert.ok( near( shown( 0.6, close )[ 0 ], 0 ) && near( shown( 0.6, close )[ 1 ], -0.3 ), 'the near edge' );
+	assert.ok( Math.abs( shown( 0.6, [ 3, 1, 0.2 ] )[ 0 ] ) < 0.96, 'its breadth has room' );
+	// A picture too narrow for that: from further off, the breadth just in the picture and the table in the middle of its room.
+	camera.place( FreeCamera.over( table, 0.15, 0.7, -0.3 ) );
+	assert.ok( near( Math.abs( shown( 0.15, [ 3, 1, 0.2 ] )[ 0 ] ), 0.96 ) );
+	assert.ok( near( ( shown( 0.15, far )[ 1 ] + shown( 0.15, close )[ 1 ] ) / 2, 0.2 ) && shown( 0.15, far )[ 1 ] < 0.7 );
+} );

@@ -8,6 +8,7 @@ const MARGIN = 0.4; // kept from the walls, the floor and the ceiling
 const MAX_PITCH = 1.45;
 const FLIGHT = 4; // how fast a flight closes in: this part of what is left, every second
 const ARRIVED = 1e-4;
+const BREADTH = 0.96; // of the picture's width a table looked down on may take (over)
 const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
 
 export class FreeCamera {
@@ -21,6 +22,29 @@ export class FreeCamera {
 		this.pitch = -0.2;
 		this.goal = null; // the view it is flying to
 		this.matrix = new Float32Array( 16 ); // written anew by viewProjection(): nothing is allocated while drawing
+	}
+
+	/**
+	 * The view that looks square down on a leaning table (along its own up), its far edge up the picture: the far and
+	 * the near edge at the heights `top` and `bottom` of the picture (-1 to 1, top over bottom), or, where the picture
+	 * is too narrow for the table's breadth then, from as far off as shows all of it.
+	 *
+	 * @param {{far: number[], near: number[], width: number, up: number[]}} table the middles of its far and near
+	 *   edges, its breadth in metres, and its own up (of length 1)
+	 * @param {number} aspect the picture's width by its height
+	 */
+	static over( { far, near, width, up }, aspect, top, bottom ) {
+		const tan = Math.tan( FreeCamera.FOV / 2 );
+		const along = far.map( ( value, axis ) => value - near[ axis ] );
+		const length = Math.hypot( ...along );
+		const height = Math.max( length / ( ( top - bottom ) * tan ), width / ( 2 * BREADTH * tan * aspect ) );
+		// The table's middle is shown in the middle of its room: the camera is over what the picture's middle shows.
+		const back = ( top + bottom ) / 2 * height * tan / length;
+		return {
+			position: far.map( ( value, axis ) => ( value + near[ axis ] ) / 2 - along[ axis ] * back + up[ axis ] * height ),
+			yaw: Math.atan2( along[ 0 ], -along[ 2 ] ),
+			pitch: -Math.asin( up[ 1 ] ),
+		};
 	}
 
 	/** Stands at a view at once: { position: [x, y, z], yaw, pitch }. */

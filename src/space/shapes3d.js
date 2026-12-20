@@ -175,18 +175,23 @@ export function ballMesh( rings = 12, sides = 20 ) {
 }
 
 /**
- * Where a shape stands in a larger scene: its own measures made the scene's. The shape is leant about its x axis
- * (lean: its -z side up), turned about its y axis (yaw, as turned() turns) and made `scale` times larger; its
- * point `of` comes to stand at `at`.
+ * Where a shape stands in a larger scene: its own measures made the scene's. The shape is turned in its own plane
+ * (turn, about its y axis), leant about the x axis it had before that (lean: the -z side up), turned about the
+ * scene's y axis (yaw, as turned() turns) and made `scale` times larger; its point `of` comes to stand at `at`.
  *
- * @param {{at: number[], of?: number[], scale?: number, yaw?: number, lean?: number}} place
+ * @param {{at: number[], of?: number[], scale?: number, yaw?: number, lean?: number, turn?: number}} place
  * @return {{matrix: number[], local: function(number[]): number[]}} matrix: column-major, for multiply(); local: a
  *   point of the scene in the shape's own measures (where the camera and the lamp are, for the shape's shader)
  */
-export function placement( { at, of = [ 0, 0, 0 ], scale = 1, yaw = 0, lean = 0 } ) {
+export function placement( { at, of = [ 0, 0, 0 ], scale = 1, yaw = 0, lean = 0, turn = 0 } ) {
 	const [ cy, sy, cl, sl ] = [ Math.cos( yaw ), Math.sin( yaw ), Math.cos( lean ), Math.sin( lean ) ];
-	// The shape's own x, y and z axes in the scene.
-	const axes = [ [ cy, 0, sy ], [ -sl * sy, cl, sl * cy ], [ -cl * sy, -sl, cl * cy ] ];
+	// The shape's own x, y and z axes in the scene: leant and turned with the scene, then turned in its own plane.
+	const leant = [ [ cy, 0, sy ], [ -sl * sy, cl, sl * cy ], [ -cl * sy, -sl, cl * cy ] ];
+	const axes = turn === 0 ? leant : [
+		leant[ 0 ].map( ( value, axis ) => Math.cos( turn ) * value + Math.sin( turn ) * leant[ 2 ][ axis ] ),
+		leant[ 1 ],
+		leant[ 2 ].map( ( value, axis ) => Math.cos( turn ) * value - Math.sin( turn ) * leant[ 0 ][ axis ] ),
+	];
 	const moved = at.map( ( value, axis ) => value - scale * ( axes[ 0 ][ axis ] * of[ 0 ] + axes[ 1 ][ axis ] * of[ 1 ] + axes[ 2 ][ axis ] * of[ 2 ] ) );
 	return {
 		matrix: [ ...axes[ 0 ].map( ( value ) => value * scale ), 0, ...axes[ 1 ].map( ( value ) => value * scale ), 0, ...axes[ 2 ].map( ( value ) => value * scale ), 0, ...moved, 1 ],
