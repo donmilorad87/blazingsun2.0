@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BALL_RADIUS, POCKET_DEPTH, REST_RADIUS, pocketCentre } from '../../src/space/BallPhysics.js';
-import { BOARD_SINK, CHIP_SCALE, COIN_TOP, PILE, TRAPDOOR, VAULT, boardStep, chipPile, pileMesh, along, ballFloor, closedTrapdoors, doorCut, feltMoulding, trapdoorMesh, trapdoorSides } from '../../src/space/Wheel3D.js';
+import { Wheel3D, BOARD_SINK, CHIP_SCALE, COIN_TOP, PILE, TRAPDOOR, VAULT, boardStep, chipPile, pileMesh, along, ballFloor, closedTrapdoors, doorCut, feltMoulding, trapdoorMesh, trapdoorSides } from '../../src/space/Wheel3D.js';
 
 test( 'the posts and slats round the table stand evenly, none crowded against another where the outline closes or turns a corner', () => {
 	for ( const [ out, apart ] of [ [ -0.25, 1.1 ], [ -0.62, 0.24 ] ] ) {
@@ -203,4 +203,56 @@ test( 'the betting table is sunk into the felt: a step of felt goes down to it o
 		// Facing in: from the wall towards the middle of the board.
 		assert.ok( nx * ( 2 - x ) + nz * ( 0 - z ) > 0, `a wall at ${ x }, ${ z } faces out` );
 	}
+} );
+
+// A WebGL context that draws nothing and counts: the indices of every buffer it is given, and of every draw.
+function countingGl() {
+	const drawn = [];
+	let largest = 0;
+	const gl = new Proxy( {}, { get( _, name ) {
+		if ( typeof name === 'string' && /^[A-Z][A-Z_0-9]*$/.test( name ) ) {
+			return name;
+		}
+		return ( ...args ) => {
+			if ( name === 'drawElements' ) {
+				drawn.push( args[ 1 ] );
+			} else if ( name === 'bufferData' && args[ 0 ] === 'ELEMENT_ARRAY_BUFFER' ) {
+				largest = Math.max( largest, ...args[ 1 ] );
+			}
+			return /^create/.test( name ) || name === 'getUniformLocation' ? {} : { getAttribLocation: 0, getExtension: null, isProgram: false }[ name ] ?? true;
+		};
+	} } );
+	return { gl, drawn, largest: () => largest };
+}
+const wheelIn = ( gl, coarse ) => new Wheel3D( {}, 512, { slots: 37, gl, coarse } );
+const across = { matrix: [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ], eye: [ 0, 3, 6 ], lamp: [ 0, 5, 0 ] };
+
+test( 'a coarse wheel (the hall\'s) has fewer facets round it than a table\'s own, and a far shape set that a fine one lacks', () => {
+	const fine = countingGl();
+	const coarse = countingGl();
+	const [ near, hall ] = [ wheelIn( fine.gl, false ), wheelIn( coarse.gl, true ) ];
+	for ( const name of [ 'bowl', 'bowlGold', 'wheelGold', 'innerRing' ] ) {
+		assert.ok( hall.shapes[ name ].count < near.shapes[ name ].count, `${ name }: ${ hall.shapes[ name ].count } < ${ near.shapes[ name ].count }` );
+	}
+	assert.equal( near.far, undefined );
+	assert.deepEqual( Object.keys( hall.far ), [ 'wheel', 'bowl', 'gold' ] );
+	assert.ok( hall.far.wheel.count < hall.shapes.wheel.count && hall.far.bowl.count < hall.shapes.bowl.count );
+	assert.ok( Math.max( fine.largest(), coarse.largest() ) < 65536, 'every index fits the 16-bit index buffers' );
+} );
+
+test( 'from afar a coarse wheel is drawn with its three large shapes only; a fine wheel asked so is drawn whole', () => {
+	const { gl, drawn } = countingGl();
+	const hall = wheelIn( gl, true );
+	drawn.length = 0;
+	hall.drawIn( new Float32Array( 16 ), across, { far: true } );
+	assert.deepEqual( drawn, [ hall.far.wheel.count, hall.far.bowl.count, hall.far.gold.count ] );
+	const farIndices = drawn.reduce( ( sum, count ) => sum + count, 0 );
+	drawn.length = 0;
+	hall.drawIn( new Float32Array( 16 ), across, { far: false } );
+	assert.ok( drawn.length > 3 && drawn.reduce( ( sum, count ) => sum + count, 0 ) > farIndices * 2, 'near: every part, many more indices' );
+	const fine = countingGl();
+	const near = wheelIn( fine.gl, false );
+	fine.drawn.length = 0;
+	near.drawIn( new Float32Array( 16 ), across, { far: true } );
+	assert.ok( fine.drawn.length > 3, 'a fine wheel has no far shapes: drawn whole' );
 } );

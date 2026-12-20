@@ -19,6 +19,7 @@ const BOARD = boardArea( [ 1.75, 6.2 ] ); // where it lies on the roulette's own
 const BOARD_LIFT = 0.008; // over the terminal's glass, its picture and its screen
 const LAMP = [ 0.9, 5.5, 0.9 ]; // the lamp over the table, in the wheel's own measures
 const FAR_M = 5; // from further than this a wheel is drawn with its large shapes only (Wheel3D's far)
+const FAR_EASE_M = 0.3; // and back with its small ones only this much nearer: no flicker for one who stands at 5 m
 const CATCH_UP_S = 1 / 30; // a page that opens while the ball lies in its pocket rolls it there in steps of this
 const SAMPLE = 10; // the betting table is looked through in steps of this many of its pixels for where its fields lie
 const MOST_CHIPS = 200; // of one bet that are stood on the table
@@ -65,6 +66,7 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		this.thrown = null; // the throw it shows: { atMs, number, lead, spin, frame }
 		this.beat ??= null; // the beat of the table's rounds: [a throw's moment, a round's length] (expect)
 		this.faceShown = null; // what the wheel's picture was drawn with
+		this.farAway = false; // whether its wheel is drawn as from afar (#farFrom)
 		this.fields = null; // field key => where it lies on the betting table and how the game names it
 		this.spread = null; // from where to where its fields reach, in the pixels of the game's canvas: { x, y }
 		this.turned = false; // whether the betting table lies turned a quarter, its long side up the terminal
@@ -212,10 +214,17 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 			face = this.wheelCanvas;
 		}
 		wheel3d.showDoors = true;
-		wheel3d.drawIn( viewProjection, { matrix: wheelPlace.matrix, eye: wheelPlace.local( eye ), lamp: LAMP }, { turn: this.wheelRotation || 0, ball, gate: this.gate ?? null, far: Math.hypot( eye[ 0 ] - this.hall.table.x, eye[ 2 ] - this.hall.table.z ) > FAR_M }, face );
+		wheel3d.drawIn( viewProjection, { matrix: wheelPlace.matrix, eye: wheelPlace.local( eye ), lamp: LAMP }, { turn: this.wheelRotation || 0, ball, gate: this.gate ?? null, far: this.#farFrom( eye ) }, face );
 		if ( this.onSeat && boardPlace && wheel3d.board ) {
 			wheel3d.boardIn( viewProjection, { matrix: boardPlace.matrix, eye: boardPlace.local( eye ), lamp: boardPlace.lamp } );
 		}
+	}
+
+	/** Whether the wheel is far from where the camera is (Wheel3D's far shapes); it stays so until it is clearly near. */
+	#farFrom( eye ) {
+		const distance = Math.hypot( eye[ 0 ] - this.hall.table.x, eye[ 2 ] - this.hall.table.z );
+		this.farAway = distance > FAR_M - ( this.farAway ? FAR_EASE_M : 0 );
+		return this.farAway;
 	}
 
 	// ---- The betting table at one's seat ----
