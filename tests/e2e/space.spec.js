@@ -25,6 +25,15 @@ async function logIn( page, username ) {
 	await post( 'login', { username, password: PASSWORD } );
 }
 
+/**
+ * Waits for the 3D table's first picture: the page takes its loading screen away once it is drawn (roulette-2.js).
+ * In the software-drawn browser that first picture costs a page tens of seconds under load (the later ones well under
+ * one), so every table a test opens is one of them: the tests open as few as they can.
+ */
+function firstPicture( page ) {
+	return expect( page.locator( '.roulette-loading:not(.roulette-loading--done)' ) ).toHaveCount( 0, { timeout: 240_000 } );
+}
+
 test( 'visitors see the slot machine; playing sends them to the login page, which leads back', async ( { page } ) => {
 	test.setTimeout( 120_000 );
 	await page.goto( '/games/slot/' );
@@ -171,8 +180,9 @@ test( 'the flat roulette has the same bars, and its Options bring the 3D table b
 	expect( JSON.parse( placed ).length ).toBeGreaterThan( 0 );
 	// Options: the 3D table again (the page is drawn anew), with the same chips on the same table.
 	await game.locator( '.hud-options summary' ).click();
-	await game.getByRole( 'button', { name: '3D table' } ).click();
-	await expect.poll( () => page.locator( 'mini-roulette-table #wheelCanvas' ).evaluate( ( canvas ) => canvas.getContext( '2d' ) === null ), { timeout: 240_000 } ).toBe( true );
+	await Promise.all( [ page.waitForEvent( 'load' ), game.getByRole( 'button', { name: '3D table' } ).click() ] );
+	await firstPicture( page );
+	expect( await page.locator( 'mini-roulette-table #wheelCanvas' ).evaluate( ( canvas ) => canvas.getContext( '2d' ) ) ).toBeNull();
 	expect( await page.evaluate( () => window.localStorage.getItem( 'roulette-view' ) ) ).toBe( '3d' );
 	await expect.poll( bets, { timeout: 60_000 } ).toBe( placed );
 	expect( await game.evaluate( ( element ) => element.currentChipValue ) ).toBe( 20 );
@@ -233,6 +243,9 @@ test.describe( 'roulette in 3D', () => {
 		await expect( game ).toHaveAttribute( 'data-ajax-url', '/api/space/games/roulette' );
 		const scene = game.locator( '#wheelCanvas' );
 		await expect( scene ).toBeVisible();
+		await firstPicture( page );
+		// The American table: 0 and 00 on a wheel of 38 pockets, and the racetrack's zone round the 00.
+		expect( await game.evaluate( ( element ) => [ element.wheelOrder.length, element.wheel3d.slots, element.getRouletteZone( 200, 380 ) ] ) ).toEqual( [ 38, 38, 'doubleZero' ] );
 		// The game's own table is not shown; the scene is as wide as the window.
 		await expect( game.locator( '#rouletteBoard' ) ).toBeHidden();
 		expect( await scene.evaluate( ( canvas ) => canvas.clientWidth ) ).toBe( 1100 );
@@ -320,7 +333,20 @@ test.describe( 'roulette in 3D', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
-	test( 'the roulette starts with a menu of tables: French, triple zero and mini have their own wheel, board and racetrack', async ( { page }, testInfo ) => {
+	// Each table of the menu in a test of its own: one first picture each (see firstPicture), so none waits on another's.
+	/** Opens the menu of tables on a wide screen and from it the table named `name`; the page's errors are kept in `errors`. */
+	async function openTable( page, name, errors ) {
+		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await page.goto( '/games/roulette/' );
+		await page.getByRole( 'link', { name } ).click();
+		const game = page.locator( 'mini-roulette-table' );
+		await expect( game.locator( '#wheelCanvas' ) ).toBeVisible();
+		await firstPicture( page );
+		return game;
+	}
+
+	test( 'the roulette starts with a menu of tables, and the French table has its own wheel, board and racetrack', async ( { page }, testInfo ) => {
 		test.skip( ! testInfo.project.name.startsWith( 'desktop' ), 'the table of Roulette 3, on wide screens' );
 		test.setTimeout( 360_000 ); // the scene is drawn in software here (the felt and the table are shaded per pixel), beside other tests
 		const errors = [];
@@ -331,6 +357,8 @@ test.describe( 'roulette in 3D', () => {
 		await expect( frame.locator( '.site-header, .site-footer, .sky, iframe' ) ).toHaveCount( 0 );
 		await expect( frame.getByRole( 'link', { name: '← All games' } ) ).toHaveAttribute( 'href', '../' );
 		await expect( frame.locator( '.roulette-menu__choice' ) ).toHaveCount( 4 );
+		// The American table is opened by the tests above, the triple zero and mini tables by the tests below.
+		await expect( frame.getByRole( 'link', { name: /American roulette/ } ) ).toHaveAttribute( 'href', 'american/' );
 		// The loading screen goes once the menu, then the table's first picture, is there.
 		const loading = frame.locator( '.roulette-loading:not(.roulette-loading--done)' );
 		await expect( loading ).toHaveCount( 0 );
@@ -338,7 +366,7 @@ test.describe( 'roulette in 3D', () => {
 		await expect( page ).toHaveURL( /\/games\/roulette\/french\/$/ );
 		const game = frame.locator( 'mini-roulette-table' );
 		await expect( game.locator( '#wheelCanvas' ) ).toBeVisible();
-		await expect( loading ).toHaveCount( 0 );
+		await firstPicture( page );
 		const table = await game.evaluate( ( element ) => {
 			// A click in the band of Voisins, on one of its numbers and in the pill of Jeu zéro.
 			const zones = [ element.getRouletteZone( 1150, 380 ), element.getRouletteZone( 1050, 270 ), element.getRouletteZone( 1500, 380 ), element.getRouletteZone( 800, 380 ), element.getRouletteZone( 200, 380 ) ];
@@ -363,23 +391,33 @@ test.describe( 'roulette in 3D', () => {
 		expect( await game.evaluate( ( element ) => element.wheelAnimating ) ).toBe( false );
 		// Once it is gone into the wheel, the doors are shut again.
 		await expect.poll( () => game.evaluate( ( element ) => element.gate ), { timeout: 60_000 } ).toBeNull();
-		// The way back to the menu, and the American table.
+		// The way back to the menu of tables.
 		await game.locator( '.hud-options summary' ).click(); // the way back to the tables is in Options
 		await game.getByRole( 'link', { name: /Tables/ } ).click();
-		await frame.getByRole( 'link', { name: /American roulette/ } ).click();
-		expect( await game.evaluate( ( element ) => [ element.wheelOrder.length, element.getRouletteZone( 200, 380 ) ] ) ).toEqual( [ 38, 'doubleZero' ] );
-		// Triple zero: three zero cells, the trio below them, the American zones around its zeros.
-		await game.locator( '.hud-options summary' ).click(); // the way back to the tables is in Options
-		await game.getByRole( 'link', { name: /Tables/ } ).click();
-		await frame.getByRole( 'link', { name: /Triple zero roulette/ } ).click();
+		await expect( page ).toHaveURL( /\/games\/roulette\/$/ );
+		await expect( frame.locator( '.roulette-menu__choice' ) ).toHaveCount( 4 );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'the triple zero table has its own wheel, board and racetrack', async ( { page }, testInfo ) => {
+		test.skip( ! testInfo.project.name.startsWith( 'desktop' ), 'the table of Roulette 3, on wide screens' );
+		test.setTimeout( 360_000 ); // the scene is drawn in software here, beside other tests
+		const errors = [];
+		const game = await openTable( page, /Triple zero roulette/, errors );
+		// Three zero cells, the trio below them, the American zones around its zeros.
 		expect( await game.evaluate( ( element ) => {
 			const trio = element.zeroSpots().find( ( spot ) => spot.key === 'street-0-00-000' );
 			return [ element.wheelOrder.length, element.zeroCells().map( ( cell ) => element.getBoardCell( cell.x + cell.w / 2, cell.y + cell.h / 2 ).key ), element.getBoardCell( trio.x, trio.y ).key, element.getRouletteZone( 1850, 380 ), element.wheel3d.slots ];
 		} ) ).toEqual( [ 39, [ 'straight-000', 'straight-00', 'straight-0' ], 'street-0-00-000', 'tripleZero', 39 ] );
-		// Mini: a board of four columns, no dozens, a short racetrack with its own zones.
-		await game.locator( '.hud-options summary' ).click(); // the way back to the tables is in Options
-		await game.getByRole( 'link', { name: /Tables/ } ).click();
-		await frame.getByRole( 'link', { name: /Mini roulette/ } ).click();
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( 'the mini table has its own wheel, board and racetrack', async ( { page }, testInfo ) => {
+		test.skip( ! testInfo.project.name.startsWith( 'desktop' ), 'the table of Roulette 3, on wide screens' );
+		test.setTimeout( 360_000 ); // the scene is drawn in software here, beside other tests
+		const errors = [];
+		const game = await openTable( page, /Mini roulette/, errors );
+		// A board of four columns, no dozens, a short racetrack with its own zones.
 		expect( await game.evaluate( ( element ) => {
 			element.placeRouletteBet( 'sun' );
 			return [ element.wheelOrder.length, element.boardGrid()[ 0 ], element.getRouletteZone( 660, 1150 ), element.getRouletteZone( 680, 380 ), element.state.placements[ 0 ].targets, element.wheel3d.slots ];
