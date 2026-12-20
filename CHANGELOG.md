@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.24] - 2026-12-20
 ### Added
 - Roulette Room: everybody in the hall has a soft shadow at their feet, so the figures stand on the carpet and no longer seem to float.
 - Roulette Room: the hall's bar always shows the account's credits, the same credits as everywhere on Blazing Sun.
@@ -240,7 +242,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.23...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.24...HEAD
+[1.2.24]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.23...v1.2.24
 [1.2.23]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.22...v1.2.23
 [1.2.22]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.21...v1.2.22
 [1.2.21]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.20...v1.2.21
