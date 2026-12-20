@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Changed
+- Roulette Room on a phone: at a seat the betting table is no longer turned; it stands upright as on the single roulettes, scaled to fit the screen's width. Two fingers zoom it (up to 3x) and one finger drags it while zoomed; on a computer the mouse wheel over the table zooms it round the pointer. A tap still bets on the field under the finger at every zoom (a drag or a pinch never bets), and a double tap off the fields or the new Fit table button shows the whole table again.
 
 ## [1.2.27] - 2026-12-21
 ### Added
