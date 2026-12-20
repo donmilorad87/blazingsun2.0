@@ -280,7 +280,8 @@ With `?fps` in the address, the frame meter shows the channels, how they go (`vi
 the TURN server as well (it is already the only way whenever one is configured).
 
 **Local TURN server:** `docker compose up -d coturn` (official `coturn/coturn` image, host network, UDP/TCP 3478 and
-relay ports 49160–49200/udp, relaying only to 192.168.0.x). It and the PHP container share `TURN_SECRET` from `.env`
+relay ports 49160–49200/udp, relaying only to 192.168.0.x and only over UDP: `--no-tcp-relay` keeps the host's
+TCP services out of reach, since the host itself must stay an allowed peer). It and the PHP container share `TURN_SECRET` from `.env`
 (gitignored; make one with `openssl rand -hex 32`) and are reached at `TURN_HOST` (default 192.168.0.109); the PHP
 container must be recreated after `.env` changes (`docker compose up -d php`).
 

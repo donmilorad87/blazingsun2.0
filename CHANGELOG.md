@@ -9,6 +9,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room: the hall's peer connections have a room budget of their own, so many open chat rooms no longer keep players from connecting to each other.
 - Roulette Room: relay (TURN) credentials go only to pages that are in the hall's peer connections, and last one hour instead of four.
 - Roulette Room: when an account is deleted by an admin or for inactivity, its open hall pages are disconnected at once, as on logout.
+- Local development: the TURN server relays only UDP, so it cannot be used to reach the development machine's own TCP services.
 ### Removed
 - Roulette Room: the unused public STUN server setting; the pages connect through the relay or on the local network only.
 

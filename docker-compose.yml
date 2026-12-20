@@ -87,7 +87,10 @@ services:
   # on its own: `docker compose up -d coturn`. It needs TURN_SECRET in .env (e.g. `openssl rand -hex 32`); the PHP API
   # mints one-hour credentials from the same secret (TURN REST API), so no password is ever stored or shown.
   # Host network: the relay ports must be reachable at the host's LAN address (TURN_HOST). The secret goes into a
-  # config file inside the container, not onto its command line. Peers it relays to: only the LAN (192.168.0.x).
+  # config file inside the container, not onto its command line. Peers it relays to: only the LAN (192.168.0.x), the
+  # host included, because a relayed connection's peer is the relay port on TURN_HOST itself. coturn cannot filter
+  # peers by port, so --no-tcp-relay keeps the host's TCP services (nginx, published ports) out of reach; only UDP
+  # relays exist, which is all WebRTC uses.
   # coturn 4.19 keeps the CLI, DTLS, TLS 1.0/1.1 and the software attribute off by default; --no-tls: no certificate here.
   coturn:
     image: coturn/coturn:4.19.2-alpine
@@ -104,7 +107,7 @@ services:
         printf 'static-auth-secret=%s\n' "$$TURN_SECRET" > /tmp/secret.conf
         exec turnserver -c /tmp/secret.conf --log-file=stdout --use-auth-secret --realm=local.blazingsun.com \
           --listening-ip="$$TURN_HOST" --external-ip="$$TURN_HOST" --relay-ip="$$TURN_HOST" --listening-port=3478 \
-          --min-port=49160 --max-port=49200 --fingerprint --no-tls \
+          --min-port=49160 --max-port=49200 --fingerprint --no-tls --no-tcp-relay \
           --no-multicast-peers --user-quota=12 --total-quota=240 --max-bps=1000000 \
           --denied-peer-ip=0.0.0.0-255.255.255.255 --allowed-peer-ip=192.168.0.0-192.168.0.255
     restart: unless-stopped
