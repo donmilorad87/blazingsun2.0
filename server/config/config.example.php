@@ -22,4 +22,13 @@ return [
         'username' => '',
         'password_hash' => '',
     ],
+    // Optional. The Roulette Room's peer-to-peer moves (GET /api/roulette-room/ice). stun: [] on a LAN (default: one
+    // public STUN server). A Cloudflare Realtime TURN key (id + API token) makes the server mint short-lived TURN
+    // credentials for logged-in accounts; the token stays on the server. The deploy writes these from
+    // TURN_KEY_ID / TURN_KEY_API_TOKEN.
+    'webrtc' => [
+        'stun' => ['stun:stun.l.google.com:19302'],
+        'turn_key_id' => '',
+        'turn_api_token' => '',
+    ],
 ];

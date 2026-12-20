@@ -5,7 +5,9 @@
 # Usage: DB_HOST=… DB_PORT=… DB_NAME=… DB_USER=… DB_PASSWORD=… MIGRATION_TOKEN=… \
 #        [SITE_URL=…] [ADMIN_USERNAME=… ADMIN_PASSWORD=…] \
 #        [SMTP_HOST=… SMTP_PORT=… SMTP_USERNAME=… SMTP_PASSWORD=… MAIL_FROM_NAME=…] \
-#        [STRIPE_SECRET=… STRIPE_WEBHOOK_SECRET=…] [OPENWEATHER_KEY=…] scripts/write-api-config.sh <output-file>
+#        [STRIPE_SECRET=… STRIPE_WEBHOOK_SECRET=…] [OPENWEATHER_KEY=…] [TURN_KEY_ID=… TURN_KEY_API_TOKEN=…] \
+#        scripts/write-api-config.sh <output-file>
+# TURN_KEY_*: a Cloudflare Realtime TURN key for the Roulette Room's peer-to-peer moves. Empty: STUN only.
 # OPENWEATHER_KEY: the OpenWeatherMap API key of /weather/. Empty: the page says the forecast is not set up.
 # STRIPE_*: the keys for the wallet of Blazing Sun in Space. Empty STRIPE_SECRET: the wallet takes no payments.
 # SMTP_*: the mail server for account activation e-mails (implicit TLS, port 465). Empty SMTP_HOST: e-mails are not sent.
@@ -20,6 +22,7 @@ export ROULETTE_ADMIN_USERNAME="${ROULETTE_ADMIN_USERNAME:-}" ROULETTE_ADMIN_PAS
 export SMTP_HOST="${SMTP_HOST:-}" SMTP_PORT="${SMTP_PORT:-465}" SMTP_USERNAME="${SMTP_USERNAME:-}" SMTP_PASSWORD="${SMTP_PASSWORD:-}" MAIL_FROM_NAME="${MAIL_FROM_NAME:-Blazing Sun}"
 export STRIPE_SECRET="${STRIPE_SECRET:-}" STRIPE_WEBHOOK_SECRET="${STRIPE_WEBHOOK_SECRET:-}"
 export OPENWEATHER_KEY="${OPENWEATHER_KEY:-}"
+export TURN_KEY_ID="${TURN_KEY_ID:-}" TURN_KEY_API_TOKEN="${TURN_KEY_API_TOKEN:-}"
 if [[ -n "$ADMIN_USERNAME" && ${#ADMIN_PASSWORD} -lt 12 ]]; then
 	echo "ADMIN_PASSWORD must be at least 12 characters when ADMIN_USERNAME is set" >&2
 	exit 1
@@ -64,6 +67,10 @@ mkdir -p "$(dirname "$output")"
 		],
 		"weather" => [
 			"key" => getenv("OPENWEATHER_KEY"),
+		],
+		"webrtc" => [
+			"turn_key_id" => getenv("TURN_KEY_ID"),
+			"turn_api_token" => getenv("TURN_KEY_API_TOKEN"),
 		],
 	];
 	echo "<?php\n\n// Generated at deploy time from GitHub secrets. Do not edit or commit.\nreturn " . var_export($config, true) . ";\n";

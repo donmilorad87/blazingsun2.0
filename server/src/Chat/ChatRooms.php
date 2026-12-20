@@ -18,8 +18,11 @@ use RuntimeException;
  */
 final readonly class ChatRooms
 {
-    /** In a video room every peer connects to every other one (mesh), so those stay small. */
-    public const array MAX_PEERS = ['chat' => 20, 'video' => 4];
+    /** In a video room every peer connects to every other one (mesh), so those stay small. hall: the Roulette Room's mesh (RoomMeshController). */
+    public const array MAX_PEERS = ['chat' => 20, 'video' => 4, 'hall' => 20];
+
+    /** Peers of one nick, where the nick is an account id the server set (the hall: RoomHall::MAX_STREAMS). */
+    private const array MAX_PEERS_PER_NICK = ['hall' => 2];
 
     private const int PEER_TIMEOUT_SEC = 30;
 
@@ -90,6 +93,10 @@ final readonly class ChatRooms
                 return [$room, new ChatException(403, 'Wrong room password')];
             }
             if (count($room['peers']) >= self::MAX_PEERS[$kind]) {
+                throw new ChatException(409, 'The room is full');
+            }
+            $same = count(array_filter($room['peers'], static fn (array $other): bool => $other['nick'] === $nick));
+            if ($same >= (self::MAX_PEERS_PER_NICK[$kind] ?? PHP_INT_MAX)) {
                 throw new ChatException(409, 'The room is full');
             }
             $peer = bin2hex(random_bytes(8));

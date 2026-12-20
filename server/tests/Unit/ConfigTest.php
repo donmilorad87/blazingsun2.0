@@ -130,4 +130,14 @@ final class ConfigTest extends TestCase
         $config = Config::fromArray([...$this->validValues(), 'stripe' => ['secret' => 'sk_test_1', 'webhook_secret' => 'whsec_1']]);
         self::assertSame(['sk_test_1', 'whsec_1'], [$config->stripeSecret(), $config->stripeWebhookSecret()]);
     }
+
+    public function testWebrtcOffersAPublicStunServerAndNoTurnUnlessConfigured(): void
+    {
+        self::assertSame(['stun' => ['stun:stun.l.google.com:19302'], 'turn_key_id' => '', 'turn_api_token' => ''], Config::fromArray($this->validValues())->webrtc());
+
+        // A LAN needs no STUN; anything but a stun: url is dropped.
+        $config = Config::fromArray([...$this->validValues(), 'webrtc' => ['stun' => [], 'turn_key_id' => 'key-1', 'turn_api_token' => 'token-1']]);
+        self::assertSame(['stun' => [], 'turn_key_id' => 'key-1', 'turn_api_token' => 'token-1'], $config->webrtc());
+        self::assertSame(['stun:a.test:3478'], Config::fromArray([...$this->validValues(), 'webrtc' => ['stun' => ['stun:a.test:3478', 'http://x', 5]]])->webrtc()['stun']);
+    }
 }

@@ -14,6 +14,9 @@ final readonly class Config
     /** dist: the built site; uploads: admin uploads; cache: rendered pages; hot: the Vite dev-server file; chat: chat room files; mail: e-mails written to disk when no SMTP server is configured; roulette: the roulette's saved physics settings. */
     private const array PATHS = ['dist', 'uploads', 'cache', 'hot', 'chat', 'dominoes', 'chess', 'jamb', 'hub', 'mail', 'roulette', 'weather'];
 
+    /** The STUN server offered when the config names none (as the video chat's); [] in the config: none (a LAN). */
+    private const array STUN = ['stun:stun.l.google.com:19302'];
+
     private const array MAIL_KEYS = ['host', 'port', 'username', 'password', 'from_address', 'from_name'];
 
     /**
@@ -24,6 +27,7 @@ final readonly class Config
      * @param array{secret: string, webhook_secret: string} $stripe empty strings: the wallet takes no payments
      * @param array{username: string, password_hash: string} $rouletteAdmin the roulette's admin (/games/roulette/admin); empty: off
      * @param string $weatherKey the OpenWeatherMap API key of /weather/; empty: no forecast
+     * @param array{stun: list<string>, turn_key_id: string, turn_api_token: string} $webrtc the Roulette Room's ICE servers
      */
     private function __construct(
         private array $db,
@@ -35,6 +39,7 @@ final readonly class Config
         private array $stripe,
         private array $rouletteAdmin,
         private string $weatherKey,
+        private array $webrtc,
     ) {
     }
 
@@ -69,6 +74,8 @@ final readonly class Config
         $stripe = is_array($values['stripe'] ?? null) ? $values['stripe'] : [];
         $rouletteAdmin = is_array($values['roulette_admin'] ?? null) ? $values['roulette_admin'] : [];
         $weather = is_array($values['weather'] ?? null) ? $values['weather'] : [];
+        $webrtc = is_array($values['webrtc'] ?? null) ? $values['webrtc'] : [];
+        $stun = is_array($webrtc['stun'] ?? null) ? array_values(array_filter($webrtc['stun'], static fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'stun:'))) : self::STUN;
 
         return new self(
             array_map(static fn (mixed $value): string => (string) $value, array_intersect_key($db, array_flip(self::REQUIRED_DB_KEYS))),
@@ -80,6 +87,7 @@ final readonly class Config
             ['secret' => self::string($stripe['secret'] ?? null, ''), 'webhook_secret' => self::string($stripe['webhook_secret'] ?? null, '')],
             ['username' => self::string($rouletteAdmin['username'] ?? null, ''), 'password_hash' => self::string($rouletteAdmin['password_hash'] ?? null, '')],
             self::string($weather['key'] ?? null, ''),
+            ['stun' => $stun, 'turn_key_id' => self::string($webrtc['turn_key_id'] ?? null, ''), 'turn_api_token' => self::string($webrtc['turn_api_token'] ?? null, '')],
         );
     }
 
@@ -172,6 +180,17 @@ final readonly class Config
     public function weatherKey(): string
     {
         return $this->weatherKey;
+    }
+
+    /**
+     * The Roulette Room's WebRTC settings: its STUN urls and the Cloudflare Realtime TURN key ('' = no TURN). The API
+     * token is a secret: it is only ever sent to Cloudflare (IceServers).
+     *
+     * @return array{stun: list<string>, turn_key_id: string, turn_api_token: string}
+     */
+    public function webrtc(): array
+    {
+        return $this->webrtc;
     }
 
     /** Stripe secret key (sk_…) for the wallet of Blazing Sun in Space; empty: no payments. */

@@ -28,6 +28,7 @@ use BlazingSun\Api\Controllers\HealthController;
 use BlazingSun\Api\Controllers\MigrationController;
 use BlazingSun\Api\Controllers\RouletteController;
 use BlazingSun\Api\Controllers\RoulettePhysicsController;
+use BlazingSun\Api\Controllers\RoomMeshController;
 use BlazingSun\Api\Controllers\RouletteRoomController;
 use BlazingSun\Api\Controllers\SpaceController;
 use BlazingSun\Api\Controllers\SpacePageController;
@@ -47,6 +48,7 @@ use BlazingSun\Api\Http\Router;
 use BlazingSun\Api\Controllers\JambController;
 use BlazingSun\Api\Jamb\JambRooms;
 use BlazingSun\Api\Live\Hub;
+use BlazingSun\Api\Live\IceServers;
 use BlazingSun\Api\Mail\FileMailer;
 use BlazingSun\Api\Mail\NoMailer;
 use BlazingSun\Api\Mail\SmtpMailer;
@@ -316,6 +318,21 @@ return static function (Router $router, Config $config, string $root): void {
     $room = new RouletteRoomController($accounts, new RoomRoulette($roomStore, $users, $roomClock, random_int(...), $tellHall), new RoomHall($roomStore, $accountSession, $roomClock), new LoginFailures($connection), $hub, $tellHall);
     foreach (RouletteRoomController::ROUTES as [$method, $path, $action]) {
         $router->add($method, $path, [$room, $action]);
+    }
+    // Its peer-to-peer mesh: the pages tell each other where they walk over WebRTC data channels; the server only
+    // introduces them (the chat's room files, as the account's own peers) and hands out the ICE servers.
+    $webrtc = $config->webrtc();
+    $mesh = new RoomMeshController(
+        $accounts->require(...),
+        $accountSession,
+        new ChatRooms($config->path('chat', $root . '/storage/chat'), static fn (): int => time()),
+        new LoginFailures($connection),
+        new IceServers($webrtc['stun'], $webrtc['turn_key_id'], $webrtc['turn_api_token'], Stripe::send(...), static function (string $message): void {
+            error_log($message);
+        }),
+    );
+    foreach (RoomMeshController::ROUTES as [$method, $path, $action]) {
+        $router->add($method, $path, [$mesh, $action]);
     }
     $router->add('GET', '/space/wallet', [$space, 'wallet']);
     $router->add('GET', '/space/wallet/balance', [$space, 'balance']);
