@@ -79,3 +79,17 @@ test( 'the way through a point of the picture leads to what the camera shows at 
 		assert.ok( near( shown[ 0 ] / shown[ 2 ], x ) && near( shown[ 1 ] / shown[ 2 ], y ), `${ x }, ${ y }` );
 	}
 } );
+
+test( 'it tells what may be in its picture: a ball in front of it, not one behind it or far to the side', () => {
+	const camera = new FreeCamera();
+	camera.place( { position: [ 0, 1.6, 0 ], yaw: 0, pitch: 0 } ); // looks along -z
+	camera.viewProjection( 1.6 );
+	assert.equal( camera.sees( [ 0, 1.6, -5 ], 0.6 ), true );
+	assert.equal( camera.sees( [ 0, 1.6, 5 ], 0.6 ), false, 'behind' );
+	assert.equal( camera.sees( [ 30, 1.6, -5 ], 0.6 ), false, 'far to the right' );
+	assert.equal( camera.sees( [ 0, 20, -5 ], 0.6 ), false, 'far above' );
+	// At the picture's edge, half in it: seen. Right behind the camera's back but reaching round it: seen too.
+	const edge = camera.ray( 1, 0, 1.6 ).map( ( value, axis ) => camera.position[ axis ] + value * 5 );
+	assert.equal( camera.sees( [ edge[ 0 ] + 0.4, edge[ 1 ], edge[ 2 ] ], 0.6 ), true );
+	assert.equal( camera.sees( [ 0, 1.6, 0.3 ], 0.6 ), true );
+} );

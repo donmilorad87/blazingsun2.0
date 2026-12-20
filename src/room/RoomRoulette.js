@@ -20,6 +20,7 @@ const BOARD = boardArea( [ 1.75, 6.2 ] ); // where it lies on the roulette's own
 const BOARD_WIDTH = 0.66; // metres, on the seat's terminal
 const BOARD_LIFT = 0.008; // over the terminal's glass, its picture and its screen
 const LAMP = [ 0.9, 5.5, 0.9 ]; // the lamp over the table, in the wheel's own measures
+const FAR_M = 5; // from further than this a wheel is drawn with its large shapes only (Wheel3D's far)
 const CATCH_UP_S = 1 / 30; // a page that opens while the ball lies in its pocket rolls it there in steps of this
 const SAMPLE = 10; // the betting table is looked through in steps of this many of its pixels for where its fields lie
 const MOST_CHIPS = 200; // of one bet that are stood on the table
@@ -56,7 +57,7 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 	/** The roulettes' wheel, drawn into the hall's picture. */
 	createWheel() {
 		const { gl, canvas } = this.hall;
-		return new Wheel3D( canvas, this.flatSize, { slots: this.wheelOrder.length, ...this.wheelOptions(), gl } );
+		return new Wheel3D( canvas, this.flatSize, { slots: this.wheelOrder.length, ...this.wheelOptions(), gl, coarse: true } );
 	}
 
 	cacheElements() {
@@ -115,11 +116,11 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 
 	/** The number of the round whose ball is thrown at atMs. An older round than the one shown is not shown again. */
 	spinTo( number, atMs ) {
-		const winning = this.wheelOrder.indexOf( String( number ) );
 		if ( ! this.ready ) {
 			this.early = [ number, atMs ]; // told before the game has set itself up: shown then (cacheElements)
 			return;
 		}
+		const winning = this.wheelOrder.indexOf( String( number ) );
 		if ( winning === -1 || ! Number.isFinite( atMs ) || ( this.thrown && atMs < this.thrown.atMs ) ) {
 			return;
 		}
@@ -197,7 +198,7 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 			face = this.wheelCanvas;
 		}
 		wheel3d.showDoors = true;
-		wheel3d.drawIn( viewProjection, { matrix: wheelPlace.matrix, eye: wheelPlace.local( eye ), lamp: LAMP }, { turn: this.wheelRotation || 0, ball, gate: this.gate ?? null }, face );
+		wheel3d.drawIn( viewProjection, { matrix: wheelPlace.matrix, eye: wheelPlace.local( eye ), lamp: LAMP }, { turn: this.wheelRotation || 0, ball, gate: this.gate ?? null, far: Math.hypot( eye[ 0 ] - this.hall.table.x, eye[ 2 ] - this.hall.table.z ) > FAR_M }, face );
 		if ( this.onSeat && boardPlace && wheel3d.board ) {
 			wheel3d.boardIn( viewProjection, { matrix: boardPlace.matrix, eye: boardPlace.local( eye ), lamp: boardPlace.lamp } );
 		}

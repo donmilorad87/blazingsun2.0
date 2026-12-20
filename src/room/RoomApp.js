@@ -7,7 +7,7 @@ import { FreeCamera } from './FreeCamera.js';
 import { RoomPlayer } from './RoomPlayer.js';
 import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
 import { drawAtlas } from './roomTextures.js';
-import { TABLES } from './roomData.js';
+import { TABLE, TABLES } from './roomData.js';
 import { RoomGame } from './RoomGame.js';
 import { RoomPace } from './roomPace.js';
 import { RoomVisitor } from './RoomVisitor.js';
@@ -16,6 +16,7 @@ import { restorePhysics } from '../space/PhysicsSettings.js';
 
 const MAX_PIXEL_RATIO = 1.5; // sharper costs more than it shows
 const LOOK = 0.004; // radians a dragged pixel
+const WHEEL_REACH = 0.7; // metres round a table's middle its wheel and bowl stay in
 const HALL_VIEW = { name: 'hall', label: 'Whole hall', position: [ 0, 4.6, 15.2 ], yaw: 0, pitch: -0.3 };
 // What a key does: which way of FreeCamera.move() it pushes, and how.
 const KEYS = {
@@ -339,14 +340,18 @@ export class RoomApp {
 		}
 		camera.step( seconds );
 		const now = this.now();
+		const matrix = camera.viewProjection( canvas.width / canvas.height );
 		wheels.length = 0;
 		for ( let index = 0; index < roulettes.length; index++ ) {
 			if ( roulettes[ index ].ready ) {
 				roulettes[ index ].step( now );
-				wheels.push( roulettes[ index ] );
+				// A wheel is many small shapes: one the camera does not look at is not drawn.
+				const { x, z } = roulettes[ index ].hall.table;
+				if ( camera.sees( [ x, TABLE.wheelY, z ], WHEEL_REACH ) ) {
+					wheels.push( roulettes[ index ] );
+				}
 			}
 		}
-		const matrix = camera.viewProjection( canvas.width / canvas.height );
 		this.player?.names( matrix, this.width, this.height );
 		this.renderer.render( matrix, camera.position, this.player ? this.player.count : 0, wheels );
 		if ( ! this.drawn ) {

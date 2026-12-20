@@ -127,6 +127,17 @@ export class FreeCamera {
 		];
 	}
 
+	/**
+	 * Whether a ball round a point of the hall may be in the picture viewProjection() made last. It errs towards yes:
+	 * what is left out of a picture for this is never seen in it.
+	 */
+	sees( [ x, y, z ], radius ) {
+		const at = ( row ) => this.matrix[ row ] * x + this.matrix[ 4 + row ] * y + this.matrix[ 8 + row ] * z + this.matrix[ 12 + row ];
+		const depth = at( 3 );
+		const reach = radius * ( 1 + 1 / Math.tan( FreeCamera.FOV / 2 ) ); // the ball's width in the picture's measure, at most
+		return depth > -radius && Math.abs( at( 0 ) ) <= depth + reach && Math.abs( at( 1 ) ) <= depth + reach;
+	}
+
 	/** One column of the matrix: a column of the view (what is to the right, up, back; 1 in the last) in perspective. */
 	#column( at, aspect, right, up, back, one ) {
 		const focal = 1 / Math.tan( FreeCamera.FOV / 2 );

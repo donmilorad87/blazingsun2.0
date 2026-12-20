@@ -3,7 +3,12 @@
 // Everything of gold is a shape of its own, polished so that it mirrors the room, the turning wheel and the ball:
 // the rings beside the numbers and the pockets, the diamonds on the bowl's slope, the frets between the pockets,
 // and the turret with its handles (the last two turn with the wheel). Plain WebGL, no library.
-import { BODY, EDGE_INSET, NUMBERS, POCKET_END, POCKET_START, SLOPE, TURRET, ballMesh, cameraAxes, cross, facet, gridIndices, joined, lathe, lookAt, multiply, normalize, perspective, profileNormals, rotated, turned } from './shapes3d.js';
+import { BODY, EDGE_INSET, NUMBERS, POCKET_END, POCKET_START, SEGMENTS, SLOPE, TURRET, ballMesh, cameraAxes, cross, facet, gridIndices, joined, lathe, lookAt, multiply, normalize, perspective, profileNormals, rotated, turned } from './shapes3d.js';
+
+// A wheel seen from further away than a table's own page shows it (option coarse): facets round the wheel, and the
+// rings and sides of the sphere its rounded bars are made of.
+// far: the facets of what is drawn of a wheel across a hall (drawIn's `far`): its face, its bowl, its roof and turret.
+const COARSE = { segments: 48, bar: [ 4, 8 ], far: 24 };
 
 export { NUMBERS }; // roulette-2.js draws the numbers on this ring
 import { BALL_RADIUS, DEFLECTORS, ORBIT_RADIUS, PHYSICS, deflectorAxis, POCKET_DEPTH, POCKET_INNER, POCKET_OUTER, REST_RADIUS, RIDGE, SLOTS, pocketCentre, pocketFloorDrop } from './BallPhysics.js';
@@ -694,9 +699,10 @@ void main() {
  * @param {number[]} centre [distance from the axis, height]
  * @param {number[]} size half length, half height, half width
  * @param {number} tilt how much the bar drops towards its outer end (radians)
+ * @param {number} angle where on the wheel
+ * @param {{vertices: number[], indices: number[]}} [sphere] the sphere it is made of (a coarser one for a wheel seen from afar)
  */
-function bar( centre, size, tilt, angle ) {
-	const sphere = ballMesh();
+function bar( centre, size, tilt, angle, sphere = ballMesh() ) {
 	const vertices = [];
 	const [ cos, sin ] = [ Math.cos( tilt ), Math.sin( tilt ) ];
 	const lean = ( [ x, y, z ] ) => [ x * cos + y * sin, y * cos - x * sin, z ];
@@ -726,15 +732,15 @@ function handleShape() {
 	return { inner, top: foot + ( 0.222 - foot ) * PHYSICS.turretHeight, long, short };
 }
 
-function handles() {
+function handles( sphere ) {
 	const { inner, top, long, short } = handleShape();
 	const height = ( distance ) => top - ( distance - inner ) * Math.tan( HANDLE_DROP );
 	const bars = [];
 	for ( let index = 0; index < 8; index++ ) {
 		const { reach, half, thick, thin } = index % 2 === 0 ? long : short;
 		const angle = index * Math.PI / 4;
-		bars.push( bar( [ ( inner + reach ) / 2, height( ( inner + reach ) / 2 ) ], [ ( reach - inner ) / 2 / Math.cos( HANDLE_DROP ), thin, thin ], HANDLE_DROP, angle ) );
-		bars.push( bar( [ reach, height( reach ) ], [ half, thick, thick ], HANDLE_DROP, angle ) );
+		bars.push( bar( [ ( inner + reach ) / 2, height( ( inner + reach ) / 2 ) ], [ ( reach - inner ) / 2 / Math.cos( HANDLE_DROP ), thin, thin ], HANDLE_DROP, angle, sphere ) );
+		bars.push( bar( [ reach, height( reach ) ], [ half, thick, thick ], HANDLE_DROP, angle, sphere ) );
 	}
 	return joined( ...bars );
 }
@@ -754,13 +760,13 @@ function frets( slots ) {
 }
 
 /** The ridges between the numbers: low rounded gold bars on the band of the numbers, where BallPhysics has them. */
-function ridges( slots ) {
+function ridges( slots, sphere ) {
 	const { from, to, half } = RIDGE;
 	const height = PHYSICS.ridgeHeight;
 	const band = ( radius ) => 0.03 * ( radius - 0.688 ) / ( NUMBERS[ 1 ] - 0.688 ); // the band rises outwards (BODY)
 	const middle = ( from + to ) / 2;
 	const rise = Math.atan2( band( to ) - band( from ), to - from );
-	return joined( ...Array.from( { length: slots }, ( _, index ) => bar( [ middle, band( middle ) ], [ ( to - from ) / 2 / Math.cos( rise ), height, half ], -rise, index * Math.PI * 2 / slots - Math.PI / 2 ) ) );
+	return joined( ...Array.from( { length: slots }, ( _, index ) => bar( [ middle, band( middle ) ], [ ( to - from ) / 2 / Math.cos( rise ), height, half ], -rise, index * Math.PI * 2 / slots - Math.PI / 2, sphere ) ) );
 }
 
 /** A number from 0 to 1 for every whole number, always the same: the heap of coins is the same in every frame. */
@@ -1302,9 +1308,10 @@ export class Wheel3D {
 	 *   under its top; fine: the bowl of Roulette 3 (deflectors cut as gems, thin rings on its wall, a thicker roof);
 	 *   slots: the wheel's pockets, 38 (American) or 37 (European); gl: another scene's context (its canvas is then
 	 *   `canvas`): the wheel is a part of that scene, drawn into its picture with drawIn() and boardIn(), never with
-	 *   render(), and leaves the context's settings as they are
+	 *   render(), and leaves the context's settings as they are; coarse: a wheel seen from further away than a table's
+	 *   own page shows it (the hall's): the same shapes with fewer facets round them, and without the hinges' pins
 	 */
-	constructor( canvas, flatSize, { taper = 0, fine = false, slots = SLOTS, gl: shared = null } = {} ) {
+	constructor( canvas, flatSize, { taper = 0, fine = false, slots = SLOTS, gl: shared = null, coarse = false } = {} ) {
 		this.canvas = canvas;
 		this.slots = slots;
 		this.drawnScale = ( flatSize / 2 - EDGE_INSET ) / flatSize;
@@ -1329,12 +1336,12 @@ export class Wheel3D {
 		this.uniforms = Object.fromEntries( [ 'uFaceTurn', 'uViewProjection', 'uPlace', 'uTurn', 'uWheel', 'uEye', 'uBall', 'uKind', 'uDrawnScale', 'uWheelTurn', 'uFelt', 'uFeltColor', 'uFeltArea', 'uLamp', 'uFine', 'uTableArea', 'uHole', 'uUvTurn', 'uBoardArea', 'uPocketDrop', 'uTurret', 'uDiamond', 'uCavityLight', 'uTunnel', 'uHandle', 'uHandleSize', 'uHandleShort' ].map( ( name ) => [ name, gl.getUniformLocation( this.program, name ) ] ) );
 		this.shapes = {
 			wheel: this.#shape( lathe( BODY, ( flatSize / 2 - EDGE_INSET ) / flatSize ) ),
-			bowl: this.#shape( joined( lathe( wallLayers( taper, 4 ) ), lathe( fine ? [ ...ROOF, ...SLOPE ] : BOWL ) ) ),
+			bowl: this.#shape( joined( lathe( wallLayers( taper, 4 ), null, coarse ? COARSE.segments : SEGMENTS ), lathe( fine ? [ ...ROOF, ...SLOPE ] : BOWL, null, coarse ? COARSE.segments : SEGMENTS ) ) ),
 			ball: this.#shape( ballMesh( 28, 48 ) ), // fine: it is seen close up (the bars made of it stay coarse)
 			table: this.#shape( tableMesh() ),
 			...Object.fromEntries( Object.entries( trapdoorMesh( 0, 0, slots, 0 ) ).map( ( [ name, mesh ] ) => [ name, this.#shape( mesh ) ] ) ),
 		};
-		this.gold = { taper, fine };
+		this.gold = { taper, fine, coarse };
 		this.showDoors = true; // the pockets' trapdoors (a page leaves them out when the ball leaves under the inner ring)
 		this.rebuildGold();
 		const closed = closedTrapdoors( slots, this.drawnScale );
@@ -1357,7 +1364,7 @@ export class Wheel3D {
 
 	/**
 	 * Draws the wheel into another scene's picture (a wheel made with that scene's context): its bowl, its gold, its
-	 * pockets with their doors and the ball; no table under it. The scene's program, texture and buffers are not put
+	 * pockets with their doors and the ball; no table under it. With `far` (a coarse wheel only) its large shapes alone. The scene's program, texture and buffers are not put
 	 * back: the scene binds its own again.
 	 *
 	 * @param {number[]|Float32Array} viewProjection the scene's camera
@@ -1367,12 +1374,12 @@ export class Wheel3D {
 	 * @param {HTMLCanvasElement|null} [flat] the wheel as the game drew it from above, NOT turned (the wheel turns
 	 *   it); given when it was drawn anew, else the last one is shown
 	 */
-	drawIn( viewProjection, place, { turn = 0, ball = null, gate = null, ringLift = 0 } = {}, flat = null ) {
+	drawIn( viewProjection, place, { turn = 0, ball = null, gate = null, ringLift = 0, far = false } = {}, flat = null ) {
 		this.#enter( viewProjection, place );
 		if ( flat ) {
 			this.#face( flat );
 		}
-		this.#wheel( turn, ball, gate, ringLift, false );
+		this.#wheel( turn, ball, gate, ringLift, false, far && Boolean( this.far ) );
 	}
 
 	/** Draws the betting table (setBoard) with its chips into another scene's picture, lying where `place` says. */
@@ -1464,7 +1471,7 @@ export class Wheel3D {
 	 * The wheel in its bowl, with the ball and the open pocket's doors. turnedFace: the game's drawing is already
 	 * turned as the wheel is (the roulette's own page draws it anew for every picture); else it is turned here.
 	 */
-	#wheel( turn, ball, gate, ringLift, turnedFace ) {
+	#wheel( turn, ball, gate, ringLift, turnedFace, far = false ) {
 		const { gl, uniforms, shapes } = this;
 		const face = turnedFace ? [ 1, 0 ] : [ Math.cos( turn ), -Math.sin( turn ) ];
 		gl.uniform2fv( uniforms.uFaceTurn, face );
@@ -1487,6 +1494,16 @@ export class Wheel3D {
 		gl.uniform2f( uniforms.uTurn, 1, 0 );
 		gl.uniform2fv( uniforms.uUvTurn, face );
 		const opened = gate !== null && gate !== undefined && Math.max( ...[ gate.open ].flat() ) > 0.001;
+		if ( far ) {
+			// Across a hall: the wheel's face with its pockets whole, the bowl, its roof and the turret; the rest is too
+			// small to be seen from there (a coarse wheel's shapes, rebuildGold).
+			gl.uniform4f( uniforms.uHole, 0, 0, 0, 0 );
+			this.#draw( this.far.wheel, 0, here );
+			gl.uniform2f( uniforms.uUvTurn, 1, 0 );
+			this.#draw( this.far.bowl, 5, here );
+			this.#draw( this.far.gold, 3, here );
+			return;
+		}
 		// Without doors (the ball leaves under the lifted inner ring) the pockets' floor is whole, and nothing is under it to see.
 		if ( this.showDoors ) {
 			gl.uniform4f( uniforms.uHole, this.slots, ...doorCut( this.slots ), 0 );
@@ -1725,7 +1742,7 @@ export class Wheel3D {
 			gl.bindTexture( gl.TEXTURE_2D, this.texture );
 			gl.uniform2fv( uniforms.uUvTurn, shown );
 		}
-		for ( const [ name, kind ] of [ [ 'doors', 0 ], [ 'hinges', 3 ] ] ) {
+		for ( const [ name, kind ] of [ [ 'doors', 0 ], ...( this.gold.coarse ? [] : [ [ 'hinges', 3 ] ] ) ] ) {
 			const per = closed.perPocket[ name ];
 			const ranges = open === -1 ? [ [ 0, per * slots ] ] : [ [ 0, per * open ], [ per * ( open + 1 ), per * ( slots - open - 1 ) ] ];
 			ranges.filter( ( [ , count ] ) => count > 0 ).forEach( ( range ) => this.#draw( closed[ name ], kind, [ 0, 0, 0, 1 ], range ) );
@@ -1751,20 +1768,33 @@ export class Wheel3D {
 	/** The gold of the bowl and the wheel (and the tunnels under the inner ring) made again, as PHYSICS has them now. */
 	rebuildGold() {
 		const { gl, slots } = this;
-		const { taper, fine } = this.gold;
+		const { taper, fine, coarse } = this.gold;
+		const segments = coarse ? COARSE.segments : SEGMENTS;
+		const sphere = coarse ? ballMesh( ...COARSE.bar ) : undefined;
 		for ( const name of [ 'bowlGold', 'wheelGold', 'innerRing', 'tunnels', 'tunnelSides', 'tunnelEnds', 'mouthWall', 'slotFloor' ] ) {
 			gl.deleteBuffer( this.shapes[ name ]?.vertices ?? null );
 			gl.deleteBuffer( this.shapes[ name ]?.indices ?? null );
 		}
-		this.shapes.bowlGold = this.#shape( joined( lathe( fine ? ROOF_TOP : BOWL_TOP ), ...[ ...wallRings( taper, 4, fine ), ...rings() ].map( ( ring ) => lathe( ring ) ), deflectors( fine ) ) );
-		this.shapes.wheelGold = this.#shape( joined( lathe( turret() ), handles(), frets( slots ), ridges( slots ) ) );
-		this.shapes.innerRing = this.#shape( lathe( innerRing() ) );
+		this.shapes.bowlGold = this.#shape( joined( lathe( fine ? ROOF_TOP : BOWL_TOP, null, segments ), ...[ ...wallRings( taper, 4, fine ), ...rings() ].map( ( ring ) => lathe( ring, null, segments ) ), deflectors( fine ) ) );
+		this.shapes.wheelGold = this.#shape( joined( lathe( turret(), null, segments ), handles( sphere ), frets( slots ), ridges( slots, sphere ) ) );
+		this.shapes.innerRing = this.#shape( lathe( innerRing(), null, segments ) );
 		const { walls, sides, ends } = tunnels( slots );
 		this.shapes.tunnels = this.#shape( walls );
 		this.shapes.tunnelSides = this.#shape( sides );
 		this.shapes.tunnelEnds = this.#shape( ends );
 		this.shapes.mouthWall = this.#shape( lathe( MOUTH_WALL ) );
 		this.shapes.slotFloor = this.#shape( lathe( slotFloor() ) );
+		if ( coarse ) {
+			for ( const shape of Object.values( this.far ?? {} ) ) {
+				gl.deleteBuffer( shape.vertices );
+				gl.deleteBuffer( shape.indices );
+			}
+			this.far = {
+				wheel: this.#shape( lathe( BODY, this.drawnScale, COARSE.far ) ),
+				bowl: this.#shape( joined( lathe( wallLayers( taper, 4 ), null, COARSE.far ), lathe( fine ? [ ...ROOF, ...SLOPE ] : BOWL, null, COARSE.far ) ) ),
+				gold: this.#shape( joined( lathe( fine ? ROOF_TOP : BOWL_TOP, null, COARSE.far ), lathe( turret(), null, COARSE.far ) ) ),
+			};
+		}
 	}
 
 	#shape( { vertices, indices } ) {
