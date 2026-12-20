@@ -178,10 +178,11 @@ final class RouletteGameTest extends TestCase
     public function testRedAndBlackOnZeroGiveFourBackOnlyOnTheMiniWheel(): void
     {
         $chips = [self::bet('color', ['value' => 'red', 'key' => 'color-red', 'multiplier' => 5]), self::bet('color', ['value' => 'black', 'key' => 'color-black', 'multiplier' => 5])];
-        $paid = static fn (array $wheel): int => RouletteGame::winnings(RouletteGame::bets($chips, $wheel), '0');
 
-        self::assertSame(4, $paid(RouletteGame::MINI_WHEEL));
-        self::assertSame([0, 0, 0], array_map($paid, [RouletteGame::EUROPEAN_WHEEL, RouletteGame::WHEEL, RouletteGame::TRIPLE_WHEEL]));
+        self::assertSame(4, RouletteGame::winnings(RouletteGame::bets($chips, RouletteGame::MINI_WHEEL), '0'));
+        self::assertSame(0, RouletteGame::winnings(RouletteGame::bets($chips, RouletteGame::EUROPEAN_WHEEL), '0'));
+        self::assertSame(0, RouletteGame::winnings(RouletteGame::bets($chips, RouletteGame::WHEEL), '0'));
+        self::assertSame(0, RouletteGame::winnings(RouletteGame::bets($chips, RouletteGame::TRIPLE_WHEEL), '0'));
     }
 
     public function testTheMiniTableRefusesWhatIsNotOnIt(): void
