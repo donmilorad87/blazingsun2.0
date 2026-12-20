@@ -28,10 +28,13 @@ export class PeerMesh extends EventTarget {
 	 * @param {CryptoKey|null} options.key room key (null: no room password)
 	 * @param {boolean} options.media true in video rooms
 	 * @param {MediaStream|null} options.stream this browser's camera and microphone
+	 * @param {RTCIceServer[]} options.iceServers
+	 * @param {RTCDataChannelInit} options.channel how the data channel delivers (default: reliable, in order)
+	 * @param {number} options.pollMs how often the server is asked for newcomers and signals
 	 */
-	constructor( { signaling, room, selfId, key = null, media = false, stream = null } ) {
+	constructor( { signaling, room, selfId, key = null, media = false, stream = null, iceServers = PeerMesh.ICE_SERVERS, channel = {}, pollMs = PeerMesh.POLL_MS } ) {
 		super();
-		Object.assign( this, { signaling, room, selfId, key, media, stream } );
+		Object.assign( this, { signaling, room, selfId, key, media, stream, iceServers, channel, pollMs } );
 		this.peers = new Map();
 		this.screen = null; // a shared screen track, sent instead of the camera while set
 		this.stopped = false;
@@ -95,11 +98,11 @@ export class PeerMesh extends EventTarget {
 			}
 			console.warn( '[PeerMesh] poll failed, retrying', error );
 		}
-		this.timer = setTimeout( () => this.#poll(), PeerMesh.POLL_MS );
+		this.timer = setTimeout( () => this.#poll(), this.pollMs );
 	}
 
 	#add( { id, nick } ) {
-		const pc = new RTCPeerConnection( { iceServers: PeerMesh.ICE_SERVERS } );
+		const pc = new RTCPeerConnection( { iceServers: this.iceServers } );
 		const peer = { id, nick, pc, channel: null, state: 'connecting', stream: null, timer: 0 };
 		this.peers.set( id, peer );
 		this.stream?.getTracks().forEach( ( track ) => pc.addTrack( ( track.kind === 'video' && this.screen ) || track, this.stream ) );
@@ -122,7 +125,7 @@ export class PeerMesh extends EventTarget {
 	}
 
 	async #call( peer ) {
-		this.#useChannel( peer, peer.pc.createDataChannel( 'chat' ) );
+		this.#useChannel( peer, peer.pc.createDataChannel( 'chat', this.channel ) );
 		if ( this.media && ! this.stream ) {
 			// No camera here, but still ask to receive the other side's audio and video.
 			peer.pc.addTransceiver( 'audio', { direction: 'recvonly' } );
