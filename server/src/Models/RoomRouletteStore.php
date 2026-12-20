@@ -258,6 +258,21 @@ final readonly class RoomRouletteStore
     }
 
     /**
+     * Whether what a round paid stays when the round and its bets go: both of the winnings' foreign keys set their
+     * id to NULL (migration 012, all of it). False on the tables of the release before and on a migration that
+     * stopped halfway, where deleting a round would take its winnings along or leave them pointing at nothing.
+     */
+    public function keepsWinnings(): bool
+    {
+        $rules = array_column($this->connection->select(
+            "SELECT REFERENCED_TABLE_NAME AS kept, DELETE_RULE AS rule FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'room_roulette_winnings' AND REFERENCED_TABLE_NAME IN ('room_roulette_rounds', 'room_roulette_bets')",
+        ), 'rule', 'kept');
+        ksort($rules);
+
+        return $rules === ['room_roulette_bets' => 'SET NULL', 'room_roulette_rounds' => 'SET NULL'];
+    }
+
+    /**
      * Deletes at most $limit rounds that were settled more than $days days ago, oldest first, and their bets with
      * them (ON DELETE CASCADE); their winnings rows stay (ON DELETE SET NULL). Returns how many rounds went.
      */
@@ -265,8 +280,7 @@ final readonly class RoomRouletteStore
     {
         assert($days > 0 && $limit > 0, 'a bounded batch of old rounds');
 
-        // Only rounds whose winnings carry their round themselves: on a database that migration 012 has not reached
-        // (a deploy runs the cron's new code a moment before it migrates) this statement fails and nothing goes.
+        // Only rounds whose winnings carry their round themselves; the caller asked keepsWinnings() first.
         return $this->connection->execute(
             'DELETE FROM room_roulette_rounds WHERE settled_at < NOW() - INTERVAL ? DAY AND NOT EXISTS (SELECT 1 FROM room_roulette_winnings w WHERE w.round_id = room_roulette_rounds.id AND w.table_key IS NULL) ORDER BY settled_at, id LIMIT ?',
             [$days, $limit],

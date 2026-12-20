@@ -333,6 +333,12 @@ final readonly class RoomRoulette
      */
     public function forgetOld(): int
     {
+        // A deploy runs the cron's new code a moment before it migrates, and a migration can stop halfway.
+        if (!$this->store->keepsWinnings()) {
+            error_log('[roulette-room] the winnings would not outlive their round: nothing is forgotten until migration 012 has run');
+
+            return 0;
+        }
         $forgotten = 0;
         for ($batch = 0; $batch < self::FORGET_BATCHES; $batch++) {
             $gone = $this->store->forgetRounds(self::KEEP_DAYS, self::FORGET_BATCH);

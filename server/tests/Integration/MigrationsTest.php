@@ -113,14 +113,15 @@ final class MigrationsTest extends DatabaseTestCase
             (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_rounds'),
         ];
 
-        foreach (['settleDue', 'forgetOld'] as $task) {
-            try {
-                $room->$task();
-                self::fail("$task must not get through on the tables of the release before");
-            } catch (\PDOException) {
-                self::assertSame([500, 0, 1, 1, 2], $money(), "$task: nothing paid, nothing settled, nothing forgotten");
-            }
-        }
+        // The round's settlement is undone and logged, and nothing is forgotten while the winnings would go along.
+        $log = $this->logged(function () use ($room, $money): void {
+            self::assertSame(0, $room->settleDue());
+            self::assertSame([500, 0, 1, 1, 2], $money(), 'settleDue: nothing paid, nothing settled');
+            self::assertSame(0, $room->forgetOld());
+            self::assertSame([500, 0, 1, 1, 2], $money(), 'forgetOld: nothing forgotten');
+        });
+        self::assertStringContainsString('round 11 of mini could not be settled: PDOException', $log);
+        self::assertStringContainsString('nothing is forgotten until migration 012 has run', $log);
 
         $this->migrator()->run();
         self::assertSame(1, $room->settleDue(), 'the round is settled once the migration ran');
@@ -130,6 +131,55 @@ final class MigrationsTest extends DatabaseTestCase
         self::assertSame(1, $room->forgetOld(), 'the round of 40 days ago goes');
         self::assertSame([['id' => 1, 'round_id' => null, 'amount' => 360, 'round_no' => 10], ['id' => 2, 'round_id' => 2, 'amount' => 40, 'round_no' => 11]], $this->connection->select('SELECT id, round_id, amount, round_no FROM room_roulette_winnings ORDER BY id'), 'what it paid stays');
         self::assertSame([540, 1, 2, 0, 1], $money());
+    }
+
+    public function testAMigrationThatStoppedHalfwayLosesNoWinningsAndIsFinishedByTheNextRun(): void
+    {
+        // The tables of the release before, a round settled 40 days ago that paid 360, and a round that takes bets.
+        $pdo = $this->connection->pdo;
+        $pdo->exec('DROP TABLE room_roulette_winnings, room_roulette_bets, room_roulette_seats, room_roulette_rounds');
+        (new SqlMigrationRunner($this->connection, __DIR__ . '/before-012'))->run();
+        $pdo->exec("INSERT INTO users (id, username, email, password_hash, credits) VALUES (1, 'player_one', 'one@example.test', 'hash', 500)");
+        $pdo->exec("INSERT INTO room_roulette_rounds (id, table_key, round_no, result_number, thrown_at, settled_at) VALUES (1, 'american', 10, '17', NOW() - INTERVAL 40 DAY, NOW() - INTERVAL 40 DAY), (2, 'mini', 11, NULL, NULL, NULL)");
+        $pdo->exec("INSERT INTO room_roulette_bets (id, round_id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake) VALUES (1, 1, 1, 0, 'straight', NULL, '[\"17\"]', 1, 10, 10)");
+        $pdo->exec('INSERT INTO room_roulette_winnings (id, round_id, bet_id, user_id, amount) VALUES (1, 1, 1, 1, 360)');
+        $store = new RoomRouletteStore($this->connection);
+        $room = new RoomRoulette($store, new Users($this->connection), static fn (): int => RoomClock::throwMs(3, 11) - 60_000, static fn (): int => 1);
+        $statements = preg_split('/^\s*-- statement-break\s*$/m', (string) file_get_contents(dirname(__DIR__, 2) . '/migrations/012_roulette_room_retention.sql'));
+        self::assertIsArray($statements);
+        self::assertCount(26, $statements, 'migration 012 changed: check where this test stops it');
+        $kept = fn (): array => [(int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_rounds'), (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_winnings')];
+
+        // Stopped after each change of the winnings table: the winnings know their round but would still go with it
+        // (statement 5), then nothing holds them to it at all (statement 9). The old round is not forgotten yet.
+        $log = $this->logged(function () use ($pdo, $statements, $room, $kept): void {
+            foreach ([5 => 1, 9 => 6] as $stop => $from) {
+                for ($index = $from; $index <= $stop; $index++) {
+                    $pdo->exec($statements[$index - 1]);
+                }
+                self::assertSame(0, $room->forgetOld(), "stopped after statement $stop");
+                self::assertSame([2, 1], $kept(), "stopped after statement $stop: the round and what it paid are there");
+            }
+        });
+        self::assertSame(2, substr_count($log, 'nothing is forgotten until migration 012 has run'), $log);
+
+        // Stopped before the bets got their unique key (statement 17): chips placed twice on a field are two rows.
+        for ($index = 10; $index <= 17; $index++) {
+            $pdo->exec($statements[$index - 1]);
+        }
+        $red = ['type' => 'color', 'value' => 'red', 'targets' => ['1', '3', '5', '7', '9', '11'], 'tokens' => 1, 'multiplier' => 5, 'stake' => 5];
+        $store->addBet(2, 1, 2, $red);
+        $store->addBet(2, 1, 2, ['tokens' => 2, 'stake' => 10] + $red);
+        self::assertSame(2, (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_bets WHERE round_id = 2'));
+
+        // The next deploy runs the migration again and finishes it: the chips are one row with their sum, the old
+        // round goes, and what it paid stays.
+        $this->migrator()->run();
+        self::assertSame([['tokens' => 3, 'stake' => 15]], $this->connection->select('SELECT tokens, stake FROM room_roulette_bets WHERE round_id = 2'));
+        self::assertSame(1, $room->forgetOld());
+        self::assertSame([1, 1], $kept());
+        self::assertSame([['round_id' => null, 'bet_id' => null, 'amount' => 360, 'table_key' => 'american', 'round_no' => 10, 'result_number' => '17']], $this->connection->select('SELECT round_id, bet_id, amount, table_key, round_no, result_number FROM room_roulette_winnings'));
+        self::assertSame(500, (int) $this->connection->scalar('SELECT credits FROM users WHERE id = 1'), 'no credits move');
     }
 
     public function testCreatesTheTablesAndRemovesTheStoredProceduresOfEarlierVersions(): void
