@@ -48,7 +48,7 @@
 		},
 		"space": {
 			"description": "Space casino: slot machine, mini game, bingo, 3D roulette and its ball physics, wallet credits",
-			"php": [ "server/tests/Unit/SlotGameTest.php", "server/tests/Unit/MiniGameTest.php", "server/tests/Unit/BingoGameTest.php", "server/tests/Unit/RouletteGameTest.php", "server/tests/Unit/RoulettePhysicsTest.php", "server/tests/Unit/StripeTest.php", "server/tests/Integration/SpaceStoreTest.php" ],
+			"php": [ "server/tests/Unit/SlotGameTest.php", "server/tests/Unit/MiniGameTest.php", "server/tests/Unit/BingoGameTest.php", "server/tests/Unit/RouletteGameTest.php", "server/tests/Unit/RouletteRulesFixtureTest.php", "server/tests/Unit/RoulettePhysicsTest.php", "server/tests/Unit/StripeTest.php", "server/tests/Integration/SpaceStoreTest.php" ],
 			"unit": [ "tests/unit/BallPhysics.test.js", "tests/unit/PhysicsSettings.test.js", "tests/unit/Wheel3D.test.js", "tests/unit/shapes3d.test.js", "tests/unit/RouletteHud.test.js" ],
 			"e2e": [ "tests/e2e/space.spec.js", "tests/e2e/bingo.spec.js" ]
 		},
