@@ -1,5 +1,5 @@
-// The player in the hall of roulettes: one's own figure (walked with the keys or the on-screen stick, followed by the
-// camera), everybody else as the hall's live events tell of them, the names over their heads, and sitting down on a
+// The player in the hall of roulettes: one's own figure (walked with the keys or the on-screen stick, running with
+// Shift or the stick pushed fully, crouching with Ctrl held or C, jumping with Space; followed by the camera), everybody else as the hall's live events tell of them, the names over their heads, and sitting down on a
 // stool and standing up again. RoomApp makes it for a logged-in account and calls step() and names() every frame.
 //
 // For what is built on a seat (the betting terminal), the page's [data-roulette-room] hears
@@ -11,7 +11,7 @@ import { FIGURES, FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { MoveThrottle, RoomLink } from './RoomLink.js';
 import { RoomMesh } from './RoomMesh.js';
 import { RoomPeople } from './RoomPeople.js';
-import { WALKER, nearestSeat, stride, walk, wrapAngle } from './roomWalk.js';
+import { JUMP, POSES, WALKER, nearestSeat, stepGait, stride, walk, wrapAngle } from './roomWalk.js';
 
 const FIGURE_KEY = 'roulette-room-figure'; // localStorage: the figure chosen last
 const ENTRANCE = { x: 0, z: 13, spread: 3 }; // where one comes in: somewhere along the wall, not all on one spot
@@ -21,7 +21,9 @@ const FOLLOW = { behind: 4.8, height: 2.75, pitch: -0.3 }; // the camera behind 
 // upright screen (narrow: it shows less to the sides) from a little further back and higher.
 const EYES = { wide: { height: 1.9, forward: 0.12, pitch: -0.72 }, upright: { height: 2.3, forward: -0.18, pitch: -0.68 } };
 const BEHIND_STOOL = 0.75; // where one stands up to: behind the stool, clear of it
-const NAME_HEIGHT = { walking: 1.95, seated: 1.72 };
+const NAME_HEIGHT = { walking: 1.95, seated: 1.72, crouched: 0.4 }; // crouched: this much lower
+const CROUCHED_CAMERA = 0.6; // the camera sinks this far with a crouching figure (it does not follow a jump: calmer)
+const STICK_RUN = 0.95; // the touch stick pushed this far out runs
 const TIDY_MS = 1000; // how often the silent are let go and the list of people is written anew
 const NO_SEAT = -1;
 const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
@@ -48,11 +50,14 @@ export class RoomPlayer {
 	constructor( app, id ) {
 		this.app = app;
 		const find = ( name ) => app.root.querySelector( `[data-room-${ name }]` );
-		this.parts = { figure: find( 'figure' ), message: find( 'message' ), sit: find( 'sit' ), stand: find( 'stand' ), stick: find( 'stick' ), knob: find( 'knob' ), names: find( 'names' ), people: find( 'people' ) };
+		this.parts = { figure: find( 'figure' ), message: find( 'message' ), sit: find( 'sit' ), stand: find( 'stand' ), stick: find( 'stick' ), knob: find( 'knob' ), names: find( 'names' ), people: find( 'people' ), jump: find( 'jump' ), crouch: find( 'crouch' ) };
 		if ( Object.values( this.parts ).includes( null ) ) {
 			throw new Error( 'the hall\'s page is missing a part of the player\'s controls' );
 		}
-		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure() };
+		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure(), pose: POSES[ 0 ], crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1 };
+		this.held = { run: false, crouch: false }; // Shift and Ctrl
+		this.crouched = false; // C and the crouch button: until pressed again
+		this.wants = { run: false, crouch: false, jump: false, moving: false }; // what the gait is asked, every frame
 		this.people = new RoomPeople( id );
 		this.link = new RoomLink();
 		// The moves peer to peer; the hub carries them too where a channel is missing. ?relay: only through the TURN server.
@@ -80,18 +85,34 @@ export class RoomPlayer {
 	}
 
 	/**
-	 * A key of the hall that is the player's own: E sits down, Escape stands up.
+	 * A key of the hall that is the player's own: E sits down, Escape stands up, Shift held runs, Ctrl held crouches,
+	 * C crouches or stands up again, Space jumps.
 	 *
 	 * @return {boolean} whether it was one
 	 */
 	key( event, down ) {
-		if ( event.code !== 'KeyE' && ! ( event.code === 'Escape' && this.me.seat ) ) {
+		const { code } = event;
+		if ( code === 'ShiftLeft' || code === 'ShiftRight' ) {
+			this.held.run = down;
+		} else if ( code === 'ControlLeft' || code === 'ControlRight' ) {
+			this.held.crouch = down;
+		} else if ( code === 'KeyC' || code === 'Space' ) {
+			if ( down && ! event.repeat ) {
+				( code === 'KeyC' ? this.#crouch( ! this.crouched ) : this.jump() );
+			}
+		} else if ( code === 'KeyE' || ( code === 'Escape' && this.me.seat ) ) {
+			if ( down && ! event.repeat ) {
+				( code === 'KeyE' ? this.sit() : this.stand() );
+			}
+		} else {
 			return false;
 		}
-		if ( down && ! event.repeat ) {
-			( event.code === 'KeyE' ? this.sit() : this.stand() );
-		}
 		return true;
+	}
+
+	/** Jumps with the next frame, if the figure stands on the floor (not seated, not already in the air). */
+	jump() {
+		this.wants.jump = ! this.me.seat;
 	}
 
 	/**
@@ -188,7 +209,7 @@ export class RoomPlayer {
 		for ( let index = 0; index < list.length; index++ ) {
 			const person = list[ index ];
 			const x = person.seat ? person.seat.x : person.x;
-			const y = person.seat ? NAME_HEIGHT.seated : NAME_HEIGHT.walking;
+			const y = person.seat ? NAME_HEIGHT.seated : NAME_HEIGHT.walking + person.lift - person.crouch * NAME_HEIGHT.crouched;
 			const z = person.seat ? person.seat.z : person.z;
 			const depth = matrix[ 3 ] * x + matrix[ 7 ] * y + matrix[ 11 ] * z + matrix[ 15 ];
 			// Behind the camera or too far to read: no name.
@@ -226,12 +247,19 @@ export class RoomPlayer {
 	}
 
 	#walk( seconds, keys ) {
-		const { me, view } = this;
+		const { me, view, wants, stick } = this;
 		const { camera } = this.app;
 		if ( keys.turn !== 0 ) {
 			camera.lookBy( keys.turn * WALKER.turn * seconds, 0 );
 		}
-		stride( STEP, clamp( keys.forward + this.stick.forward, -1, 1 ), clamp( keys.right + this.stick.right, -1, 1 ), camera.yaw, WALKER.speed * seconds );
+		const forward = clamp( keys.forward + stick.forward, -1, 1 );
+		const right = clamp( keys.right + stick.right, -1, 1 );
+		wants.run = this.held.run || Math.hypot( stick.forward, stick.right ) >= STICK_RUN;
+		wants.crouch = this.held.crouch || this.crouched;
+		wants.moving = forward !== 0 || right !== 0;
+		me.pose = stepGait( me, wants, seconds );
+		wants.jump = false; // a jump is pressed once: not kept for later, not doubled in the air
+		stride( STEP, forward, right, camera.yaw, WALKER.speed * me.speed * seconds );
 		walk( PLACE, me.x, me.z, STEP[ 0 ], STEP[ 1 ] );
 		const walked = Math.hypot( PLACE[ 0 ] - me.x, PLACE[ 1 ] - me.z );
 		me.x = PLACE[ 0 ];
@@ -241,6 +269,7 @@ export class RoomPlayer {
 		me.pace += ( ( walked > 0 ? 1 : 0 ) - me.pace ) * Math.min( 1, seconds * 10 );
 		// The camera stays behind the figure, looking where it looks.
 		view.position[ 0 ] = me.x - Math.sin( camera.yaw ) * FOLLOW.behind;
+		view.position[ 1 ] = FOLLOW.height - me.crouch * CROUCHED_CAMERA;
 		view.position[ 2 ] = me.z + Math.cos( camera.yaw ) * FOLLOW.behind;
 		view.yaw = camera.yaw;
 		view.pitch = camera.pitch;
@@ -264,6 +293,12 @@ export class RoomPlayer {
 		} else {
 			this.#say( `Press E to sit at ${ tableOf( SEATS[ index ] ).name }, seat ${ SEATS[ index ].seat + 1 }.` );
 		}
+	}
+
+	/** Crouches until told otherwise (C, the crouch button), or stands up straight again. */
+	#crouch( on ) {
+		this.crouched = on;
+		this.parts.crouch.setAttribute( 'aria-pressed', String( on ) );
 	}
 
 	#say( message ) {
@@ -317,19 +352,20 @@ export class RoomPlayer {
 		const x = me.seat ? me.seat.x : me.x;
 		const z = me.seat ? me.seat.z : me.z;
 		const dir = me.seat ? wrapAngle( me.seat.yaw ) : me.dir;
-		this.mesh.tell( now, x, z, dir, me.figure );
+		const pose = me.seat ? POSES[ 0 ] : me.pose;
+		this.mesh.tell( now, x, z, dir, me.figure, pose );
 		const relaying = this.mesh.needsRelay( this.people.list );
 		if ( relaying && ! this.relaying ) {
 			this.throttle.reset(); // somebody new hears of me through the hub: where I am now, at once
 		}
 		this.relaying = relaying;
-		if ( this.sending || ! this.throttle.due( now, x, z, dir, relaying ) ) {
+		if ( this.sending || ! this.throttle.due( now, x, z, dir, relaying, pose ) ) {
 			return;
 		}
-		this.throttle.sent( now, x, z, dir );
+		this.throttle.sent( now, x, z, dir, pose );
 		Object.assign( this.echo, { atMs: now, x: Math.round( x * 100 ), z: Math.round( z * 100 ) } );
 		this.sending = true;
-		this.link.move( x, z, dir, me.figure ).then( ( { seated } ) => {
+		this.link.move( x, z, dir, me.figure, pose ).then( ( { seated } ) => {
 			if ( seated === false && ! this.busy ) {
 				this.#stood( 'Your seat is free again: the hall did not hear from you for too long.' );
 			}
@@ -469,6 +505,10 @@ export class RoomPlayer {
 				console.warn( '[Roulette room] the chosen figure could not be remembered:', error );
 			}
 		}, { signal } );
+		parts.jump.addEventListener( 'click', () => this.jump(), { signal } );
+		parts.crouch.addEventListener( 'click', () => this.#crouch( ! this.crouched ), { signal } );
+		// A key let go while the hall is not in focus is never heard as let go.
+		this.app.canvas.addEventListener( 'blur', () => Object.assign( this.held, { run: false, crouch: false } ), { signal } );
 		this.#listenToStick( signal );
 	}
 

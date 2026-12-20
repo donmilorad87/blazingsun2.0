@@ -1,6 +1,6 @@
 // The hall of roulettes on its page: it finds its parts in the page's markup (the canvas, the row of views, the
 // status line), draws the hall on every frame and lets one walk through it with the keyboard, the pointer or the
-// buttons of the views. Each table's wheel is the roulettes' own (RoomRoulette.js, loaded after the first picture):
+// buttons of the views (a player also runs, crouches and jumps: RoomPlayer.key()). Each table's wheel is the roulettes' own (RoomRoulette.js, loaded after the first picture):
 // expect() tells it the beat of the table's rounds, spinTo() the number of one.
 // A logged-in account ([data-user-id]) is in the hall as a figure: RoomPlayer walks it, and the camera follows.
 import { FreeCamera } from './FreeCamera.js';
@@ -233,15 +233,17 @@ export class RoomApp {
 		const { signal } = this.listeners;
 		const press = ( event, down ) => {
 			const key = KEYS[ event.code ];
-			if ( event.ctrlKey || event.metaKey || event.altKey ) {
-				return; // the browser's own shortcuts
+			// The browser's own shortcuts; but a player crouches with Ctrl held, and walks on with it (Ctrl+W, closing
+			// the tab, is the one the browser never lets a page keep: the up arrow walks then).
+			if ( event.metaKey || event.altKey || ( event.ctrlKey && ! this.player ) ) {
+				return;
 			}
 			if ( this.player?.key( event, down ) ) {
 				event.preventDefault();
 				return;
 			}
-			if ( ! key ) {
-				return;
+			if ( ! key || ( event.ctrlKey && key[ 0 ] === 'up' ) ) {
+				return; // a player does not rise: Ctrl+R and Ctrl+F stay the browser's
 			}
 			event.preventDefault(); // the arrows walk; they do not scroll the page
 			keys[ key[ 0 ] ] = down ? key[ 1 ] : 0;
