@@ -11,6 +11,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room: an account may ask the hall's state and the round results 120 times a minute; past that it is asked to wait a moment.
 ### Changed
 - Roulette Room: the visitors' feed and the hall's state read the last results of all four tables at once, so a request costs the database less.
+### Fixed
+- Roulette Room: a state of the hall that was asked just before one sat down or stood up, and answered after, no longer undoes it: the seat stays taken (or given up) and the keyboard's focus stays on Stand up.
 
 ## [1.2.25] - 2026-12-20
 ### Changed

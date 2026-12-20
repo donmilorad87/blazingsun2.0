@@ -60,6 +60,7 @@ export class RoomPlayer {
 		this.labels = new Map(); // id => the name over that person's head
 		this.count = 0; // how many people are written into the renderer's vertices
 		this.busy = false; // a sit or stand is being asked
+		this.seatChangedMs = -Infinity; // when the server last took my sit or stand
 		this.sending = false; // a move is being told
 		this.offered = NO_SEAT; // the stool the prompt is about
 		this.holder = 0; // and who sits on it
@@ -118,6 +119,7 @@ export class RoomPlayer {
 		const fromButton = document.activeElement === this.parts.sit;
 		try {
 			await this.link.sit( SEATS[ index ].table, SEATS[ index ].seat, me.figure );
+			this.seatChangedMs = performance.now();
 			this.#seated( SEATS[ index ], fromButton );
 		} catch ( error ) {
 			console.warn( '[Roulette room] the seat was refused:', error );
@@ -136,6 +138,7 @@ export class RoomPlayer {
 		const fromButton = document.activeElement === this.parts.stand;
 		try {
 			await this.link.stand();
+			this.seatChangedMs = performance.now();
 			this.#stood( '', fromButton );
 		} catch ( error ) {
 			console.warn( '[Roulette room] standing up was refused:', error );
@@ -371,7 +374,8 @@ export class RoomPlayer {
 	#state( state ) {
 		this.people.seated( state.tables, performance.now() );
 		const mine = state.me?.seat ? SEATS.find( ( { table, seat } ) => table === state.me.seat.table && seat === state.me.seat.seat ) : null;
-		if ( this.busy || ( mine ?? null ) === this.me.seat ) {
+		// A state asked before my last sit or stand was taken is older than it: it would undo it (and the focus with it).
+		if ( this.busy || this.link.stateAskedMs < this.seatChangedMs || ( mine ?? null ) === this.me.seat ) {
 			return;
 		}
 		if ( mine ) {

@@ -63,6 +63,23 @@ test( 'the stream is opened first, the state asked when it is open, and again af
 	assert.deepEqual( log.slice( 4 ), [ 'live: null', 'GET /api/roulette-room/state', 'state: {"now_ms":5}' ] );
 } );
 
+test( 'a state is told with when it was asked, so an answer that overtook a later sit or stand can be known as older', async () => {
+	let release;
+	const room = new RoomLink( { fetch: () => new Promise( ( resolve ) => {
+		release = resolve;
+	} ), EventSource: FakeSource } );
+	const before = performance.now();
+	const told = room.refresh();
+	const changed = performance.now(); // a sit, taken while the state was on its way
+	let askedMs = null;
+	room.addEventListener( 'state', () => {
+		askedMs = room.stateAskedMs;
+	} );
+	release( { ok: true, status: 200, json: async () => ( {} ) } );
+	await told;
+	assert.ok( askedMs >= before && askedMs <= changed, `asked at ${ askedMs }, between ${ before } and ${ changed }` );
+} );
+
 test( 'events are passed on as they come; what is not JSON is dropped', async ( t ) => {
 	t.mock.method( console, 'warn', () => {} );
 	const { room, log, sources } = link();

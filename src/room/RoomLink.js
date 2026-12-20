@@ -73,8 +73,10 @@ export class RoomLink extends EventTarget {
 
 	/** Asks the state and tells it; null when it could not be had. */
 	async refresh() {
+		const askedMs = performance.now();
 		try {
 			const state = await this.#send( 'GET', '/state' );
+			this.stateAskedMs = askedMs; // while 'state' is told: when it was asked (an answer can overtake a later change)
 			this.#tell( 'state', state );
 			return state;
 		} catch ( error ) {
