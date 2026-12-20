@@ -93,6 +93,19 @@ export function needsRelay( peers, heard ) {
 	return false;
 }
 
+/**
+ * The ICE servers that keep this page's address from the other accounts (any logged-in account can join the hall's
+ * mesh): a STUN server, or a TURN server used as one, puts the public address into every offer. With a TURN server
+ * the connections go only through it; without one, there is no STUN either and only the LAN is reached.
+ *
+ * @param {RTCIceServer[]} iceServers as GET /api/roulette-room/ice answers
+ * @returns {{ iceServers: RTCIceServer[], relayOnly: boolean }}
+ */
+export function privateIce( iceServers ) {
+	const turn = iceServers.filter( ( { urls } ) => [ urls ].flat().some( ( url ) => /^turns?:/.test( url ) ) );
+	return { iceServers: turn, relayOnly: turn.length > 0 };
+}
+
 export class RoomMesh extends EventTarget {
 	/**
 	 * @param {number} me the account's own id
@@ -116,12 +129,12 @@ export class RoomMesh extends EventTarget {
 	/** Joins the hall's mesh: the ICE servers, then a peer id, then the connections. Failing, it is tried again later. */
 	async start() {
 		try {
-			const iceServers = await this.#iceServers();
+			const { iceServers, relayOnly } = privateIce( await this.#iceServers() );
 			const selfId = await this.signaling.enter( 'hall', '', '', false );
 			if ( this.stopped ) {
 				return;
 			}
-			this.mesh = new this.Mesh( { signaling: this.signaling, room: 'hall', selfId, iceServers, channel: CHANNEL, pollMs: POLL_MS, policy: this.relay ? 'relay' : 'all' } );
+			this.mesh = new this.Mesh( { signaling: this.signaling, room: 'hall', selfId, iceServers, channel: CHANNEL, pollMs: POLL_MS, policy: this.relay || relayOnly ? 'relay' : 'all' } );
 			this.mesh.addEventListener( 'peer', ( { detail } ) => this.#peer( detail ) );
 			this.mesh.addEventListener( 'message', ( { detail } ) => this.#heard( detail, performance.now() ) );
 			this.mesh.addEventListener( 'closed', () => this.#restart() );
@@ -220,8 +233,8 @@ export class RoomMesh extends EventTarget {
 			if ( error.status === 401 ) {
 				throw error;
 			}
-			console.warn( '[Roulette room] no ICE servers from the server, the public STUN server is used:', error );
-			return PeerMesh.ICE_SERVERS;
+			console.warn( '[Roulette room] no ICE servers from the server, the mesh reaches the LAN only:', error );
+			return [];
 		}
 	}
 

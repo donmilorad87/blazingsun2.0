@@ -269,9 +269,14 @@ unordered and does not resend: the newest move wins).
 tells everybody it is there. It sends every move there too while somebody in the hall has no open channel to it
 (being connected, could not connect, or not in the mesh), and while its own mesh does not run (it tries again every
 15 s). A `pos` from the hub about somebody whose channel is open only tells their name and figure, not their place.
+**No peer learns a page's address.** Any logged-in account can join the mesh, and a STUN server (or a TURN server
+used as one) would put each page's public address into the offers the others read. So the page (`privateIce()` in
+`src/room/RoomMesh.js`) keeps only the TURN servers of the `ice` answer and connects only through them
+(`iceTransportPolicy: 'relay'`); without a TURN server it uses no STUN either and reaches only pages on the same LAN
+(host addresses, which browsers hide behind mDNS names), and everybody else's moves come through the hub.
 With `?fps` in the address, the frame meter shows the channels, how they go (`via host`: straight over the LAN,
-`srflx`: through a NAT, `relay`: through the TURN server), their round trip and how many moves of the others came which
-way; with `?relay` too, a page connects only through the TURN server (`iceTransportPolicy: 'relay'`), to test it.
+`relay`: through the TURN server), their round trip and how many moves of the others came which way; `?relay` forces
+the TURN server as well (it is already the only way whenever one is configured).
 
 **Local TURN server:** `docker compose up -d coturn` (official `coturn/coturn` image, host network, UDP/TCP 3478 and
 relay ports 49160–49200/udp, relaying only to 192.168.0.x). It and the PHP container share `TURN_SECRET` from `.env`

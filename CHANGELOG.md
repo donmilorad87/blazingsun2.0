@@ -12,6 +12,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room: rounds older than 30 days are deleted only when the database keeps what they paid, so a database update that stopped halfway cannot lose any winnings.
 - Roulette Room: logging out ends the hall's live stream of that account within a few seconds, instead of up to four minutes later.
 - Roulette Room: an account may ask the hall's state and the round results 120 times a minute; past that it is asked to wait a moment.
+- Roulette Room: the direct connections between players' pages no longer show other players a page's internet address. They go only through the site's relay server when it has one, and otherwise reach only pages on the same local network (the others' moves come through the server as before).
 ### Changed
 - Roulette Room: every terminal of every table shows that roulette's own betting table, the same as on the single roulettes, at all times and also for visitors (it was a simpler painted layout everywhere but at one's own seat). It is drawn once per table when the hall opens, so the hall draws no more than before.
 - Roulette Room on a phone: at a seat the betting table lies turned a quarter, long side up the screen, and is seen from straight above while bets are taken, so its numbers are about twice as large (40 px apart on a 412 px wide phone, were about 21) and a finger near a number's middle bets on that number. While the ball rolls the view goes to the wheel.

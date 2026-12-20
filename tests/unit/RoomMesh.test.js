@@ -97,14 +97,24 @@ async function started( { ice = [ 200, { iceServers: [ { urls: [ 'stun:stun.test
 	return { mesh, heard, timers, signaling, fake: FakeMesh.last };
 }
 
-test( 'the mesh starts with the server\'s ICE servers and an unordered channel that does not resend', async () => {
+test( 'the mesh starts with an unordered channel that does not resend; without a TURN server it gives out no STUN address', async () => {
 	const { fake } = await started();
 	assert.equal( fake.started, true );
-	assert.deepEqual( fake.options.iceServers, [ { urls: [ 'stun:stun.test:3478' ] } ] );
+	// A STUN server would put this page's public address into the offers every other account reads: host only (the LAN).
+	assert.deepEqual( fake.options.iceServers, [] );
 	assert.deepEqual( fake.options.channel, { ordered: false, maxRetransmits: 0 } );
 	assert.equal( fake.options.selfId, 'aaaaaaaaaaaaaaaa' );
 	assert.equal( fake.options.pollMs, POLL_MS );
 	assert.equal( fake.options.policy, 'all' );
+} );
+
+test( 'with a TURN server the connections go only through it, so no peer learns this page\'s address', async () => {
+	const turn = { urls: [ 'turn:turn.test:3478?transport=udp' ], username: '1:1', credential: 'c' };
+	const { fake } = await started( { ice: [ 200, { iceServers: [ { urls: [ 'stun:stun.test:3478' ] }, turn ] } ] } );
+	assert.deepEqual( fake.options.iceServers, [ turn ] );
+	assert.equal( fake.options.policy, 'relay' );
+	const single = await started( { ice: [ 200, { iceServers: [ { urls: 'turns:turn.test:5349', username: 'u', credential: 'c' } ] } ] } );
+	assert.equal( single.fake.options.policy, 'relay' );
 } );
 
 test( 'with ?relay the connections go only through the TURN server, and the meter says so', async () => {
@@ -171,9 +181,10 @@ test( 'while the mesh does not run, every move goes through the hub; it is tried
 	assert.equal( out.mesh.needsRelay( [] ), true );
 	assert.deepEqual( out.timers, [] );
 
-	// No ICE servers from the server (any other refusal): the public STUN server, and the mesh runs.
+	// No ICE servers from the server (any other refusal): the mesh runs on the LAN only, with no public STUN server.
 	const { fake } = await started( { ice: [ 429, { error: 'Too many requests' } ] } );
-	assert.deepEqual( fake.options.iceServers, [ { urls: 'stun:stun.l.google.com:19302' } ] );
+	assert.deepEqual( fake.options.iceServers, [] );
+	assert.equal( fake.options.policy, 'all' );
 } );
 
 test( 'a mesh the server closed is joined again later; stopped, it leaves and stays stopped', async () => {
