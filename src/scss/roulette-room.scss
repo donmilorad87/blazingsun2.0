@@ -138,6 +138,16 @@ body {
 		text-shadow: 0 2px 12px var(--bg);
 	}
 
+	// The account's credits, always in sight (a seat's bar shows them too, beside the stake).
+	&__credits {
+		margin: 0;
+		padding: 6px 14px;
+		border-radius: 20px;
+		background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+		color: var(--copy);
+		font-variant-numeric: tabular-nums;
+	}
+
 	&__choice {
 		gap: 8px;
 		padding: 0 14px;

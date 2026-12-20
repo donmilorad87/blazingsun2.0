@@ -149,6 +149,10 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await expect( seen( bob, 'ana' ) ).toHaveText( `ana_${ stamp }: walks in the hall` );
 	await expect( seen( ana, 'bob' ) ).toHaveText( `bob_${ stamp }: walks in the hall` );
 	await expect( bob.page.locator( '.roulette-room__name', { hasText: `ana_${ stamp }` } ) ).toHaveCount( 1 );
+	// The hall shows the account's credits, the same as everywhere on the site.
+	const { me } = await ( await ana.page.request.get( '/api/roulette-room/state' ) ).json();
+	expect( me.credits ).toBeGreaterThan( 0 );
+	await expect( ana.page.locator( '[data-room-credits]' ) ).toHaveText( String( me.credits ) );
 	await expect( bob.page.getByRole( 'navigation', { name: 'Go to' } ).getByRole( 'button' ) ).toHaveText( [ 'Whole hall', 'French', 'American', 'Triple Zero', 'Mini' ] );
 
 	// Ana wears the woman's figure (remembered for the next visit) and walks: Bob sees her further into the hall.
@@ -479,6 +483,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( hers.mine( 'straight-7' ) ).toHaveText( '20' );
 	await expect( hers.bet ).toHaveText( '20' );
 	await expect( hers.coins ).toHaveText( String( herCredits - 20 ) );
+	await expect( ana.page.locator( '[data-room-credits]' ) ).toHaveText( String( herCredits - 20 ) ); // the hall's bar too
 	await expect( hers.field( 'straight-7' ) ).toHaveAccessibleName( /^7 (red|black), your stake 20$/ );
 	await expect( his.others( 'straight-7' ) ).toHaveText( '2' );
 	await expect( his.mine( 'straight-7' ) ).toBeHidden();

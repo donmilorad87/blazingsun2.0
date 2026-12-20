@@ -5,6 +5,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
 ### Added
+- Roulette Room: the hall's bar always shows the account's credits, the same credits as everywhere on Blazing Sun.
 - Roulette Room is in the Games menu and on the Games page.
 - Roulette Room: `?fps` in the page's address shows a frame meter: milliseconds a frame (average and worst), frames a second, draw calls and the size the hall is drawn at.
 - Roulette Room: visitors who are not logged in see the rounds too: every table's wheel spins and its ball lands on the round's number, at the same moment as for the players (from the public feed of clocks and results; no live stream is held for a visitor).

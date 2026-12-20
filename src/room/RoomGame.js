@@ -44,7 +44,7 @@ export class RoomGame {
 		this.id = id;
 		this.link = app.player.link;
 		const find = ( name ) => app.root.querySelector( `[data-${ name }]` );
-		this.parts = { terminal: find( 'room-terminal' ), title: find( 'terminal-title' ), round: find( 'terminal-round' ), say: find( 'terminal-say' ), board: find( 'terminal-board' ), note: find( 'room-note' ) };
+		this.parts = { terminal: find( 'room-terminal' ), title: find( 'terminal-title' ), round: find( 'terminal-round' ), say: find( 'terminal-say' ), board: find( 'terminal-board' ), note: find( 'room-note' ), credits: find( 'room-credits' ) };
 		if ( Object.values( this.parts ).includes( null ) ) {
 			throw new Error( 'the hall\'s page is missing a part of the betting terminal' );
 		}
@@ -54,6 +54,7 @@ export class RoomGame {
 		this.results = new Map(); // table key => what its last rounds threw, newest first
 		this.offsetMs = 0; // the server's clock minus this page's
 		this.seat = null; // the key of the table one sits at
+		this.hallCredits = null; // the account's credits as the last state told them
 		this.table = null; // and what is known of it: { wheel, fields, buttons, bets, batch }
 		this.hud = null;
 		this.chip = 0; // the chip that is placed with a click
@@ -214,8 +215,24 @@ export class RoomGame {
 		}
 		this.#tick(); // first the clock: a state that comes while the ball rolls has what the round paid already
 		this.table?.bets.state( state );
+		if ( Number.isFinite( state.me?.credits ) ) {
+			this.hallCredits = state.me.credits;
+		}
 		this.#tick();
 		this.#render();
+		this.#showCredits();
+	}
+
+	/**
+	 * The account's credits in the hall's bar: at a seat the table's count, which holds a win back until the ball lies,
+	 * and walking the last state's.
+	 */
+	#showCredits() {
+		const credits = this.table?.bets.credits ?? this.hallCredits;
+		const text = Number.isFinite( credits ) ? String( credits ) : '–';
+		if ( this.parts.credits.textContent !== text ) {
+			this.parts.credits.textContent = text;
+		}
 	}
 
 	/** An event of the hall: a number that was thrown, or chips at the seat's table. */
@@ -341,6 +358,7 @@ export class RoomGame {
 			app.canvas.focus();
 		}
 		parts.terminal.hidden = true;
+		this.hallCredits = this.table?.bets.credits ?? this.hallCredits;
 		this.seat = null;
 		this.table = null;
 		this.round = null;
@@ -546,5 +564,6 @@ export class RoomGame {
 			part.button.setAttribute( 'aria-label', named.join( ', ' ) );
 		}
 		this.hud.update();
+		this.#showCredits();
 	}
 }
