@@ -2,8 +2,16 @@
 // are slid along, never walked through) and which stool is within reach. Nothing here allocates: it runs every frame.
 import { COLLIDERS, HALL, SEATS, isFree } from './roomData.js';
 
-/** A walker: the circle it is on the floor, its pace, how fast it turns, from how far it reaches a stool, its gait. */
-export const WALKER = Object.freeze( { radius: 0.3, speed: 3.2, turn: 1.8, reach: 1.3, cadence: 4.2 } );
+/**
+ * A walker: the circle it is on the floor, its pace, how fast it turns, from how far it reaches a stool, its gait,
+ * and its pace running and crouched (as parts of the walking pace).
+ */
+export const WALKER = Object.freeze( { radius: 0.3, speed: 3.2, turn: 1.8, reach: 1.3, cadence: 4.2, run: 2, crouched: 0.5 } );
+/** A jump: how high (metres), how long (seconds), and how long one stands before the next (so the others see each). */
+export const JUMP = Object.freeze( { height: 0.5, seconds: 0.6, rest: 0.25 } );
+/** What a walker does, as the moves tell it (the server takes these). */
+export const POSES = Object.freeze( [ 'stand', 'run', 'crouch', 'jump' ] );
+const SETTLE = 8; // running and crouching come and go: this part of the way to them every second
 
 const GAP = 1e-6; // kept from what is touched, so that rounding never puts the walker inside it
 const PASSES = 3; // pushed out of one circle, the walker may touch the next
@@ -82,6 +90,54 @@ export function walk( out, x, z, dx, dz, radius = WALKER.radius ) {
 	out[ 0 ] = x;
 	out[ 1 ] = z;
 	return out;
+}
+
+/** How high a jump is so many seconds after it began: an arc, 0 on the floor (before, after, or not jumping). */
+export function jumpLift( seconds ) {
+	if ( ! ( seconds > 0 && seconds < JUMP.seconds ) ) {
+		return 0;
+	}
+	const part = seconds / JUMP.seconds;
+	return 4 * JUMP.height * part * ( 1 - part );
+}
+
+/**
+ * One frame of a walker's gait, written into it (allocates nothing): `crouch` and `run` (0 to 1, eased), `air` (seconds
+ * into a jump, -1 on the floor), `ground` (seconds on the floor since the last jump), `lift` (metres over the floor)
+ * and `speed` (the part of the walking pace).
+ *
+ * @param {{crouch: number, run: number, air: number, ground: number, lift: number, speed: number}} walker
+ * @param {{run: boolean, crouch: boolean, jump: boolean, moving: boolean}} wants what is pressed, and whether it walks
+ * @param {number} seconds
+ * @return {string} the pose of POSES the others are told
+ */
+export function stepGait( walker, wants, seconds ) {
+	if ( seconds > 0 ) {
+		const part = 1 - Math.exp( -SETTLE * seconds );
+		walker.crouch += ( ( wants.crouch ? 1 : 0 ) - walker.crouch ) * part;
+		walker.run += ( ( wants.run && ! wants.crouch ? 1 : 0 ) - walker.run ) * part;
+		if ( walker.air < 0 && wants.jump && walker.ground >= JUMP.rest ) {
+			walker.air = 0; // no jump from the air: only from the floor
+		}
+		if ( walker.air >= 0 ) {
+			walker.air += seconds;
+			if ( walker.air >= JUMP.seconds ) {
+				walker.air = -1;
+				walker.ground = 0;
+			}
+		} else {
+			walker.ground += seconds;
+		}
+		walker.lift = jumpLift( walker.air );
+		walker.speed = 1 + ( WALKER.run - 1 ) * walker.run - ( 1 - WALKER.crouched ) * walker.crouch;
+	}
+	if ( walker.air >= 0 ) {
+		return 'jump';
+	}
+	if ( wants.crouch ) {
+		return 'crouch';
+	}
+	return wants.run && wants.moving ? 'run' : 'stand';
 }
 
 /** The stool nearest to x, z that is within reach: its place in SEATS, or -1. */

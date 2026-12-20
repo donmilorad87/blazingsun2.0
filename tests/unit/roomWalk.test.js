@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COLLIDERS, HALL, SEATS, TABLES, isFree } from '../../src/room/roomData.js';
-import { WALKER, nearestSeat, stride, walk, wrapAngle } from '../../src/room/roomWalk.js';
+import { JUMP, POSES, WALKER, jumpLift, nearestSeat, stepGait, stride, walk, wrapAngle } from '../../src/room/roomWalk.js';
 
 const near = ( a, b, epsilon = 1e-9 ) => Math.abs( a - b ) < epsilon;
 
@@ -99,4 +99,76 @@ test( 'an angle is wrapped into what the server takes', () => {
 	assert.ok( near( wrapAngle( Math.PI * 2 + 0.5 ), 0.5 ) );
 	assert.ok( near( wrapAngle( -Math.PI * 3 + 0.25 ), -Math.PI + 0.25 ) );
 	assert.ok( Math.abs( wrapAngle( 1e6 ) ) <= Math.PI );
+} );
+
+const walker = () => ( { crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1 } );
+const WANTS = Object.freeze( { run: false, crouch: false, jump: false, moving: true } );
+
+test( 'a jump is an arc of about half a metre over about 0.6 s, back on the floor at its end', () => {
+	assert.ok( JUMP.height >= 0.4 && JUMP.height <= 0.6 && JUMP.seconds >= 0.5 && JUMP.seconds <= 0.7 );
+	assert.equal( jumpLift( 0 ), 0 );
+	assert.equal( jumpLift( JUMP.seconds ), 0 );
+	assert.equal( jumpLift( -1 ), 0, 'on the ground' );
+	assert.equal( jumpLift( NaN ), 0 );
+	assert.ok( near( jumpLift( JUMP.seconds / 2 ), JUMP.height ), 'its top half way' );
+	assert.ok( near( jumpLift( JUMP.seconds / 4 ), jumpLift( JUMP.seconds * 3 / 4 ) ), 'as long up as down' );
+} );
+
+test( 'Space jumps once: no second jump in the air, and a moment on the floor before the next one', () => {
+	const me = walker();
+	assert.equal( stepGait( me, { ...WANTS, jump: true }, 1 / 60 ), 'jump' );
+	assert.ok( me.lift > 0 && me.air >= 0 );
+	let top = 0;
+	for ( let frame = 1; frame < 30; frame++ ) {
+		stepGait( me, { ...WANTS, jump: frame === 10 }, 1 / 60 ); // pressed again in the air: nothing
+		top = Math.max( top, me.lift );
+	}
+	assert.ok( near( top, JUMP.height, 0.01 ), `top ${ top }` );
+	assert.equal( stepGait( me, WANTS, 1 / 60 ), 'jump', 'still in the air' );
+	for ( let frame = 0; frame < 6; frame++ ) {
+		stepGait( me, WANTS, 1 / 60 );
+	}
+	assert.equal( me.lift, 0, 'landed after 0.6 s' );
+	assert.equal( stepGait( me, { ...WANTS, jump: true }, 1 / 60 ), 'stand', 'just landed: no jump yet' );
+	for ( let frame = 0; frame < JUMP.rest * 60; frame++ ) {
+		stepGait( me, WANTS, 1 / 60 );
+	}
+	assert.equal( stepGait( me, { ...WANTS, jump: true }, 1 / 60 ), 'jump', 'after the rest it jumps again' );
+} );
+
+test( 'Shift runs at about twice the pace, Ctrl crouches at half of it; both come and go smoothly', () => {
+	const me = walker();
+	assert.ok( WALKER.run >= 1.8 && WALKER.run <= 2.2 && WALKER.crouched <= 0.6 );
+	let last = me.speed;
+	for ( let frame = 0; frame < 60; frame++ ) {
+		assert.equal( stepGait( me, { ...WANTS, run: true }, 1 / 60 ), 'run' );
+		assert.ok( me.speed >= last && me.speed - last < 0.2, `no jump in pace at frame ${ frame }` );
+		last = me.speed;
+	}
+	assert.ok( near( me.speed, WALKER.run, 0.01 ), `${ me.speed }` );
+	assert.equal( stepGait( me, { ...WANTS, run: true, moving: false }, 1 / 60 ), 'stand', 'standing with Shift held is standing' );
+	for ( let frame = 0; frame < 90; frame++ ) {
+		assert.equal( stepGait( me, { ...WANTS, run: true, crouch: true }, 1 / 60 ), 'crouch', 'a crouched one does not run' );
+	}
+	assert.ok( near( me.speed, WALKER.crouched, 0.01 ) && near( me.crouch, 1, 0.01 ), `${ me.speed }` );
+	for ( let frame = 0; frame < 90; frame++ ) {
+		stepGait( me, WANTS, 1 / 60 );
+	}
+	assert.ok( near( me.speed, 1, 0.01 ) && me.crouch < 0.01 );
+	// The same after a while whatever the frame rate, and nothing moves without time.
+	const at = ( frames ) => {
+		const one = walker();
+		for ( let frame = 0; frame < frames; frame++ ) {
+			stepGait( one, { ...WANTS, run: true }, 0.3 / frames );
+		}
+		return one.speed;
+	};
+	assert.ok( near( at( 10 ), at( 144 ), 1e-9 ) );
+	const still = walker();
+	stepGait( still, { ...WANTS, run: true, jump: true }, NaN );
+	assert.deepEqual( still, walker() );
+} );
+
+test( 'a pose is one of the four the server takes', () => {
+	assert.deepEqual( POSES, [ 'stand', 'run', 'crouch', 'jump' ] );
 } );
