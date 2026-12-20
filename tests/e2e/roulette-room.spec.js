@@ -256,12 +256,28 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await expect( bob.message ).toHaveText( 'You sit at French Roulette, seat 3. Press Escape to stand up.' );
 	await expect( bob.page.getByRole( 'button', { name: 'Stand up' } ) ).toBeFocused();
 	await expect( seen( ana, 'bob' ) ).toHaveText( `bob_${ stamp }: sits at French Roulette, seat 3` );
+	// Seated, Bob's own figure is drawn too (from its eyes, without its head); V shows it from over his shoulder, with
+	// the betting table still on the screen, and back.
+	const meter = bob.page.locator( '.roulette-room__meter' );
+	await expect( meter ).toHaveText( /\d+ figures, mine seen from its eyes/ );
+	await bob.page.screenshot( { path: testInfo.outputPath( 'bob-seated-eyes.png' ) } );
+	await bob.canvas.focus();
+	await bob.page.keyboard.press( 'KeyV' );
+	await expect( bob.hall ).toHaveAttribute( 'data-view', 'over' );
+	await expect( meter ).toHaveText( /\d+ figures, mine seen over the shoulder/ );
+	const size = bob.page.viewportSize();
+	await expect.poll( async () => {
+		const field = await bob.page.locator( '[data-field="straight-17"]' ).boundingBox();
+		return Boolean( field ) && field.x > 0 && field.x < size.width && field.y > 0 && field.y < size.height;
+	}, { message: 'the betting table is in the picture', timeout: 60_000 } ).toBe( true );
+	await bob.page.screenshot( { path: testInfo.outputPath( 'bob-seated-over-the-shoulder.png' ) } );
+	await bob.page.keyboard.press( 'KeyV' );
+	await expect( bob.hall ).toHaveAttribute( 'data-view', 'first' );
 	await bob.page.getByRole( 'button', { name: 'Stand up' } ).click();
 	await expect( bob.canvas ).toBeFocused();
 	await expect( seen( ana, 'bob' ) ).toHaveText( `bob_${ stamp }: walks in the hall` );
 	// Meanwhile Ana's moves (and her heartbeat every second) reach Bob over a WebRTC data channel between the two pages
 	// (the server only introduced them). The other project's players may be in the hall too: they are peers of their own.
-	const meter = bob.page.locator( '.roulette-room__meter' );
 	await expect( meter, 'a channel to Ana, and her moves over it' ).toHaveText( /p2p [1-9]\d*\/\d+ peers[^,]*, rtt [^·]+· moves p2p [1-9]\d* \/ hub \d+/, { timeout: 90_000 } );
 	testInfo.annotations.push( { type: 'meter', description: await meter.textContent() } ); // the measured round trips, for the record
 	expect( [ ...ana.errors, ...bob.errors ] ).toEqual( [] );

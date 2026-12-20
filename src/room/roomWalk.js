@@ -146,7 +146,9 @@ export function stepGait( walker, wants, seconds ) {
 export const FOLLOW = Object.freeze( { behind: 4.8, height: 2.75, pitch: -0.3, crouched: 0.6 } );
 const FIRST = Object.freeze( { forward: 0.12, crouched: 0.4 } );
 const EYES = Object.freeze( { wide: { height: 1.9, forward: 0.12, pitch: -0.72 }, upright: { height: 2.3, forward: -0.18, pitch: -0.68 } } );
-const OVER = Object.freeze( { behind: 1.05, side: 0.3, height: 2.55, pitch: -0.62 } );
+// Over the shoulder: not much higher than the head, so that the shoulder is seen beside the betting table and not
+// over it, and turned to look at the seat's terminal (`aim` in front of the stool).
+const OVER = Object.freeze( { behind: 0.75, side: 0.6, height: 2.05, pitch: -0.55, aim: 0.9 } );
 
 /**
  * Where the camera of a walker is: out = [x, y, z]. It looks where the walker looks (yaw); the crouch lowers it, and
@@ -178,7 +180,9 @@ export function seatView( seat, over, upright ) {
 	const [ fx, fz ] = seat.facing;
 	if ( over ) {
 		// To the right of one looking along (fx, fz) is (-fz, fx).
-		return { position: [ seat.x - fx * OVER.behind - fz * OVER.side, OVER.height, seat.z - fz * OVER.behind + fx * OVER.side ], yaw: seat.yaw, pitch: OVER.pitch };
+		const [ x, z ] = [ seat.x - fx * OVER.behind - fz * OVER.side, seat.z - fz * OVER.behind + fx * OVER.side ];
+		const [ toX, toZ ] = [ seat.x + fx * OVER.aim - x, seat.z + fz * OVER.aim - z ];
+		return { position: [ x, OVER.height, z ], yaw: Math.atan2( toX, -toZ ), pitch: OVER.pitch };
 	}
 	const eyes = upright ? EYES.upright : EYES.wide;
 	return { position: [ seat.x + fx * eyes.forward, eyes.height, seat.z + fz * eyes.forward ], yaw: seat.yaw, pitch: eyes.pitch };

@@ -192,8 +192,11 @@ test( 'seated, the camera is at the eyes over the stool, or (V) behind and over 
 			const over = seatView( seat, true, upright );
 			assert.ok( Math.hypot( eyes.position[ 0 ] - seat.x, eyes.position[ 2 ] - seat.z ) < 0.3, 'over the stool' );
 			assert.ok( apart( over.position ) > apart( [ seat.x, 0, seat.z ] ) + 0.5, 'behind the stool' );
-			assert.ok( over.position[ 1 ] > eyes.position[ 1 ] && over.position[ 1 ] < 3.2, 'higher, under the ceiling' );
-			assert.ok( eyes.yaw === seat.yaw && over.yaw === seat.yaw && eyes.pitch < 0 && over.pitch < 0, 'towards the table, down' );
+			assert.ok( over.position[ 1 ] > 1.7 && over.position[ 1 ] < 3.2, 'over the seated head, under the ceiling' );
+			assert.ok( eyes.yaw === seat.yaw && eyes.pitch < 0 && over.pitch < 0, 'towards the table, down' );
+			// Over the shoulder, it looks at the seat's terminal, in front of the stool.
+			const aim = Math.atan2( seat.x + seat.facing[ 0 ] * 0.9 - over.position[ 0 ], -( seat.z + seat.facing[ 1 ] * 0.9 - over.position[ 2 ] ) );
+			assert.ok( Math.abs( wrapAngle( over.yaw - aim ) ) < 1e-9 && Math.abs( wrapAngle( over.yaw - seat.yaw ) ) < 0.6, 'at the terminal, about the way the seat faces' );
 			assert.ok( isFree( over.position[ 0 ], over.position[ 2 ], 0.05 ), 'not inside a stool or a table' );
 		}
 	}
