@@ -53,6 +53,22 @@ abstract class DatabaseTestCase extends TestCase
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
     }
 
+    /** What $work writes to PHP's error log. */
+    protected function logged(callable $work): string
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'room-log');
+        $before = (string) ini_set('error_log', $file);
+        try {
+            $work();
+        } finally {
+            ini_set('error_log', $before);
+        }
+        $log = (string) file_get_contents($file);
+        unlink($file);
+
+        return $log;
+    }
+
     protected function migrator(): SqlMigrationRunner
     {
         return new SqlMigrationRunner($this->connection, dirname(__DIR__, 2) . '/migrations');

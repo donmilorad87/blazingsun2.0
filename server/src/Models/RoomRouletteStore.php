@@ -73,14 +73,14 @@ final readonly class RoomRouletteStore
         }
     }
 
-    /** @return list<array{table: string, round_no: int}> rounds without a result, oldest first */
-    public function openRounds(int $limit): array
+    /** @return list<array{id: int, table: string, round_no: int}> rounds without a result that came after round $afterId, oldest first */
+    public function openRounds(int $afterId, int $limit): array
     {
-        assert($limit > 0, 'a bounded batch');
+        assert($afterId >= 0 && $limit > 0, 'a bounded batch');
 
         return array_map(
-            static fn (array $row): array => ['table' => (string) $row['table_key'], 'round_no' => (int) $row['round_no']],
-            $this->connection->select('SELECT table_key, round_no FROM room_roulette_rounds WHERE settled_at IS NULL ORDER BY id LIMIT ?', [$limit]),
+            static fn (array $row): array => ['id' => (int) $row['id'], 'table' => (string) $row['table_key'], 'round_no' => (int) $row['round_no']],
+            $this->connection->select('SELECT id, table_key, round_no FROM room_roulette_rounds WHERE settled_at IS NULL AND id > ? ORDER BY id LIMIT ?', [$afterId, $limit]),
         );
     }
 

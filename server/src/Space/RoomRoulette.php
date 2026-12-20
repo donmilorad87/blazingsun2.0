@@ -48,8 +48,8 @@ final readonly class RoomRoulette
     public const int FORGET_BATCH = 50;
     public const int FORGET_BATCHES = 4;
 
-    /** Rounds one request settles for others at most (see settleDue()). */
-    private const int SETTLE_BATCH = 20;
+    /** Rounds of one batch of settleDue(): what one request settles for others at most. */
+    public const int SETTLE_BATCH = 20;
 
     /** The clock's constants as the pages get them, in seconds. */
     private const array CLOCK = ['bet' => RoomClock::BET_SEC, 'warning' => RoomClock::WARNING_SEC, 'lock' => RoomClock::LOCK_SEC, 'spin' => RoomClock::SPIN_SEC, 'rest' => RoomClock::REST_SEC, 'cycle' => RoomClock::CYCLE_SEC, 'shift' => RoomClock::SHIFT_SEC];
@@ -293,20 +293,33 @@ final readonly class RoomRoulette
 
     /**
      * Settles the rounds whose ball was thrown while nobody asked for the result: called by every request for the
-     * state and, every minute, by bin/room-roulette-settle.php. Returns how many it settled (a batch at most).
+     * state (one batch) and, every minute, by bin/room-roulette-settle.php (a few). Returns how many it settled.
+     * A round that cannot be settled (its transaction was undone: nothing drawn, nothing paid) is logged and stays
+     * open for the next run; the rounds behind it are settled all the same, and the batches go on past it.
      */
-    public function settleDue(): int
+    public function settleDue(int $batches = 1): int
     {
+        assert($batches > 0, 'a bounded number of batches');
         $now = ($this->nowMs)();
         $settled = 0;
-        // Oldest first; the only rounds that are not due yet are the tables' running ones, the newest.
-        foreach ($this->store->openRounds(self::SETTLE_BATCH) as $round) {
-            if ($now < RoomClock::throwMs(self::index($round['table']), $round['round_no'])) {
-                continue;
+        $afterId = 0;
+        for ($batch = 0; $batch < $batches; $batch++) {
+            // Oldest first; the only rounds that are not due yet are the tables' running ones, the newest.
+            $rounds = $this->store->openRounds($afterId, self::SETTLE_BATCH);
+            foreach ($rounds as $round) {
+                $afterId = $round['id'];
+                if ($now < RoomClock::throwMs(self::index($round['table']), $round['round_no'])) {
+                    continue;
+                }
+                try {
+                    $settled += (int) $this->settle($round['table'], $round['round_no'], $round['id'])['drawn'];
+                } catch (\Throwable $error) {
+                    // The class and place only: an SQL error's message can quote the data it was working on.
+                    error_log(sprintf('[roulette-room] round %d of %s could not be settled: %s in %s:%d', $round['round_no'], $round['table'], $error::class, $error->getFile(), $error->getLine()));
+                }
             }
-            $roundId = $this->store->roundId($round['table'], $round['round_no']);
-            if ($roundId !== null && $this->settle($round['table'], $round['round_no'], $roundId)['drawn']) {
-                $settled++;
+            if (count($rounds) < self::SETTLE_BATCH) {
+                break;
             }
         }
 

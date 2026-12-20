@@ -32,15 +32,8 @@ try {
         error_log($message);
     });
     $room = new RoomRoulette(new RoomRouletteStore($connection), new Users($connection), static fn (): int => (int) (microtime(true) * 1000), random_int(...), RouletteRoomController::teller($hub));
-    $settled = 0;
-    for ($batch = 0; $batch < MAX_BATCHES; $batch++) {
-        $now = $room->settleDue();
-        $settled += $now;
-        if ($now === 0) {
-            break;
-        }
-    }
-    echo json_encode(['settled' => $settled, 'forgotten' => $room->forgetOld()], JSON_THROW_ON_ERROR) . "\n";
+    // A round that cannot be settled is logged by RoomRoulette and does not stop the ones behind it.
+    echo json_encode(['settled' => $room->settleDue(MAX_BATCHES), 'forgotten' => $room->forgetOld()], JSON_THROW_ON_ERROR) . "\n";
 } catch (Throwable $error) {
     // The class and place only: an SQL error's message can quote the data it was working on.
     error_log(sprintf('[roulette-room] settling the due rounds or forgetting the old ones failed: %s in %s:%d', $error::class, $error->getFile(), $error->getLine()));

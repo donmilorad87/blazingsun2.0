@@ -553,6 +553,62 @@ final class RouletteRoomTest extends DatabaseTestCase
         self::assertSame(2, $this->draws);
     }
 
+    public function testARoundThatCannotBeSettledIsLoggedAndDoesNotHoldUpTheRoundsBehindIt(): void
+    {
+        // The French round's bet row no longer costs what was taken for it (a damaged row): it cannot be paid.
+        $this->seat(1, 'french', 0);
+        $this->nowMs = self::at('french', 5);
+        $this->bet('french', [self::chip('straight', ['0'])]);
+        $this->connection->execute('UPDATE room_roulette_bets SET stake = 7');
+        $this->seat(1, 'american', 0);
+        $this->nowMs = self::at('american', 50, self::ROUND + 1);
+        $this->bet('american', [self::chip('straight', ['0'])]);
+        $this->nowMs = self::at('american', 0, self::ROUND + 3);
+
+        // The round behind it is settled and paid, once; the stuck one stays open, unpaid, and is in the log.
+        $log = $this->logged(function (): void {
+            self::assertSame(1, $this->room->settleDue());
+            self::assertSame(0, $this->room->settleDue());
+        });
+        self::assertSame(2, substr_count($log, 'round ' . self::ROUND . ' of french could not be settled'), $log);
+        self::assertStringNotContainsString('american', $log);
+        self::assertSame(['french' => null, 'american' => '0'], array_column($this->connection->select('SELECT table_key, result_number FROM room_roulette_rounds'), 'result_number', 'table_key'));
+        self::assertSame(self::CREDITS - 20 + 360, $this->credits(1));
+        self::assertSame([1, 4], [$this->rows('room_roulette_winnings'), count($this->users->transactions(1, 10))], 'the welcome credits, the two bets and one winning: no credits moved for the stuck round');
+
+        // The hall stays open to everybody: the state answers, with the results that there are.
+        $state = null;
+        $this->logged(function () use (&$state): void {
+            $state = $this->call('GET', 'state');
+        });
+        self::assertSame(200, $state->status(), $state->body());
+        self::assertSame([[['round_no' => self::ROUND + 1, 'number' => '0', 'color' => 'green']], []], array_slice(array_column($state->payload()['tables'], 'results'), 0, 2));
+        self::assertSame(self::CREDITS - 20 + 360, $state->payload()['me']['credits']);
+    }
+
+    public function testMoreStuckRoundsThanOneBatchDoNotKeepTheCronFromTheRoundsBehindThem(): void
+    {
+        // A whole batch of old rounds that cannot be settled (each with a damaged bet row), and a good one after them.
+        $rounds = implode(', ', array_map(static fn (int $round): string => "('mini', $round)", range(1, RoomRoulette::SETTLE_BATCH)));
+        $this->connection->execute("INSERT INTO room_roulette_rounds (table_key, round_no) VALUES $rounds");
+        $this->connection->execute("INSERT INTO room_roulette_bets (round_id, user_id, seat, bet_type, targets_json, tokens, chip, stake, field_key) SELECT id, 2, 0, 'straight', '[\"1\"]', 1, 10, 7, 'straight||1' FROM room_roulette_rounds");
+        $this->nowMs = self::at('american', 10, 100);
+        $this->login(1);
+        $this->seat(1, 'american', 0);
+        $this->bet('american', [self::chip('straight', ['0'])]);
+        $this->nowMs = self::at('american', 0, 101);
+
+        $log = $this->logged(function (): void {
+            // A request settles one batch for the others, the cron goes on past it.
+            self::assertSame(0, $this->room->settleDue());
+            self::assertSame(1, $this->room->settleDue(2));
+            self::assertSame(0, $this->room->settleDue(2));
+        });
+        self::assertSame(3 * RoomRoulette::SETTLE_BATCH, substr_count($log, 'could not be settled'));
+        self::assertSame(self::CREDITS - 10 + 360, $this->credits(1));
+        self::assertSame([self::CREDITS, 1, RoomRoulette::SETTLE_BATCH], [$this->credits(2), $this->rows('room_roulette_winnings'), (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_rounds WHERE settled_at IS NULL')]);
+    }
+
     public function testBettingIsLimitedToSixtyRequestsAMinute(): void
     {
         $bets = ['table' => 'american', 'bets' => [self::chip('straight', ['17'], null, 1, 1)]];
