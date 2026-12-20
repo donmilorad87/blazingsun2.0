@@ -166,7 +166,7 @@ final readonly class RouletteRoomController
     }
 
     /**
-     * POST /api/roulette-room/move {x, z, dir, figure?} — where the caller is, passed on to the hall and never
+     * POST /api/roulette-room/move {x, z, dir, figure?, pose?} — where the caller is and what they do, passed on to the hall and never
      * stored; also their presence and their seat's heartbeat. The hot path: no write to the database, and the
      * session is let go before the hub is spoken to.
      */

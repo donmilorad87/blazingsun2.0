@@ -20,6 +20,11 @@ final readonly class RoomHall
 {
     public const int SEATS = 8;
     public const array FIGURES = ['male', 'female'];
+    /** What a figure does, as src/room/roomWalk.js (POSES) has it; the first when none is sent. */
+    public const array POSES = ['stand', 'run', 'crouch', 'jump'];
+    /** Metres a second no move is faster than (a run is 6.4), and the metres it may be off by (requests that bunch up). */
+    public const float MAX_PACE = 7.0;
+    public const float PACE_SLACK = 1.5;
 
     /** A seat is free again this long after its owner's last heartbeat. */
     public const int SEAT_TTL_SEC = 30;
@@ -53,7 +58,10 @@ final readonly class RoomHall
         'moves_per_sec' => self::MOVES_PER_SEC - 1, 'max_people' => self::MAX_PEOPLE,
     ];
 
-    /** Session key: [at: when the counted second began (ms), n: moves in it, seat: when the seat was renewed (s), 0 without a seat]. */
+    /**
+     * Session key: [at: when the counted second began (ms), n: moves in it, seat: when the seat was renewed (s), 0
+     * without a seat; x, z, t: where the last move that was taken put the figure, and when (ms)].
+     */
     private const string MEMORY = 'room_hall';
 
     /** @param Closure(): int $nowMs the server time, Unix milliseconds */
@@ -107,11 +115,13 @@ final readonly class RoomHall
     }
 
     /**
-     * Where the caller is now: checked against the hall's walls and the session's moves of this second, never
-     * stored. It is also the caller's presence and, every RENEW_SEC, the heartbeat of their seat.
+     * Where the caller is now and what they do: checked against the hall's walls and the session's moves of this
+     * second, and cut to what a run carries since the session's last move (the view buttons' leaps are so walked for
+     * whoever hears them through the hub); never stored in the database. It is also the caller's presence and, every
+     * RENEW_SEC, the heartbeat of their seat.
      *
      * @param User $user
-     * @param array<mixed> $input {x, z, dir, figure?}
+     * @param array<mixed> $input {x, z, dir, figure?, pose?}
      * @return array{seated: bool, event: array<string, mixed>}
      */
     public function move(array $user, array $input): array
@@ -126,12 +136,23 @@ final readonly class RoomHall
         if ($memory['n'] > self::MOVES_PER_SEC) {
             throw new HttpException(429, 'Too many moves at once.');
         }
+        $figure = self::figure($input['figure'] ?? self::FIGURES[0]);
+        $pose = $input['pose'] ?? self::POSES[0];
+        if (!in_array($pose, self::POSES, true)) {
+            throw new HttpException(422, 'Invalid pose.');
+        }
+        [$x, $z] = self::paced(
+            $memory,
+            self::within($input['x'] ?? null, self::MIN_X, self::MAX_X),
+            self::within($input['z'] ?? null, self::MIN_Z, self::MAX_Z),
+            $nowMs,
+        );
         $event = [
-            'e' => 'pos', 'id' => $user['id'], 'nick' => $user['username'], 'figure' => self::figure($input['figure'] ?? self::FIGURES[0]),
-            'x' => self::within($input['x'] ?? null, self::MIN_X, self::MAX_X),
-            'z' => self::within($input['z'] ?? null, self::MIN_Z, self::MAX_Z),
-            'dir' => self::within($input['dir'] ?? null, -self::MAX_DIR, self::MAX_DIR),
+            'e' => 'pos', 'id' => $user['id'], 'nick' => $user['username'], 'figure' => $figure, 'pose' => $pose,
+            'x' => $x, 'z' => $z, 'dir' => self::within($input['dir'] ?? null, -self::MAX_DIR, self::MAX_DIR),
         ];
+        $memory = ['x' => $x, 'z' => $z, 't' => $nowMs] + $memory;
+        $this->session->set(self::MEMORY, $memory);
         $now = intdiv($nowMs, 1000);
         // null: this session does not know yet whether its account sits (it may have sat down in an earlier one).
         if ($memory['seat'] === null || ($memory['seat'] > 0 && $now - $memory['seat'] >= self::RENEW_SEC)) {
@@ -142,17 +163,42 @@ final readonly class RoomHall
         return ['seated' => $memory['seat'] > 0, 'event' => $event];
     }
 
-    /** @return array{at: int, n: int, seat: int|null} what the session remembers of the hall */
+    /** @return array{at: int, n: int, seat: int|null, x: float|null, z: float|null, t: int} what the session remembers of the hall */
     private function memory(): array
     {
         $memory = $this->session->get(self::MEMORY);
         $memory = is_array($memory) ? $memory : [];
+        $placed = is_float($memory['x'] ?? null) && is_float($memory['z'] ?? null) && is_int($memory['t'] ?? null);
 
         return [
             'at' => is_int($memory['at'] ?? null) ? $memory['at'] : 0,
             'n' => is_int($memory['n'] ?? null) ? $memory['n'] : 0,
             'seat' => is_int($memory['seat'] ?? null) ? $memory['seat'] : null,
+            'x' => $placed ? $memory['x'] : null,
+            'z' => $placed ? $memory['z'] : null,
+            't' => $placed ? $memory['t'] : 0,
         ];
+    }
+
+    /**
+     * Where a move to x, z ends: there, or as far towards it as MAX_PACE carries since the session's last move (with
+     * PACE_SLACK). The first move of a session has nothing to be measured from and is taken where it is.
+     *
+     * @param array{x: float|null, z: float|null, t: int} $memory
+     * @return array{0: float, 1: float}
+     */
+    private static function paced(array $memory, float $x, float $z, int $nowMs): array
+    {
+        if ($memory['x'] === null || $memory['z'] === null) {
+            return [$x, $z];
+        }
+        $apart = hypot($x - $memory['x'], $z - $memory['z']);
+        $most = self::MAX_PACE * max(0, $nowMs - $memory['t']) / 1000 + self::PACE_SLACK;
+        if ($apart <= $most) {
+            return [$x, $z];
+        }
+
+        return [round($memory['x'] + ($x - $memory['x']) / $apart * $most, 2), round($memory['z'] + ($z - $memory['z']) / $apart * $most, 2)];
     }
 
     /** @param array{seat: int} $change */

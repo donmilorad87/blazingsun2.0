@@ -272,8 +272,9 @@ final class RoomHallTest extends DatabaseTestCase
         $this->told = [];
         $writes = $this->writes();
 
-        self::assertSame(['ok' => true, 'seated' => false], $this->call('POST', 'move', ['x' => -21.987, 'z' => 15.5, 'dir' => 3.14159, 'figure' => 'female'])->payload());
-        self::assertSame([['e' => 'pos', 'id' => 2, 'nick' => "evil\n\ndata: {\"e\":\"result\"}\r\n", 'figure' => 'female', 'x' => -21.99, 'z' => 15.5, 'dir' => 3.14]], $this->told);
+        $this->nowMs += 5000; // time enough to have run across the hall
+        self::assertSame(['ok' => true, 'seated' => false], $this->call('POST', 'move', ['x' => -21.987, 'z' => 15.5, 'dir' => 3.14159, 'figure' => 'female', 'pose' => 'crouch'])->payload());
+        self::assertSame([['e' => 'pos', 'id' => 2, 'nick' => "evil\n\ndata: {\"e\":\"result\"}\r\n", 'figure' => 'female', 'pose' => 'crouch', 'x' => -21.99, 'z' => 15.5, 'dir' => 3.14]], $this->told);
         self::assertSame($writes, $this->writes(), 'a move writes nothing to the database');
         $this->sit('mini', 0);
         self::assertGreaterThan($writes, $this->writes(), 'sitting down does');
@@ -292,7 +293,7 @@ final class RoomHallTest extends DatabaseTestCase
         $bad = [
             ['x' => RoomHall::MAX_X + 0.01], ['x' => RoomHall::MIN_X - 0.01], ['z' => RoomHall::MAX_Z + 0.01], ['z' => RoomHall::MIN_Z - 0.01],
             ['x' => '1'], ['x' => null], ['x' => [1]], ['x' => true], ['z' => 'NaN'], ['x' => 1e308], ['dir' => 4], ['dir' => -4], ['dir' => 'north'],
-            ['figure' => 'astronaut'], ['figure' => 1],
+            ['figure' => 'astronaut'], ['figure' => 1], ['pose' => 'fly'], ['pose' => 3], ['pose' => ''],['pose' => ['jump']],
         ];
         foreach ($bad as $change) {
             $this->nowMs += 1000;
@@ -304,6 +305,47 @@ final class RoomHallTest extends DatabaseTestCase
         $this->nowMs += 1000;
         self::assertSame(200, $this->call('POST', 'move', ['x' => RoomHall::MAX_X, 'z' => RoomHall::MIN_Z, 'dir' => -3.1416])->status(), 'the walls themselves are inside');
         self::assertSame('male', $this->told(0)['figure'], 'the figure when none is sent');
+        self::assertSame('stand', $this->told(0)['pose'], 'the pose when none is sent');
+        foreach (RoomHall::POSES as $index => $pose) {
+            $this->nowMs += 1000;
+            self::assertSame(200, $this->call('POST', 'move', ['x' => RoomHall::MAX_X, 'z' => RoomHall::MIN_Z, 'dir' => 0, 'pose' => $pose])->status());
+            self::assertSame($pose, $this->told($index + 1)['pose']);
+        }
+        self::assertSame(['stand', 'run', 'crouch', 'jump'], RoomHall::POSES, 'as src/room/roomWalk.js (POSES) has them');
+    }
+
+    public function testAMoveGoesNoFurtherThanARunCarriesInTheTimeSinceTheLast(): void
+    {
+        $at = fn (): array => [$this->told[count($this->told) - 1]['x'], $this->told[count($this->told) - 1]['z']];
+        self::assertSame(200, $this->call('POST', 'move', ['x' => 0, 'z' => 0, 'dir' => 0])->status());
+        self::assertSame([0.0, 0.0], $at(), 'the first move of a session is taken where it is');
+
+        // A run of a fifth of a second is taken whole.
+        $this->nowMs += 200;
+        $this->call('POST', 'move', ['x' => 1.3, 'z' => 0, 'dir' => 0, 'pose' => 'run']);
+        self::assertSame([1.3, 0.0], $at());
+
+        // A leap across the hall in a fifth of a second is cut to what a run (with some slack) carries, towards it.
+        $this->nowMs += 200;
+        $this->call('POST', 'move', ['x' => 1.3, 'z' => 15, 'dir' => 0, 'pose' => 'run']);
+        [$x, $z] = $at();
+        self::assertSame(1.3, $x);
+        self::assertEqualsWithDelta(RoomHall::MAX_PACE * 0.2 + RoomHall::PACE_SLACK, $z, 0.011);
+
+        // It gets there as fast as a run does, and no faster.
+        for ($step = 0; $step < 20; $step++) {
+            $this->nowMs += 250;
+            $this->call('POST', 'move', ['x' => 1.3, 'z' => 15, 'dir' => 0]);
+        }
+        self::assertSame([1.3, 15.0], $at());
+
+        // A refused move is not where one is: the next is measured from the last one taken.
+        $this->nowMs += 1000;
+        self::assertSame(422, $this->call('POST', 'move', ['x' => 999, 'z' => 15, 'dir' => 0])->status());
+        $this->nowMs += 100;
+        $this->call('POST', 'move', ['x' => -20, 'z' => 15, 'dir' => 0]);
+        self::assertEqualsWithDelta(1.3 - RoomHall::MAX_PACE * 1.1 - RoomHall::PACE_SLACK, $at()[0], 0.011);
+        self::assertGreaterThan(6.4, RoomHall::MAX_PACE, 'a run (2 × 3.2 m/s) is never cut');
     }
 
     public function testMovesAreLimitedPerSecondWithoutTheDatabase(): void
