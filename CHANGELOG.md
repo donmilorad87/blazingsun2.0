@@ -7,6 +7,9 @@ versions: [SemVer](https://semver.org/). Newest first.
 ### Security
 - Chat and Roulette Room: one page can keep only a fair share of a room's waiting connection requests, so it cannot block the others from connecting.
 - Roulette Room: the hall's peer connections have a room budget of their own, so many open chat rooms no longer keep players from connecting to each other.
+- Roulette Room: relay (TURN) credentials go only to pages that are in the hall's peer connections, and last one hour instead of four.
+### Removed
+- Roulette Room: the unused public STUN server setting; the pages connect through the relay or on the local network only.
 
 ## [1.2.26] - 2026-12-20
 ### Added

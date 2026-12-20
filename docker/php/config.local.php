@@ -38,9 +38,8 @@ return [
         'key' => getenv('OPENWEATHER_KEY') ?: '',
     ],
     // The Roulette Room's WebRTC: with TURN_SECRET in .env, the local coturn (docker compose up -d coturn) at TURN_HOST
-    // is its STUN and TURN server, and GET /api/roulette-room/ice mints one-hour credentials; without it, a public STUN server.
+    // is its TURN server, and GET /api/roulette-room/ice mints one-hour credentials; without it, the LAN only (no STUN).
     'webrtc' => getenv('TURN_SECRET') ? [
-        'stun' => ['stun:' . (getenv('TURN_HOST') ?: '192.168.0.109') . ':3478'],
         'turn_urls' => ['turn:' . (getenv('TURN_HOST') ?: '192.168.0.109') . ':3478?transport=udp', 'turn:' . (getenv('TURN_HOST') ?: '192.168.0.109') . ':3478?transport=tcp'],
         'turn_secret' => getenv('TURN_SECRET'),
     ] : [],

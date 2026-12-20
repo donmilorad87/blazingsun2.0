@@ -71,9 +71,11 @@ class FakeMesh extends EventTarget {
 /** A mesh of account 1, started against fake answers. */
 async function started( { ice = [ 200, { iceServers: [ { urls: [ 'stun:stun.test:3478' ] } ] } ], enter = 'aaaaaaaaaaaaaaaa', relay = false } = {} ) {
 	const timers = [];
+	const asked = [];
 	const signaling = {
 		left: 0,
 		enter: async () => {
+			asked.push( 'enter' );
 			if ( enter instanceof Error ) {
 				throw enter;
 			}
@@ -87,15 +89,22 @@ async function started( { ice = [ 200, { iceServers: [ { urls: [ 'stun:stun.test
 		relay,
 		Mesh: FakeMesh,
 		signaling,
-		fetch: async () => ( { ok: ice[ 0 ] < 400, status: ice[ 0 ], json: async () => ice[ 1 ] } ),
+		fetch: async () => asked.push( 'ice' ) && ( { ok: ice[ 0 ] < 400, status: ice[ 0 ], json: async () => ice[ 1 ] } ),
 		setTimeout: ( callback, ms ) => timers.push( { callback, ms } ),
 		clearTimeout: () => {},
 	} );
 	const heard = [];
 	mesh.addEventListener( 'pos', ( { detail } ) => heard.push( detail ) );
 	await mesh.start();
-	return { mesh, heard, timers, signaling, fake: FakeMesh.last };
+	return { mesh, heard, timers, signaling, asked, fake: FakeMesh.last };
 }
+
+test( 'the page enters the mesh before it asks for the ICE servers (the server gives TURN credentials only to a page in the mesh)', async () => {
+	assert.deepEqual( ( await started() ).asked, [ 'enter', 'ice' ] );
+	assert.deepEqual( ( await started( { enter: Object.assign( new Error( 'full' ), { status: 409 } ) } ) ).asked, [ 'enter' ] );
+	const refused = await started( { ice: [ 403, { error: 'Join the hall first.' } ] } );
+	assert.deepEqual( refused.fake.options.iceServers, [], 'refused: the LAN only' );
+} );
 
 test( 'the mesh starts with an unordered channel that does not resend; without a TURN server it gives out no STUN address', async () => {
 	const { fake } = await started();

@@ -8,8 +8,8 @@ use BlazingSun\Api\Http\HttpException;
 use Closure;
 
 /**
- * The ICE servers a page hands to RTCPeerConnection (the Roulette Room's peer-to-peer moves): the configured STUN
- * servers and, when a TURN server is configured, short-lived credentials for the asking account. Either an own TURN
+ * The ICE servers a page hands to RTCPeerConnection (the Roulette Room's peer-to-peer moves): when a TURN server is
+ * configured, short-lived credentials for the asking account; none otherwise (no STUN: the page reaches the LAN only). Either an own TURN
  * server that shares a secret with this one (coturn's use-auth-secret, the "TURN REST API": username
  * "<expiry>:<account id>", credential base64(HMAC-SHA1(secret, username))), which wins, or a Cloudflare Realtime TURN
  * key (https://developers.cloudflare.com/realtime/turn/generate-credentials/). The secret and the key's API token
@@ -20,8 +20,8 @@ use Closure;
 final readonly class IceServers
 {
     private const string MINT_URL = 'https://rtc.live.cloudflare.com/v1/turn/keys/%s/credentials/generate-ice-servers';
-    /** How long minted credentials work: a page that stays open longer connects to newcomers through the hub. */
-    public const int TTL_SEC = 14_400;
+    /** How long minted credentials work, as the own TURN server's: a page that stays open longer connects to newcomers through the hub. */
+    public const int TTL_SEC = 3600;
     /** How long credentials of the own TURN server work. */
     public const int SECRET_TTL_SEC = 3600;
     private const int MAX_SERVERS = 8;
@@ -30,8 +30,8 @@ final readonly class IceServers
     private const string URL_PATTERN = '~^(stun|turns?):[A-Za-z0-9.:\-\[\]?=&_]{1,200}$~';
 
     /**
-     * @param array{stun: list<string>, turn_key_id: string, turn_api_token: string, turn_urls: list<string>, turn_secret: string} $settings
-     *   Config::webrtc(): the STUN urls ([] on a LAN), the Cloudflare key ('' = none) and the own TURN server's urls and shared secret ('' = none)
+     * @param array{turn_key_id: string, turn_api_token: string, turn_urls: list<string>, turn_secret: string} $settings
+     *   Config::webrtc(): the Cloudflare key ('' = none) and the own TURN server's urls and shared secret ('' = none)
      * @param Closure(string, string, list<string>, ?string): array{status: int, body: string} $send an HTTP request (Stripe::send)
      * @param Closure(string): void $log
      * @param Closure(): int $now seconds
@@ -44,15 +44,14 @@ final readonly class IceServers
     public function servers(int $userId): array
     {
         assert($userId > 0, 'an account');
-        ['stun' => $stunUrls, 'turn_key_id' => $keyId, 'turn_api_token' => $token, 'turn_urls' => $turnUrls, 'turn_secret' => $secret] = $this->settings;
-        $stun = $stunUrls === [] ? [] : [['urls' => $stunUrls]];
+        ['turn_key_id' => $keyId, 'turn_api_token' => $token, 'turn_urls' => $turnUrls, 'turn_secret' => $secret] = $this->settings;
         if ($secret !== '' && $turnUrls !== []) {
             $username = (($this->now)() + self::SECRET_TTL_SEC) . ':' . $userId;
 
-            return [...$stun, ['urls' => $turnUrls, 'username' => $username, 'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true))]];
+            return [['urls' => $turnUrls, 'username' => $username, 'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true))]];
         }
         if ($keyId === '' || $token === '') {
-            return $stun;
+            return [];
         }
         try {
             $answer = ($this->send)(
@@ -64,14 +63,14 @@ final readonly class IceServers
         } catch (HttpException $error) {
             ($this->log)('[ice] Cloudflare TURN could not be reached: ' . $error->getMessage());
 
-            return $stun;
+            return [];
         }
         $minted = $answer['status'] === 201 || $answer['status'] === 200 ? self::valid(json_decode($answer['body'], true)) : [];
         if ($minted === []) {
             // The answer's body is not logged: it could carry credentials.
-            ($this->log)(sprintf('[ice] Cloudflare TURN gave no usable servers (HTTP %d): STUN only', $answer['status']));
+            ($this->log)(sprintf('[ice] Cloudflare TURN gave no usable servers (HTTP %d): none given', $answer['status']));
 
-            return $stun;
+            return [];
         }
 
         return $minted;

@@ -118,10 +118,16 @@ final readonly class RoomMeshController
         return new JsonResponse(200, ['ok' => true]);
     }
 
-    /** GET /api/roulette-room/ice — the ICE servers for this page's peer connections (TURN credentials only to an account). */
+    /**
+     * GET /api/roulette-room/ice — the ICE servers for this page's peer connections: TURN credentials (which cost
+     * Cloudflare's traffic) only to a page of this session that is in the hall's mesh.
+     */
     public function ice(Request $request): JsonResponse
     {
         $id = $this->account('ice');
+        if (!$this->rooms->present(self::KIND, self::HALL, $this->remembered($id))) {
+            throw new HttpException(403, 'Join the hall first.');
+        }
 
         return (new JsonResponse(200, ['iceServers' => $this->ice->servers($id)]))->withHeader('Cache-Control', 'no-store');
     }

@@ -126,11 +126,11 @@ export class RoomMesh extends EventTarget {
 		this.measuring = false;
 	}
 
-	/** Joins the hall's mesh: the ICE servers, then a peer id, then the connections. Failing, it is tried again later. */
+	/** Joins the hall's mesh: a peer id, then the ICE servers (TURN only for a page in the mesh), then the connections. Failing, it is tried again later. */
 	async start() {
 		try {
-			const { iceServers, relayOnly } = privateIce( await this.#iceServers() );
 			const selfId = await this.signaling.enter( 'hall', '', '', false );
+			const { iceServers, relayOnly } = privateIce( await this.#iceServers() );
 			if ( this.stopped ) {
 				return;
 			}

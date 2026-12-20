@@ -39,20 +39,22 @@ final class RoomMeshTest extends TestCase
 
     protected function tearDown(): void
     {
-        array_map(unlink(...), glob($this->dir . '/*') ?: []);
-        if (is_dir($this->dir)) {
-            rmdir($this->dir);
+        array_map(unlink(...), glob($this->dir . '/hall/*.json') ?: []);
+        foreach ([$this->dir . '/hall', $this->dir] as $dir) {
+            if (is_dir($dir)) {
+                rmdir($dir);
+            }
         }
     }
 
     /**
      * One browser of an account ($userId 0: logged out): its own session, the shared mesh file and throttle.
      *
-     * @param array{stun?: list<string>, turn_key_id?: string, turn_api_token?: string, turn_urls?: list<string>, turn_secret?: string} $webrtc
+     * @param array{turn_key_id?: string, turn_api_token?: string, turn_urls?: list<string>, turn_secret?: string} $webrtc
      */
     private function browser(int $userId, array $webrtc = []): Application
     {
-        $settings = [...['stun' => ['stun:stun.test:3478'], 'turn_key_id' => '', 'turn_api_token' => '', 'turn_urls' => [], 'turn_secret' => ''], ...$webrtc];
+        $settings = [...['turn_key_id' => '', 'turn_api_token' => '', 'turn_urls' => [], 'turn_secret' => ''], ...$webrtc];
         $ice = new IceServers($settings, $this->send(...), function (string $message): void {
             $this->logged[] = $message;
         }, static fn (): int => 1_800_000_000);
@@ -174,16 +176,45 @@ final class RoomMeshTest extends TestCase
             self::assertSame(200, self::get($ana, 'mesh/poll')->status());
         }
         self::assertSame(429, self::get($ana, 'mesh/poll')->status());
-        self::assertSame(200, self::get($this->browser(34), 'ice')->status(), 'another account is not held back');
+        $bob = $this->browser(34);
+        self::peer($bob);
+        self::assertSame(200, self::get($bob, 'ice')->status(), 'another account is not held back');
     }
 
-    public function testWithoutATurnKeyTheConfiguredStunServersAreGivenAndCloudflareIsNotAsked(): void
+    /**
+     * In the mesh: a page that entered the hall's mesh from this session and still polls it.
+     *
+     * @param array{turn_key_id?: string, turn_api_token?: string, turn_urls?: list<string>, turn_secret?: string} $webrtc
+     */
+    private function inMesh(int $userId, array $webrtc = []): Application
     {
-        $answer = self::get($this->browser(12), 'ice');
+        $browser = $this->browser($userId, $webrtc);
+        self::peer($browser);
+
+        return $browser;
+    }
+
+    public function testIceIsOnlyForAPageInTheHallsMeshAndCloudflareIsNotAskedForOthers(): void
+    {
+        $webrtc = ['turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token'];
+        $this->cloudflare = ['status' => 201, 'body' => '{"iceServers":[{"urls":["turn:turn.cloudflare.com:3478"],"username":"u","credential":"c"}]}'];
+        $ana = $this->browser(12, $webrtc);
+        self::assertSame(403, self::get($ana, 'ice')->status(), 'not in the mesh');
+        self::assertSame([], $this->sent);
+
+        self::peer($ana);
+        self::assertSame(200, self::get($ana, 'ice')->status());
+        self::assertSame(200, self::post($ana, 'mesh/leave')->status());
+        self::assertSame(403, self::get($ana, 'ice')->status(), 'left the mesh');
+        self::assertCount(1, $this->sent);
+    }
+
+    public function testWithoutATurnServerThereAreNoIceServersAndCloudflareIsNotAsked(): void
+    {
+        $answer = self::get($this->inMesh(12), 'ice');
         self::assertSame(200, $answer->status());
-        self::assertSame(['iceServers' => [['urls' => ['stun:stun.test:3478']]]], $answer->payload());
+        self::assertSame(['iceServers' => []], $answer->payload());
         self::assertSame('no-store', $answer->headers()['Cache-Control'] ?? null);
-        self::assertSame(['iceServers' => []], self::get($this->browser(34, ['stun' => []]), 'ice')->payload(), 'a LAN: none at all');
         self::assertSame([], $this->sent);
     }
 
@@ -194,7 +225,7 @@ final class RoomMeshTest extends TestCase
             ['urls' => ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp', 'javascript:alert(1)'], 'username' => 'user-1', 'credential' => 'cred-1', 'extra' => 'dropped'],
             ['urls' => 'https://not-ice.test'],
         ]])];
-        $answer = self::get($this->browser(12, ['turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']), 'ice');
+        $answer = self::get($this->inMesh(12, ['turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']), 'ice');
 
         self::assertSame(200, $answer->status());
         self::assertSame(['iceServers' => [
@@ -206,19 +237,19 @@ final class RoomMeshTest extends TestCase
             'method' => 'POST',
             'url' => 'https://rtc.live.cloudflare.com/v1/turn/keys/key-1/credentials/generate-ice-servers',
             'headers' => ['Authorization: Bearer secret-token', 'Content-Type: application/json'],
-            'body' => '{"ttl":' . IceServers::TTL_SEC . '}',
+            'body' => '{"ttl":3600}', // an hour, as the own TURN server's
         ]], $this->sent);
     }
 
-    public function testWhenCloudflareFailsTheStunServersAreGivenAndTheCauseIsLoggedWithoutSecrets(): void
+    public function testWhenCloudflareFailsThereAreNoIceServersAndTheCauseIsLoggedWithoutSecrets(): void
     {
-        $webrtc = ['turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token'];
-        $expected = ['iceServers' => [['urls' => ['stun:stun.test:3478']]]];
-        self::assertSame($expected, self::get($this->browser(12, $webrtc), 'ice')->payload(), 'not reached');
+        $ana = $this->inMesh(12, ['turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']);
+        $expected = ['iceServers' => []];
+        self::assertSame($expected, self::get($ana, 'ice')->payload(), 'not reached');
         $this->cloudflare = ['status' => 401, 'body' => '{"error":"secret-token is wrong"}'];
-        self::assertSame($expected, self::get($this->browser(12, $webrtc), 'ice')->payload(), 'refused');
+        self::assertSame($expected, self::get($ana, 'ice')->payload(), 'refused');
         $this->cloudflare = ['status' => 201, 'body' => 'not json'];
-        self::assertSame($expected, self::get($this->browser(12, $webrtc), 'ice')->payload(), 'garbled');
+        self::assertSame($expected, self::get($ana, 'ice')->payload(), 'garbled');
 
         self::assertCount(3, $this->logged);
         self::assertStringNotContainsString('secret-token', implode("\n", $this->logged));
@@ -227,11 +258,10 @@ final class RoomMeshTest extends TestCase
     public function testAnOwnTurnServerGetsCredentialsOfTheTurnRestApiForTheAccountAndWinsOverCloudflare(): void
     {
         $secret = 'local-shared-secret';
-        $answer = self::get($this->browser(12, ['turn_urls' => ['turn:192.168.0.9:3478?transport=udp', 'turn:192.168.0.9:3478?transport=tcp'], 'turn_secret' => $secret, 'turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']), 'ice');
+        $answer = self::get($this->inMesh(12, ['turn_urls' => ['turn:192.168.0.9:3478?transport=udp', 'turn:192.168.0.9:3478?transport=tcp'], 'turn_secret' => $secret, 'turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']), 'ice');
 
         $username = (1_800_000_000 + IceServers::SECRET_TTL_SEC) . ':12';
         self::assertSame(['iceServers' => [
-            ['urls' => ['stun:stun.test:3478']],
             // coturn checks exactly this (use-auth-secret): base64 of the HMAC-SHA1 of the username with the secret.
             ['urls' => ['turn:192.168.0.9:3478?transport=udp', 'turn:192.168.0.9:3478?transport=tcp'], 'username' => $username, 'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true))],
         ]], $answer->payload());
@@ -244,7 +274,7 @@ final class RoomMeshTest extends TestCase
     public function testMintingIsRateLimitedPerAccount(): void
     {
         $this->cloudflare = ['status' => 201, 'body' => '{"iceServers":[{"urls":["turn:turn.cloudflare.com:3478"],"username":"u","credential":"c"}]}'];
-        $ana = $this->browser(12, ['stun' => [], 'turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']);
+        $ana = $this->inMesh(12, ['turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']);
         for ($ask = 0; $ask < RoomMeshController::LIMITS['ice']; $ask++) {
             self::assertSame(200, self::get($ana, 'ice')->status());
         }

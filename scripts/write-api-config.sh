@@ -7,7 +7,7 @@
 #        [SMTP_HOST=… SMTP_PORT=… SMTP_USERNAME=… SMTP_PASSWORD=… MAIL_FROM_NAME=…] \
 #        [STRIPE_SECRET=… STRIPE_WEBHOOK_SECRET=…] [OPENWEATHER_KEY=…] [TURN_KEY_ID=… TURN_KEY_API_TOKEN=…] \
 #        scripts/write-api-config.sh <output-file>
-# TURN_KEY_*: a Cloudflare Realtime TURN key for the Roulette Room's peer-to-peer moves. Empty: STUN only.
+# TURN_KEY_*: a Cloudflare Realtime TURN key for the Roulette Room's peer-to-peer moves. Empty: no TURN, the pages connect on the LAN only.
 # OPENWEATHER_KEY: the OpenWeatherMap API key of /weather/. Empty: the page says the forecast is not set up.
 # STRIPE_*: the keys for the wallet of Blazing Sun in Space. Empty STRIPE_SECRET: the wallet takes no payments.
 # SMTP_*: the mail server for account activation e-mails (implicit TLS, port 465). Empty SMTP_HOST: e-mails are not sent.
