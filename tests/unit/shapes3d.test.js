@@ -28,14 +28,3 @@ test( 'a leant shape has its -z side up before it is turned; a point of it can b
 	assert.ok( near( through( board.matrix, [ 0, -0.4, 0 ] ), [ 5, 1, -2 ] ) );
 	assert.ok( near( board.local( [ 5, 1, -2 ] ), [ 0, -0.4, 0 ] ) );
 } );
-
-test( 'a shape turned in its own plane before it is leant: a quarter lays its +x down the slope and its +z across it', () => {
-	const flat = placement( { at: [ 0, 1, 0 ], lean: 0.3 } );
-	const turnedOnIt = placement( { at: [ 0, 1, 0 ], lean: 0.3, turn: Math.PI / 2 } );
-	assert.ok( near( through( turnedOnIt.matrix, [ 1, 0, 0 ] ), through( flat.matrix, [ 0, 0, 1 ] ) ) );
-	assert.ok( near( through( turnedOnIt.matrix, [ 0, 0, 1 ] ), through( flat.matrix, [ -1, 0, 0 ] ) ) );
-	assert.ok( near( through( turnedOnIt.matrix, [ 0, 1, 0 ] ), through( flat.matrix, [ 0, 1, 0 ] ) ), 'it lies on the same slope' );
-	assert.ok( near( turnedOnIt.local( through( turnedOnIt.matrix, [ 0.5, -2, 3 ] ) ), [ 0.5, -2, 3 ] ) );
-	// Not turned, it is placed exactly as before.
-	assert.deepEqual( placement( { at: [ 5, 1, -2 ], scale: 0.2, yaw: 1.1, lean: 0.19, turn: 0 } ).matrix, placement( { at: [ 5, 1, -2 ], scale: 0.2, yaw: 1.1, lean: 0.19 } ).matrix );
-} );

@@ -269,6 +269,15 @@ body {
 		}
 	}
 
+	// Back to the fitted betting table, while it is zoomed (RoomGame.js): under the page's bar, at its far end.
+	&__fit {
+		z-index: 3;
+		grid-row: 2;
+		grid-column: 1;
+		place-self: start end;
+		margin: 12px;
+	}
+
 	&__knob {
 		width: 48px;
 		height: 48px;
@@ -382,7 +391,7 @@ body {
 		text-align: left;
 	}
 
-	// An upright screen (a phone) needs its whole height for the betting table, which lies turned a quarter there
+	// An upright screen (a phone) needs its whole height for the betting table, which is looked at from above there
 	// (RoomGame.js): the page's bar keeps the way back as its arrow, with "Stand up" at its other end and the
 	// round's line between them (.room-terminal__round); the rest is read out only (the terminal's bar shows the
 	// coins) or waits until one stands up (the figure).

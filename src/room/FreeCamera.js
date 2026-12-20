@@ -1,6 +1,7 @@
 // The free camera of the hall of roulettes: it walks level with the floor where it looks, rises and sinks, turns,
 // and flies to a view (a table, the whole hall). Yaw 0 looks along -z, a quarter turn right along +x; pitch up is positive.
 import { HALL } from './roomData.js';
+import { PictureZoom } from './roomZoom.js';
 
 const WALK_SPEED = 5; // metres a second
 const TURN_SPEED = 1.6; // radians a second
@@ -22,6 +23,7 @@ export class FreeCamera {
 		this.pitch = -0.2;
 		this.goal = null; // the view it is flying to
 		this.matrix = new Float32Array( 16 ); // written anew by viewProjection(): nothing is allocated while drawing
+		this.zoom = new PictureZoom(); // the picture looked at closer (a seat's betting table): drawn and pointed through
 	}
 
 	/**
@@ -132,14 +134,20 @@ export class FreeCamera {
 		this.#column( 4, aspect, 0, uy, by, 0 );
 		this.#column( 8, aspect, rz, uz, bz, 0 );
 		this.#column( 12, aspect, -( rx * ex + rz * ez ), -( ux * ex + uy * ey + uz * ez ), -( bx * ex + by * ey + bz * ez ), 1 );
+		const { scale, x, y } = this.zoom; // shown at scale * x + zoom.x: the depth (w) carries the shift
+		for ( let at = 0; at < 16; at += 4 ) {
+			this.matrix[ at ] = scale * this.matrix[ at ] + x * this.matrix[ at + 3 ];
+			this.matrix[ at + 1 ] = scale * this.matrix[ at + 1 ] + y * this.matrix[ at + 3 ];
+		}
 		return this.matrix;
 	}
 
 	/**
 	 * The way from the camera through a point of the picture, in the hall: x and y from -1 to 1 (left to right, bottom
-	 * to top), as viewProjection( aspect ) puts it there. Not of length 1.
+	 * to top), as viewProjection( aspect ) puts it there, zoomed. Not of length 1.
 	 */
-	ray( x, y, aspect ) {
+	ray( shownX, shownY, aspect ) {
+		const [ x, y ] = this.zoom.unzoom( shownX, shownY );
 		const tan = Math.tan( FreeCamera.FOV / 2 );
 		const [ cosYaw, sinYaw, cosPitch, sinPitch ] = [ Math.cos( this.yaw ), Math.sin( this.yaw ), Math.cos( this.pitch ), Math.sin( this.pitch ) ];
 		const [ across, upwards ] = [ x * tan * aspect, y * tan ];
@@ -158,7 +166,8 @@ export class FreeCamera {
 	sees( [ x, y, z ], radius ) {
 		const at = ( row ) => this.matrix[ row ] * x + this.matrix[ 4 + row ] * y + this.matrix[ 8 + row ] * z + this.matrix[ 12 + row ];
 		const depth = at( 3 );
-		const reach = radius * ( 1 + 1 / Math.tan( FreeCamera.FOV / 2 ) ); // the ball's width in the picture's measure, at most
+		const { scale, x: zoomX, y: zoomY } = this.zoom;
+		const reach = radius * ( 1 + scale / Math.tan( FreeCamera.FOV / 2 ) + Math.max( Math.abs( zoomX ), Math.abs( zoomY ) ) ); // the ball's width in the picture's measure, at most
 		return depth > -radius && Math.abs( at( 0 ) ) <= depth + reach && Math.abs( at( 1 ) ) <= depth + reach;
 	}
 

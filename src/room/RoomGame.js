@@ -23,9 +23,11 @@ const RESULT_TRIES = 6; // GET result right at the throw can be a moment early b
 const RESULT_RETRY_MS = 500;
 const NOTE_MS = 10_000; // how long the note about one's bets stays after standing up
 const HISTORY = 10;
-const CLICK_PX = 6; // a press that moved further than this looked round, and bet nothing
 const OVER_BARS_PX = 36; // the betting table ends this far over the bars: a line of the bars that comes later has room
 const UNDER_BAR_PX = 8; // on an upright screen it begins this far under the page's bar
+const WHEEL_ZOOM = 0.0015; // the zoom grows e^(this) times with every pixel the mouse wheel turns
+const LINE_PX = 16; // a wheel that counts in lines: a line's pixels
+const DOUBLE_TAP_MS = 350; // a second tap off the fields this soon after one brings the fitted table back
 const FINGER_PX = 13; // a finger this near a number's middle means the number: 24 px across, whatever lies round it, and a pixel for where the picture and its buttons round
 // The parts of the layout in the order they are read; the zeros, the numbers and the fields between them share the table.
 const GROUPS = [ 'zones', [ 'zeros', 'numbers', 'inside' ], 'columns', 'dozens', 'chances' ];
@@ -52,7 +54,7 @@ export class RoomGame {
 		this.id = id;
 		this.link = app.player.link;
 		const find = ( name ) => app.root.querySelector( `[data-${ name }]` );
-		this.parts = { terminal: find( 'room-terminal' ), title: find( 'terminal-title' ), round: find( 'terminal-round' ), say: find( 'terminal-say' ), board: find( 'terminal-board' ), note: find( 'room-note' ), credits: find( 'room-credits' ) };
+		this.parts = { terminal: find( 'room-terminal' ), title: find( 'terminal-title' ), round: find( 'terminal-round' ), say: find( 'terminal-say' ), board: find( 'terminal-board' ), fit: find( 'terminal-fit' ), note: find( 'room-note' ), credits: find( 'room-credits' ) };
 		if ( Object.values( this.parts ).includes( null ) ) {
 			throw new Error( 'the hall\'s page is missing a part of the betting terminal' );
 		}
@@ -188,7 +190,9 @@ export class RoomGame {
 		parts.board.addEventListener( 'click', ( event ) => this.#place( event.target.closest( 'button[data-field]' ) ), { signal } );
 		parts.board.addEventListener( 'keydown', ( event ) => this.#step( event ), { signal } );
 		// The field with the keyboard's focus is lit on the table, as the one under the pointer is.
-		parts.board.addEventListener( 'focusin', ( event ) => this.roulette?.pointAt( event.target.dataset?.field ?? null ), { signal } );
+		parts.board.addEventListener( 'focusin', ( event ) => this.#focused( event.target.dataset?.field ?? null ), { signal } );
+		parts.board.addEventListener( 'scroll', () => parts.board.scrollTo( 0, 0 ), { signal } ); // a focused field off the picture would scroll it
+		parts.fit.addEventListener( 'click', () => this.app.camera.zoom.reset(), { signal } );
 		parts.board.addEventListener( 'focusout', () => this.roulette?.pointAt( null ), { signal } );
 		this.#listenToPicture( signal );
 		parts.terminal.addEventListener( 'keydown', ( event ) => {
@@ -198,28 +202,90 @@ export class RoomGame {
 		}, { signal } );
 	}
 
-	/** The pointer on the hall's picture: over the betting table it lights a field, and a click puts a chip on it. */
+	/**
+	 * The pointer on the hall's picture: over the betting table it lights a field, and a click or a tap puts a chip on
+	 * it. Seated, the mouse wheel and two fingers zoom the picture, one finger drags it while it is zoomed (the camera's
+	 * zoom, roomZoom.js); a drag or a pinch never bets, and a double tap off the fields brings the fitted table back.
+	 */
 	#listenToPicture( signal ) {
-		const { canvas } = this.app;
-		let pressed = null;
+		const { canvas, camera } = this.app;
+		const { zoom } = camera;
+		let finger = false;
+		let lastTap = { ms: -Infinity, x: 0, y: 0 };
+		const at = ( event ) => {
+			const box = canvas.getBoundingClientRect();
+			Object.assign( zoom, { width: box.width || 1, height: box.height || 1 } );
+			return [ event.clientX - box.left, event.clientY - box.top ];
+		};
 		canvas.addEventListener( 'pointerdown', ( event ) => {
-			pressed = { x: event.clientX, y: event.clientY, finger: event.pointerType === 'touch' };
+			finger = event.pointerType === 'touch';
+			if ( this.roulette ) {
+				zoom.press( event.pointerId, ...at( event ) );
+			}
 		}, { signal } );
 		canvas.addEventListener( 'pointermove', ( event ) => {
-			if ( this.roulette && event.pointerType === 'mouse' && event.buttons === 0 ) {
+			if ( this.roulette && zoom.drag( event.pointerId, ...at( event ) ) ) {
+				this.roulette.pointAt( null );
+			} else if ( this.roulette && event.pointerType === 'mouse' && event.buttons === 0 ) {
 				const key = this.#fieldUnder( event );
 				this.roulette.pointAt( key );
 				canvas.style.cursor = key === null ? '' : 'pointer';
 			}
 		}, { signal } );
+		for ( const end of [ 'pointerup', 'pointercancel' ] ) {
+			canvas.addEventListener( end, ( event ) => zoom.release( event.pointerId ), { signal } );
+		}
 		canvas.addEventListener( 'pointerleave', () => this.roulette?.pointAt( null ), { signal } );
+		canvas.addEventListener( 'wheel', ( event ) => {
+			if ( ! this.roulette || ( ! zoom.zoomed && this.#pointUnder( event ) === null ) ) {
+				return; // the table's own: beside it the wheel is the page's (which does not scroll)
+			}
+			event.preventDefault(); // neither the page nor (with Ctrl, or a touchpad's pinch) the browser zooms
+			zoom.zoomAt( ...at( event ), Math.exp( -event.deltaY * ( event.deltaMode === 1 ? LINE_PX : 1 ) * WHEEL_ZOOM ) );
+		}, { signal, passive: false } );
 		canvas.addEventListener( 'click', ( event ) => {
-			const moved = pressed ? Math.hypot( event.clientX - pressed.x, event.clientY - pressed.y ) : 0;
-			const key = this.roulette && moved <= CLICK_PX ? this.#fieldUnder( event, pressed?.finger ) : null;
+			if ( ! this.roulette || ! zoom.tapped ) {
+				return;
+			}
+			const key = this.#fieldUnder( event, finger );
 			if ( key !== null ) {
 				this.#place( this.table?.buttons.get( key )?.button ?? null );
+				return;
 			}
+			const tap = { ms: event.timeStamp, x: event.clientX, y: event.clientY };
+			if ( tap.ms - lastTap.ms < DOUBLE_TAP_MS && Math.hypot( tap.x - lastTap.x, tap.y - lastTap.y ) < FINGER_PX * 2 ) {
+				zoom.reset();
+				tap.ms = -Infinity;
+			}
+			lastTap = tap;
 		}, { signal } );
+	}
+
+	/**
+	 * The point of the betting table (RoomRoulette.boardPoint) under a pointer's event, through the zoom of the
+	 * picture (FreeCamera.ray); null beside the table.
+	 */
+	#pointUnder( event ) {
+		const { app, roulette } = this;
+		const box = app.canvas.getBoundingClientRect();
+		if ( ! box.width || ! box.height ) {
+			return null;
+		}
+		const ray = app.camera.ray( ( event.clientX - box.left ) / box.width * 2 - 1, 1 - ( event.clientY - box.top ) / box.height * 2, box.width / box.height );
+		return roulette.boardPoint( app.camera.position, ray );
+	}
+
+	/**
+	 * A field has the keyboard's focus: it is lit on the table. One that the zoom keeps off the screen brings the
+	 * fitted table back, where every field is in the screen.
+	 */
+	#focused( key ) {
+		const { canvas, camera } = this.app;
+		const at = key === null ? null : this.table?.buttons.get( key )?.at;
+		if ( camera.zoom.zoomed && ( ! at || at[ 0 ] < 0 || at[ 1 ] < 0 || at[ 0 ] > canvas.clientWidth || at[ 1 ] > canvas.clientHeight ) ) {
+			camera.zoom.reset();
+		}
+		this.roulette?.pointAt( key );
 	}
 
 	/**
@@ -227,28 +293,23 @@ export class RoomGame {
 	 * than the borders between the numbers, which are bets of their own: near a number's middle it means the number.
 	 */
 	#fieldUnder( event, finger = false ) {
-		const { app, roulette } = this;
-		const box = app.canvas.getBoundingClientRect();
-		if ( ! box.width || ! box.height ) {
-			return null;
-		}
+		const box = this.app.canvas.getBoundingClientRect();
 		for ( const [ key, { at } ] of finger ? this.table?.buttons ?? [] : [] ) {
 			if ( at && key.startsWith( 'straight-' ) && Math.hypot( event.clientX - box.left - at[ 0 ], event.clientY - box.top - at[ 1 ] ) <= FINGER_PX ) {
 				return key;
 			}
 		}
-		const ray = app.camera.ray( ( event.clientX - box.left ) / box.width * 2 - 1, 1 - ( event.clientY - box.top ) / box.height * 2, box.width / box.height );
-		const point = roulette.boardPoint( app.camera.position, ray );
-		return point ? roulette.fieldAt( point.x, point.y ) : null;
+		const point = this.#pointUnder( event );
+		return point ? this.roulette.fieldAt( point.x, point.y ) : null;
 	}
 
 	/**
 	 * The seat's view shows the whole betting table over the bars, whatever the window's shape, so that every field
 	 * can be clicked. A wide window looks down so far that the table's near edge lies just over the bars. An upright
-	 * one (a phone) is too narrow for the table across it with fields a finger hits: there it lies turned a quarter,
-	 * and the view is square down on it, from under the page's bar to over the bars, while bets are taken, and on the
-	 * wheel while the ball rolls. Done when one sits down, when the window or the bars change and when the bets open
-	 * or close.
+	 * one (a phone) is narrower than the table: there the view is square down on it, its whole breadth in the screen
+	 * between the page's bar and the bars, while bets are taken, and on the wheel while the ball rolls; the wheel and
+	 * two fingers zoom it closer (roomZoom.js). Done when one sits down, when the window or the bars change and when
+	 * the bets open or close; the zoom goes back to the fit then.
 	 */
 	#fitView() {
 		const { app, roulette, parts } = this;
@@ -257,17 +318,13 @@ export class RoomGame {
 		const upright = box.width < box.height;
 		const down = upright && this.#open();
 		const barsTop = parts.terminal.getBoundingClientRect().top; // (the bars grow when a line of theirs wraps)
-		const fitted = `${ box.width }x${ box.height } ${ Math.round( barsTop ) }${ down ? ' down' : '' }`;
+		const fitted = `${ upright ? 'upright ' : '' }${ box.width }x${ box.height } ${ Math.round( barsTop ) }${ down ? ' down' : '' }`;
 		if ( ! roulette || ! box.height || fitted === this.fitted ) {
 			return;
 		}
+		const wasUpright = this.fitted.startsWith( 'upright' );
 		this.fitted = fitted;
-		const wasTurned = roulette.turned;
-		if ( upright !== wasTurned ) {
-			roulette.sitAt( this.seatNo, upright ); // laid anew, empty
-			this.shown = '';
-			this.#render();
-		}
+		camera.zoom.reset();
 		const height = ( y ) => 1 - 2 * ( y - box.top ) / box.height; // of a line of the window in the picture: -1 to 1
 		const bars = height( barsTop - OVER_BARS_PX );
 		const go = ( view ) => ( app.calm ? camera.place( view ) : camera.flyTo( view ) );
@@ -280,13 +337,13 @@ export class RoomGame {
 		// Where the edge is in the view the camera has, or flies to; the camera is put back as it was.
 		const here = { position: [ ...camera.position ], yaw: camera.yaw, pitch: camera.pitch };
 		const flying = camera.goal;
-		const view = wasTurned ? this.eyes : flying ?? here; // (the window was upright until now: from the seat's own view)
+		const view = wasUpright ? this.eyes : flying ?? here; // (the window was upright until now: from the seat's own view)
 		camera.place( view );
 		const edge = roulette.shownAt( roulette.edges[ 1 ], camera.viewProjection( box.width / box.height ) );
 		camera.place( here );
 		const tan = Math.tan( FreeCamera.FOV / 2 );
 		const pitch = edge ? view.pitch - ( Math.atan( -edge.y * tan ) - Math.atan( -bars * tan ) ) : view.pitch;
-		if ( flying || wasTurned ) {
+		if ( flying || wasUpright ) {
 			go( { ...view, pitch } );
 		} else {
 			camera.place( { ...view, pitch } );
@@ -304,11 +361,13 @@ export class RoomGame {
 		}
 		this.#fitView();
 		const { camera, canvas } = app;
-		const laid = [ ...camera.position, camera.yaw, camera.pitch, canvas.clientWidth, canvas.clientHeight ].map( ( value ) => value.toFixed( 3 ) ).join();
+		const { zoom } = camera;
+		const laid = [ ...camera.position, camera.yaw, camera.pitch, canvas.clientWidth, canvas.clientHeight, zoom.scale, zoom.x, zoom.y ].map( ( value ) => value.toFixed( 3 ) ).join();
 		if ( laid === this.laid ) {
 			return;
 		}
 		this.laid = laid;
+		this.parts.fit.hidden = ! zoom.zoomed;
 		const matrix = camera.viewProjection( canvas.clientWidth / Math.max( 1, canvas.clientHeight ) );
 		// The round's line stands over the table's far edge.
 		const far = roulette.shownAt( roulette.edges[ 0 ], matrix );
@@ -510,7 +569,7 @@ export class RoomGame {
 		if ( ! roulette?.ready ) {
 			return;
 		}
-		roulette.sitAt( this.seatNo, app.canvas.clientWidth < app.canvas.clientHeight );
+		roulette.sitAt( this.seatNo );
 		Object.assign( this, { roulette, laid: '', shown: '', fitted: '' } );
 		const fields = boardFields( place.wheel, app.tableWheels[ place.wheel ], roulette.sectors() );
 		const unseen = fields.filter( ( field ) => ! roulette.fields.has( field.key ) );
@@ -575,6 +634,8 @@ export class RoomGame {
 		this.roulette?.pointAt( null );
 		this.roulette?.sitAt( null );
 		this.roulette = null;
+		app.camera.zoom.reset();
+		parts.fit.hidden = true;
 		app.canvas.style.cursor = '';
 		this.hallCredits = this.table?.bets.credits ?? this.hallCredits;
 		this.seat = null;

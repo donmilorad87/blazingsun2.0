@@ -270,8 +270,8 @@ export class RoomApp {
 		canvas.addEventListener( 'pointermove', ( event ) => {
 			if ( taken() || ( event.pointerType === 'mouse' && ! this.root.hasAttribute( 'data-seated' ) ) ) {
 				camera.lookBy( event.movementX * LOOK, -event.movementY * LOOK ); // the view follows the mouse
-			} else if ( event.pointerId === dragged ) {
-				camera.lookBy( -event.movementX * LOOK, event.movementY * LOOK ); // the hall is pulled along
+			} else if ( event.pointerId === dragged && ! camera.zoom.holds ) {
+				camera.lookBy( -event.movementX * LOOK, event.movementY * LOOK ); // the hall is pulled along (a zoomed one is dragged: RoomGame)
 			}
 		}, { signal } );
 		this.root.addEventListener( 'roulette-room:seated', () => taken() && document.exitPointerLock(), { signal } );

@@ -115,3 +115,30 @@ test( 'a view square down on a leaning table: its far and near edges where they 
 	assert.ok( near( Math.abs( shown( 0.15, [ 3, 1, 0.2 ] )[ 0 ] ), 0.96 ) );
 	assert.ok( near( ( shown( 0.15, far )[ 1 ] + shown( 0.15, close )[ 1 ] ) / 2, 0.2 ) && shown( 0.15, far )[ 1 ] < 0.7 );
 } );
+
+test( 'a zoomed picture: a point is drawn where the zoom shows it, the ray through that place finds it, and it is still seen', () => {
+	const camera = new FreeCamera();
+	camera.place( { position: [ 1, 2, 3 ], yaw: 0.4, pitch: -0.6 } );
+	const aspect = 0.5;
+	const point = [ 1.6, 1.1, 1.2 ];
+	const shown = () => {
+		const matrix = camera.viewProjection( aspect );
+		const at = ( row ) => matrix[ row ] * point[ 0 ] + matrix[ 4 + row ] * point[ 1 ] + matrix[ 8 + row ] * point[ 2 ] + matrix[ 12 + row ];
+		return [ at( 0 ) / at( 3 ), at( 1 ) / at( 3 ) ];
+	};
+	const fit = shown();
+	Object.assign( camera.zoom, { width: 200, height: 400 } );
+	camera.zoom.zoomAt( 50, 300, 2.5 );
+	const [ x, y ] = shown();
+	assert.ok( near( x, 2.5 * fit[ 0 ] + camera.zoom.x ) && near( y, 2.5 * fit[ 1 ] + camera.zoom.y ), 'drawn through the zoom' );
+	// The ray through where it is shown passes through it: a click there is a click on it.
+	const ray = camera.ray( x, y, aspect );
+	const to = point.map( ( value, axis ) => value - camera.position[ axis ] );
+	const along = ( to[ 0 ] * ray[ 0 ] + to[ 1 ] * ray[ 1 ] + to[ 2 ] * ray[ 2 ] ) / ( ray[ 0 ] ** 2 + ray[ 1 ] ** 2 + ray[ 2 ] ** 2 );
+	assert.ok( to.every( ( value, axis ) => near( value, ray[ axis ] * along, 1e-5 ) ), 'the ray finds it' );
+	if ( Math.abs( x ) <= 1 && Math.abs( y ) <= 1 ) {
+		assert.equal( camera.sees( point, 0.01 ), true );
+	}
+	camera.zoom.reset();
+	assert.ok( near( shown()[ 0 ], fit[ 0 ] ) );
+} );
