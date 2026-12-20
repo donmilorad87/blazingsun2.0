@@ -116,6 +116,15 @@ test.afterEach( async () => {
 	} ) );
 } );
 
+/** The table's bets are open for at least `needMs` more on the page's terminal: if not in this round, in the next. */
+async function betsOpenFor( page, terminal, tableKey, needMs ) {
+	const now = await ( await page.request.get( '/api/roulette-room/state' ) ).json();
+	if ( now.tables.find( ( { key } ) => key === tableKey ).throw_ms - now.now_ms < needMs ) {
+		await expect( terminal ).toHaveAttribute( 'data-phase', 'result', { timeout: 120_000 } );
+	}
+	await expect( terminal ).toHaveAttribute( 'data-phase', 'betting', { timeout: 20_000 } );
+}
+
 /** A new, activated, logged-in account in its own browser, in the hall: its page and what went wrong on it. */
 async function player( browser, username, options = {} ) {
 	const context = await browser.newContext( options );
@@ -256,6 +265,7 @@ test( 'on a touch screen the stick walks the figure, and a seat\'s terminal fits
 	// They are called by what they are, and the arrow keys go from one to the next.
 	await expect( spot( 'split-8-11' ) ).toHaveAccessibleName( 'Split 8 and 11' );
 	await expect( spot( 'street-7-8-9' ) ).toHaveAccessibleName( 'Street 7, 8 and 9' );
+	await betsOpenFor( page, terminal, 'french', 30_000 ); // a locked board takes no focus (it failed so on CI)
 	await spot( 'split-8-11' ).focus();
 	await page.keyboard.press( 'ArrowRight' );
 	await expect( spot( 'corner-8-9-11-12' ) ).toBeFocused();
@@ -367,13 +377,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	// The first round is watched to its end, and little is asked of the pages while its bets are open (a page drawn
 	// in software answers slowly): only the chips it is played with. Should sitting down have taken most of the round,
 	// it is the next one.
-	const openFor = async ( { terminal }, needMs ) => {
-		const now = await hallState( ana );
-		if ( now.tables.find( ( { key } ) => key === table.key ).throw_ms - now.now_ms < needMs ) {
-			await expect( terminal ).toHaveAttribute( 'data-phase', 'result', { timeout: 120_000 } );
-		}
-		await expect( terminal ).toHaveAttribute( 'data-phase', 'betting', { timeout: 20_000 } );
-	};
+	const openFor = ( { terminal }, needMs ) => betsOpenFor( ana.page, terminal, table.key, needMs );
 	await openFor( hers, 80_000 );
 	// Ana puts two chips of 10 on the 7 with the keyboard, Bob a chip of 5 on red and one on black.
 	await hers.field( 'straight-7' ).focus();
