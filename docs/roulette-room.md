@@ -203,9 +203,14 @@ Without a seat they cannot be cleared any more (`bets/clear` answers 403), and t
 
 ### `POST move`
 
-Body `{"x": 1.25, "z": -3.5, "dir": 1.57, "figure": "female"}`: where the caller's figure stands (metres, within
-`hall`) and where it looks (radians, −π to π); `figure` is optional (`male` when missing). Nothing is stored: the
-position is checked, rounded to the centimetre and told to the hall as `pos`. Answer `{"ok": true, "seated": true}`;
+Body `{"x": 1.25, "z": -3.5, "dir": 1.57, "figure": "female", "pose": "run"}`: where the caller's figure stands
+(metres, within `hall`), where it looks (radians, −π to π) and what it does: `pose` is `stand`, `run`, `crouch` or
+`jump` (`RoomHall::POSES`, as `src/room/roomWalk.js` has them; a page plays a jump's arc itself, the height is never
+sent). `figure` and `pose` are optional (`male`, `stand` when missing). Nothing is stored in the database: the
+position is checked, rounded to the centimetre and told to the hall as `pos`. **A move goes no further than a run
+carries**: from the session's last move it is cut to `MAX_PACE` (7 m/s; a run is 6.4) times the time since, plus
+`PACE_SLACK` (1.5 m, for requests that bunch up on the way), towards where it was sent. So the leap of a view's button
+is seen through the hub as a run there; the first move of a session is taken where it is. Answer `{"ok": true, "seated": true}`;
 `seated: false` tells a page that thought it sat that its seat is gone.
 
 A page sends it while its figure moves, at most 5 times a second, and **every 5 seconds when it stands or sits
@@ -214,7 +219,7 @@ written once in 10 s, however many moves come; nothing else is written).
 
 | status | when |
 |---|---|
-| 422 | `Invalid position.` — a coordinate that is not a number or lies outside the hall, a `dir` beyond ±3.15; `Invalid figure.` |
+| 422 | `Invalid position.` — a coordinate that is not a number or lies outside the hall, a `dir` beyond ±3.15; `Invalid figure.`; `Invalid pose.` |
 | 429 | more than 6 moves within a second in this session (refused and bad moves count) — the move is dropped, send the next one |
 
 A position can only ever be the sender's own: the event carries the id and name of the session's account.
@@ -260,7 +265,8 @@ All of them need the login (401) and are limited per account and minute (429): `
 120, `ice` 10 (`RoomMeshController::LIMITS`). A page may have at most 20 offers or answers waiting for the others
 (`ChatRooms::MAX_PEERS`), the hall 100 in all, and the hall's mesh has a room budget of its own, apart from the chat's.
 
-**A move over a channel** is `["m", seq, x, z, dir, figure]` (`figure`: the index in `male, female`). A page takes
+**A move over a channel** is `["m", seq, x, z, dir, figure, pose]` (`figure`: the index in `male, female`; `pose`:
+the index in `stand, run, crouch, jump`). A pose change is sent at once (within 50 ms), like a step. A page takes
 it only from a channel it opened with a listed peer, and moves **the account the server named for that peer** with
 it, whatever the move says; it keeps the move inside the hall's floor and `dir` within ±3.15, takes at most 30 a
 second from one peer (more are dropped) and only a `seq` higher than the last one of that peer (the channel is
@@ -325,7 +331,7 @@ carries credits, a stake or a balance.
 | `bets` | a seat placed chips (only the new ones) | `{"e":"bets","table":"american","seat":3,"id":12,"round_no":670001,"bets":[{"type":"straight","value":null,"targets":["17"],"tokens":1,"chip":10}]}` |
 | `clear` | a seat took all of its chips of the round back | `{"e":"clear","table":"american","seat":3,"id":12,"round_no":670001}` |
 | `result` | a round's number was drawn (once per round, by whoever asked first or by the cron) | `{"e":"result","table":"american","round_no":670001,"number":"17","color":"black"}` |
-| `pos` | somebody sent `move` | `{"e":"pos","id":12,"nick":"player_one","figure":"male","x":1.25,"z":-3.5,"dir":1.57}` |
+| `pos` | somebody sent `move` | `{"e":"pos","id":12,"nick":"player_one","figure":"male","pose":"stand","x":1.25,"z":-3.5,"dir":1.57}` |
 
 - `bets` of one request arrive as one event or, when they are many, as several in a row (each within the hub's
   2000 bytes); a page adds them to the seat's chips of that `round_no` and drops chips of an older round.

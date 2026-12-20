@@ -168,7 +168,8 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await ana.page.keyboard.down( 'KeyW' );
 	await expect.poll( async () => ( await place() )[ 1 ], { message: 'Ana, as Bob sees her, walks away from the entrance' } ).toBeLessThan( startZ - 0.5 );
 	await ana.page.keyboard.up( 'KeyW' );
-	// A key with Ctrl is the browser's, not a step, and neither is a key typed while another control has the focus.
+	// A key with Alt is the browser's, not a step (Ctrl crouches: tested below), and neither is a key typed while
+	// another control has the focus.
 	// First her last steps reach Bob (a busy test server answers one request at a time, so a step can be seconds
 	// late): where he sees her comes to rest.
 	let stoppedZ = NaN;
@@ -177,7 +178,7 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 		[ , stoppedZ ] = await place();
 		return stoppedZ === before;
 	}, { intervals: [ 5000 ], timeout: 60_000 } ).toBe( true );
-	await ana.page.keyboard.press( 'Control+ArrowUp' );
+	await ana.page.keyboard.press( 'Alt+ArrowUp' );
 	await ana.page.getByLabel( 'Woman' ).focus();
 	await ana.page.keyboard.press( 'KeyW' );
 	await bob.page.waitForTimeout( 1500 );
@@ -194,6 +195,28 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 		await expect.poll( async () => Math.abs( ( await place() )[ 0 ] - straightX ), { message: 'Ana, turned by the mouse, walks to the side' } ).toBeGreaterThan( 0.3 );
 		await ana.page.keyboard.up( 'KeyW' );
 	}
+
+	// Ana crouches (C, and again C stands her up; Ctrl held as well) and jumps (Space): Bob sees her figure do it.
+	const pose = seen( bob, 'ana' );
+	await ana.canvas.focus();
+	await ana.page.keyboard.press( 'KeyC' );
+	await expect( pose ).toHaveAttribute( 'data-pose', 'crouch' );
+	await ana.page.screenshot( { path: testInfo.outputPath( 'ana-crouched.png' ) } );
+	await bob.page.screenshot( { path: testInfo.outputPath( 'bob-sees-ana-crouched.png' ) } );
+	await ana.page.keyboard.press( 'KeyC' );
+	await expect( pose ).toHaveAttribute( 'data-pose', 'stand' );
+	await ana.page.keyboard.down( 'Control' );
+	await expect( pose ).toHaveAttribute( 'data-pose', 'crouch' );
+	await ana.page.keyboard.up( 'Control' );
+	await expect( pose ).toHaveAttribute( 'data-pose', 'stand' );
+	// A jump is over in 0.6 s: she jumps on until Bob has seen one.
+	await expect.poll( async () => {
+		await ana.page.keyboard.press( 'Space' );
+		await bob.page.waitForTimeout( 150 );
+		return pose.getAttribute( 'data-pose' );
+	}, { intervals: [ 250 ], timeout: 60_000, message: 'Bob sees Ana jump' } ).toBe( 'jump' );
+	await bob.page.screenshot( { path: testInfo.outputPath( 'bob-sees-ana-jump.png' ) } );
+	await expect( pose ).toHaveAttribute( 'data-pose', 'stand' );
 
 	// Ana goes to the French table and sits down with E; the page tells whoever builds on the seat.
 	await ana.page.evaluate( () => document.querySelector( '[data-roulette-room]' ).addEventListener( 'roulette-room:seated', ( { detail } ) => {
@@ -258,6 +281,15 @@ test( 'on a touch screen the stick walks the figure, and a seat\'s betting table
 	await page.mouse.down();
 	await expect.poll( async () => ( await told() ).z, { message: 'the figure walks into the hall' } ).toBeLessThan( start.z - 0.5 );
 	await page.mouse.up();
+	// The Crouch button crouches until it is pressed again, and the server is told so; Jump is there beside it.
+	const crouch = page.getByRole( 'button', { name: 'Crouch' } );
+	await expect( page.getByRole( 'button', { name: 'Jump' } ) ).toBeVisible();
+	await crouch.tap();
+	await expect( crouch ).toHaveAttribute( 'aria-pressed', 'true' );
+	await expect.poll( async () => ( await told() ).pose, { message: 'the figure crouches' } ).toBe( 'crouch' );
+	await crouch.tap();
+	await expect( crouch ).toHaveAttribute( 'aria-pressed', 'false' );
+	await expect.poll( async () => ( await told() ).pose, { message: 'and stands up again' } ).toBe( 'stand' );
 	// Nothing wider than the window, with the player's controls in it.
 	expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
 	// Seated (the server seats the account; the page learns it from the state), the bars take the stick's place and

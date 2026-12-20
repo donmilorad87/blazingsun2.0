@@ -4,6 +4,10 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Added
+- Roulette Room: Space jumps, holding Shift runs (about twice as fast), and holding Ctrl or pressing C crouches (C again stands up; Ctrl+W still closes the tab, so walk crouched with the up arrow). On touch screens the stick runs when pushed all the way, with Jump and Crouch buttons beside it. The other players see the figure jump, run and crouch.
+### Changed
+- Roulette Room: the server no longer passes on a move further than a run could carry since the last one; a jump to a table with the view buttons is seen by players on the fallback connection as a run there.
 ### Security
 - Chat and Roulette Room: one page can keep only a fair share of a room's waiting connection requests, so it cannot block the others from connecting.
 - Roulette Room: the hall's peer connections have a room budget of their own, so many open chat rooms no longer keep players from connecting to each other.

@@ -419,6 +419,7 @@ export class RoomPlayer {
 			const item = Object.assign( document.createElement( 'li' ), { textContent: `${ person.nick }: ${ where }` } );
 			item.dataset.person = person.id;
 			item.dataset.at = `${ person.tx.toFixed( 2 ) },${ person.tz.toFixed( 2 ) }`;
+			item.dataset.pose = person.pose;
 			return item;
 		} ) );
 	}
