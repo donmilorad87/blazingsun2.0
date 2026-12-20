@@ -187,16 +187,17 @@ return static function (Router $router, Config $config, string $root): void {
     $templates = new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig');
     // Path /: the public pages read it too, to render the logged-in account's name (public/page.php).
     $accountSession = new NativeSession($secure, 'blazing_account', '/', '/api');
+    // The Roulette Room's streams of an account end with its logout or erasure, not up to four minutes later.
+    $endHallStreams = static function (int $id) use ($hub): void {
+        $hub->publish(RouletteRoomController::topic(), RoomEvents::line(RoomEvents::logout($id)));
+    };
     $accounts = new Accounts(
         $users,
         $accountSession,
         new LoginFailures($connection),
         new AccountMails($mailer, $templates, $config->siteUrl()),
         static fn (): int => time(),
-        // The Roulette Room's streams of the account end with its logout, not up to four minutes later.
-        static function (int $id) use ($hub): void {
-            $hub->publish(RouletteRoomController::topic(), RoomEvents::line(RoomEvents::logout($id)));
-        },
+        $endHallStreams,
     );
     $account = new AccountController($accounts, $users, new Avatars($config->path('uploads', $dist . '/uploads') . '/avatars'), is_uploaded_file(...));
     $router->add('GET', '/account/session', [$account, 'session']);
@@ -236,7 +237,7 @@ return static function (Router $router, Config $config, string $root): void {
     $gdprConsents = new GdprConsents($connection);
     $gdprRecords = new GdprRecords($connection);
     $gdprMails = new GdprMails($mailer, $templates, $config->siteUrl());
-    $personalData = new PersonalData(new GdprSubjects($connection), $gdprConsents, $gdprRequests, $gdprRecords, new Avatars($config->path('uploads', $dist . '/uploads') . '/avatars'), $clock);
+    $personalData = new PersonalData(new GdprSubjects($connection), $gdprConsents, $gdprRequests, $gdprRecords, new Avatars($config->path('uploads', $dist . '/uploads') . '/avatars'), $clock, $endHallStreams);
     $desk = new Requests($gdprRequests, $gdprSettings, $gdprMails, $throttle, $clock);
     $gdpr = new GdprController($accounts, $account, $users, $profiles, $gdprSettings, new ConsentRecorder($gdprSettings, $gdprConsents, $gdprRecords, $throttle, $clock), $desk, $gdprRequests, $gdprConsents, $gdprRecords, $personalData, $gdprMails, $throttle, $clock);
     foreach (GdprController::ROUTES as [$method, $path, $action]) {

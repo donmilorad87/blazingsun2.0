@@ -64,6 +64,9 @@ abstract class GdprTestCase extends DatabaseTestCase
 
     protected string $csrf = '';
 
+    /** @var list<int> the accounts whose live streams were ended (PersonalData's erased hook) */
+    protected array $streamsEnded = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -83,7 +86,9 @@ abstract class GdprTestCase extends DatabaseTestCase
         $consents = new GdprConsents($connection);
         $this->records = new GdprRecords($connection);
         $mails = new GdprMails($this->mailer, $templates, 'https://example.test');
-        $personalData = new PersonalData(new GdprSubjects($connection), $consents, $requests, $this->records, new Avatars($this->uploads), $clock);
+        $personalData = new PersonalData(new GdprSubjects($connection), $consents, $requests, $this->records, new Avatars($this->uploads), $clock, function (int $id): void {
+            $this->streamsEnded[] = $id;
+        });
         $desk = new Requests($requests, $this->settings, $mails, $throttle, $clock);
         $this->retention = new Retention($this->settings, $consents, $requests, $this->records, $personalData, $desk, $mails, $clock);
         $auth = new AdminAuth($this->adminSession, $throttle, 'admin', password_hash(self::ADMIN_PASSWORD, PASSWORD_BCRYPT, ['cost' => 4]), $clock);

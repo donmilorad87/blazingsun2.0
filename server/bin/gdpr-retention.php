@@ -9,10 +9,12 @@ declare(strict_types=1);
 
 use BlazingSun\Api\Account\Avatars;
 use BlazingSun\Api\Config\Config;
+use BlazingSun\Api\Controllers\RouletteRoomController;
 use BlazingSun\Api\Database\Connection;
 use BlazingSun\Api\Gdpr\GdprMails;
 use BlazingSun\Api\Gdpr\PersonalData;
 use BlazingSun\Api\Gdpr\Requests;
+use BlazingSun\Api\Live\Hub;
 use BlazingSun\Api\Gdpr\Retention;
 use BlazingSun\Api\Mail\FileMailer;
 use BlazingSun\Api\Mail\NoMailer;
@@ -23,6 +25,7 @@ use BlazingSun\Api\Models\GdprRequests;
 use BlazingSun\Api\Models\GdprSettingsStore;
 use BlazingSun\Api\Models\GdprSubjects;
 use BlazingSun\Api\Models\LoginFailures;
+use BlazingSun\Api\Space\RoomEvents;
 use BlazingSun\Api\View\Templates;
 
 // Deployed: bin/ sits next to src/ in public_html/api. In the repo: server/bin.
@@ -47,7 +50,13 @@ try {
     $requests = new GdprRequests($connection);
     $records = new GdprRecords($connection);
     $mails = new GdprMails($mailer, new Templates($root . '/templates', $config->path('cache', $root . '/storage/cache') . '/twig'), $config->siteUrl());
-    $personalData = new PersonalData(new GdprSubjects($connection), $consents, $requests, $records, new Avatars($config->path('uploads', $dist . '/uploads') . '/avatars'), $clock);
+    // An erased account's Roulette Room streams end at once, as in routes/api.php (a hub that is down holds none).
+    $hub = new Hub($config->path('hub', $root . '/storage/hub.sock'), static function (string $message): void {
+        error_log($message);
+    });
+    $personalData = new PersonalData(new GdprSubjects($connection), $consents, $requests, $records, new Avatars($config->path('uploads', $dist . '/uploads') . '/avatars'), $clock, static function (int $id) use ($hub): void {
+        $hub->publish(RouletteRoomController::topic(), RoomEvents::line(RoomEvents::logout($id)));
+    });
     $desk = new Requests($requests, $settings, $mails, new LoginFailures($connection), $clock);
 
     $summary = (new Retention($settings, $consents, $requests, $records, $personalData, $desk, $mails, $clock))->run();

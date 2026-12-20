@@ -24,7 +24,10 @@ final readonly class PersonalData
 {
     public const string SCHEMA = 'gdpr-export/1';
 
-    /** @param Closure(): int $clock */
+    /**
+     * @param Closure(): int $clock
+     * @param Closure(int): void|null $erased told the account that was erased (its live streams end with it, as at a logout)
+     */
     public function __construct(
         private GdprSubjects $subjects,
         private GdprConsents $consents,
@@ -32,6 +35,7 @@ final readonly class PersonalData
         private GdprRecords $records,
         private Avatars $avatars,
         private Closure $clock,
+        private ?Closure $erased = null,
     ) {
     }
 
@@ -84,6 +88,9 @@ final readonly class PersonalData
     {
         $avatar = $this->subjects->delete($userId);
         $this->avatars->delete($avatar);
+        if ($this->erased !== null) {
+            ($this->erased)($userId);
+        }
     }
 
     /** @return list<array<string, string>> the profile document's fields, plus the GDPR details, as one item */

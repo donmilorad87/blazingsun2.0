@@ -138,6 +138,7 @@ final class GdprRequestsTest extends GdprTestCase
         $erased = $this->admin('admin/gdpr/request/erase', ['id' => $id, 'confirm' => true]);
         self::assertSame(200, $erased->status());
         self::assertNull($this->users->byId($userId));
+        self::assertSame([$userId], $this->streamsEnded, 'its live streams end at once, as at a logout');
         self::assertSame(['submitted', 'verified', 'exported', 'erased'], array_column($erased->payload()['events'], 'event'));
         self::assertSame(404, $this->admin('admin/gdpr/request/erase', ['id' => $id, 'confirm' => true])->status(), 'nothing left to erase');
     }
