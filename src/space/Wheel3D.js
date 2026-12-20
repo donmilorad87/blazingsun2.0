@@ -692,6 +692,8 @@ void main() {
 	gl_FragColor = vec4(color * alpha, alpha);
 }`;
 
+// The uniforms a draw may need (uKind is no uniform: each material has a program of its own, Wheel3D.#program).
+const UNIFORMS = [ 'uFaceTurn', 'uViewProjection', 'uPlace', 'uTurn', 'uWheel', 'uEye', 'uBall', 'uDrawnScale', 'uWheelTurn', 'uFelt', 'uFeltColor', 'uFeltArea', 'uLamp', 'uFine', 'uTableArea', 'uHole', 'uUvTurn', 'uBoardArea', 'uPocketDrop', 'uTurret', 'uDiamond', 'uCavityLight', 'uTunnel', 'uHandle', 'uHandleSize', 'uHandleShort' ];
 
 /**
  * A rounded bar (a stretched sphere) that lies along the radius at this angle of the wheel.
@@ -1299,7 +1301,7 @@ function surfaceHeight( radius ) {
 }
 
 export class Wheel3D {
-	static #programs = new WeakMap(); // a context's program: several wheels in one scene share it
+	static #programs = new WeakMap(); // a context's programs (one per material): several wheels in one scene share them
 
 	/**
 	 * @param {HTMLCanvasElement} canvas a canvas without a context yet; throws when the browser has no WebGL
@@ -1330,10 +1332,11 @@ export class Wheel3D {
 		// Drawn by the processor instead of a graphics card (SwiftShader, llvmpipe): every pixel is costly, so the
 		// scene is drawn at one pixel per CSS pixel, however sharp the screen.
 		this.software = Wheel3D.#isSoftware( gl );
+		// A program per material (kind), made when it is first drawn (#draw); none survive a lost context.
 		const made = Wheel3D.#programs.get( gl );
-		this.program = made && gl.isProgram( made ) ? made : this.#program(); // (none after the context was lost)
-		Wheel3D.#programs.set( gl, this.program );
-		this.uniforms = Object.fromEntries( [ 'uFaceTurn', 'uViewProjection', 'uPlace', 'uTurn', 'uWheel', 'uEye', 'uBall', 'uKind', 'uDrawnScale', 'uWheelTurn', 'uFelt', 'uFeltColor', 'uFeltArea', 'uLamp', 'uFine', 'uTableArea', 'uHole', 'uUvTurn', 'uBoardArea', 'uPocketDrop', 'uTurret', 'uDiamond', 'uCavityLight', 'uTunnel', 'uHandle', 'uHandleSize', 'uHandleShort' ].map( ( name ) => [ name, gl.getUniformLocation( this.program, name ) ] ) );
+		this.programs = made && Object.values( made ).every( ( { program } ) => gl.isProgram( program ) ) ? made : {};
+		Wheel3D.#programs.set( gl, this.programs );
+		this.values = new Map(); // the uniforms as last set (#set): name → [ gl's method, its values ]
 		this.shapes = {
 			wheel: this.#shape( lathe( BODY, ( flatSize / 2 - EDGE_INSET ) / flatSize ) ),
 			bowl: this.#shape( joined( lathe( wallLayers( taper, 4 ), null, coarse ? COARSE.segments : SEGMENTS ), lathe( fine ? [ ...ROOF, ...SLOPE ] : BOWL, null, coarse ? COARSE.segments : SEGMENTS ) ) ),
@@ -1353,13 +1356,12 @@ export class Wheel3D {
 			Object.assign( this.view, { fine: 1, felt: [ 100, 101 ], feltColor: [ 10 / 255, 61 / 255, 10 / 255 ] } );
 			return;
 		}
-		gl.useProgram( this.program );
 		gl.enable( gl.DEPTH_TEST );
 		gl.enable( gl.BLEND );
 		gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA ); // colours are multiplied by their alpha in the shader
 		gl.clearColor( 0, 0, 0, 0 );
-		gl.uniform1i( this.uniforms.uWheel, 0 );
-		gl.uniform1f( this.uniforms.uDrawnScale, this.drawnScale );
+		this.#set( 'uniform1i', 'uWheel', 0 );
+		this.#set( 'uniform1f', 'uDrawnScale', this.drawnScale );
 	}
 
 	/**
@@ -1389,27 +1391,25 @@ export class Wheel3D {
 	}
 
 	#enter( viewProjection, { matrix, eye, lamp } ) {
-		const { gl, uniforms } = this;
-		gl.useProgram( this.program );
-		gl.uniform1i( uniforms.uWheel, 0 );
-		gl.uniform1f( uniforms.uDrawnScale, this.drawnScale );
+		const { gl } = this;
+		this.#set( 'uniform1i', 'uWheel', 0 );
+		this.#set( 'uniform1f', 'uDrawnScale', this.drawnScale );
 		gl.bindTexture( gl.TEXTURE_2D, this.texture );
 		this.#lit( multiply( viewProjection, matrix ), eye, lamp );
 	}
 
 	/** The camera and the light of a picture, and the felt the view has. */
 	#lit( matrix, eye, lamp ) {
-		const { gl, uniforms } = this;
 		const { felt, feltColor, feltArea = [ 0, 0, 0, 0 ], fine = 0 } = this.view;
-		gl.uniformMatrix4fv( uniforms.uViewProjection, false, matrix );
-		gl.uniform3fv( uniforms.uEye, eye );
-		gl.uniform2fv( uniforms.uFelt, felt );
-		gl.uniform3fv( uniforms.uFeltColor, feltColor );
-		gl.uniform4fv( uniforms.uFeltArea, feltArea );
-		gl.uniform4fv( uniforms.uBoardArea, this.board ? [ this.board.area.x[ 0 ], this.board.area.z[ 0 ], this.board.area.x[ 1 ], this.board.area.z[ 1 ] ] : [ 0, 0, 0, 0 ] );
-		gl.uniform3fv( uniforms.uLamp, lamp );
-		gl.uniform1f( uniforms.uFine, fine );
-		gl.uniform4fv( uniforms.uTableArea, this.frame?.area ?? [ 0, 0, 0, 0 ] );
+		this.#set( 'uniformMatrix4fv', 'uViewProjection', false, matrix );
+		this.#set( 'uniform3fv', 'uEye', eye );
+		this.#set( 'uniform2fv', 'uFelt', felt );
+		this.#set( 'uniform3fv', 'uFeltColor', feltColor );
+		this.#set( 'uniform4fv', 'uFeltArea', feltArea );
+		this.#set( 'uniform4fv', 'uBoardArea', this.board ? [ this.board.area.x[ 0 ], this.board.area.z[ 0 ], this.board.area.x[ 1 ], this.board.area.z[ 1 ] ] : [ 0, 0, 0, 0 ] );
+		this.#set( 'uniform3fv', 'uLamp', lamp );
+		this.#set( 'uniform1f', 'uFine', fine );
+		this.#set( 'uniform4fv', 'uTableArea', this.frame?.area ?? [ 0, 0, 0, 0 ] );
 	}
 
 	/** Takes the game's drawing of the wheel as the wheel's picture. */
@@ -1472,45 +1472,45 @@ export class Wheel3D {
 	 * turned as the wheel is (the roulette's own page draws it anew for every picture); else it is turned here.
 	 */
 	#wheel( turn, ball, gate, ringLift, turnedFace, far = false ) {
-		const { gl, uniforms, shapes } = this;
+		const { gl, shapes } = this;
 		const face = turnedFace ? [ 1, 0 ] : [ Math.cos( turn ), -Math.sin( turn ) ];
-		gl.uniform2fv( uniforms.uFaceTurn, face );
+		this.#set( 'uniform2fv', 'uFaceTurn', face );
 		// The pockets lean in only where the ball leaves under the lifted ring; with the trapdoors their floor is flat.
 		const drop = this.showDoors ? 0 : PHYSICS.pocketDrop;
-		gl.uniform1f( uniforms.uPocketDrop, drop );
-		gl.uniform2f( uniforms.uTurret, PHYSICS.turretHeight, PHYSICS.turretWidth );
-		gl.uniform3fv( uniforms.uDiamond, diamondMiddle() );
+		this.#set( 'uniform1f', 'uPocketDrop', drop );
+		this.#set( 'uniform2f', 'uTurret', PHYSICS.turretHeight, PHYSICS.turretWidth );
+		this.#set( 'uniform3fv', 'uDiamond', diamondMiddle() );
 		const handle = handleShape();
-		gl.uniform4f( uniforms.uHandle, handle.inner, handle.top, handle.long.reach, handle.short.reach );
-		gl.uniform4f( uniforms.uHandleSize, handle.long.thin, handle.short.thin, handle.long.half, handle.long.thick );
-		gl.uniform2f( uniforms.uHandleShort, handle.short.half, handle.short.thick );
-		gl.uniform1f( uniforms.uCavityLight, Math.min( 1, ringLift / Math.max( 0.001, PHYSICS.ringLift ) ) );
-		gl.uniform2f( uniforms.uTunnel, this.slots, tunnelHalf( this.slots ) );
+		this.#set( 'uniform4f', 'uHandle', handle.inner, handle.top, handle.long.reach, handle.short.reach );
+		this.#set( 'uniform4f', 'uHandleSize', handle.long.thin, handle.short.thin, handle.long.half, handle.long.thick );
+		this.#set( 'uniform2f', 'uHandleShort', handle.short.half, handle.short.thick );
+		this.#set( 'uniform1f', 'uCavityLight', Math.min( 1, ringLift / Math.max( 0.001, PHYSICS.ringLift ) ) );
+		this.#set( 'uniform2f', 'uTunnel', this.slots, tunnelHalf( this.slots ) );
 		const place = ball ? Wheel3D.#ballPlace( ball, drop ) : [ 0, 0, 0, 0 ];
 		const here = [ 0, 0, 0, 1 ];
-		gl.uniform4fv( uniforms.uBall, place );
-		gl.uniform2f( uniforms.uWheelTurn, Math.cos( turn ), Math.sin( turn ) );
+		this.#set( 'uniform4fv', 'uBall', place );
+		this.#set( 'uniform2f', 'uWheelTurn', Math.cos( turn ), Math.sin( turn ) );
 		// The drawing on the wheel is already turned; the gold that stands on the wheel turns here.
-		gl.uniform2f( uniforms.uTurn, 1, 0 );
-		gl.uniform2fv( uniforms.uUvTurn, face );
+		this.#set( 'uniform2f', 'uTurn', 1, 0 );
+		this.#set( 'uniform2fv', 'uUvTurn', face );
 		const opened = gate !== null && gate !== undefined && Math.max( ...[ gate.open ].flat() ) > 0.001;
 		if ( far ) {
 			// Across a hall: the wheel's face with its pockets whole, the bowl, its roof and the turret; the rest is too
 			// small to be seen from there (a coarse wheel's shapes, rebuildGold).
-			gl.uniform4f( uniforms.uHole, 0, 0, 0, 0 );
+			this.#set( 'uniform4f', 'uHole', 0, 0, 0, 0 );
 			this.#draw( this.far.wheel, 0, here );
-			gl.uniform2f( uniforms.uUvTurn, 1, 0 );
+			this.#set( 'uniform2f', 'uUvTurn', 1, 0 );
 			this.#draw( this.far.bowl, 5, here );
 			this.#draw( this.far.gold, 3, here );
 			return;
 		}
 		// Without doors (the ball leaves under the lifted inner ring) the pockets' floor is whole, and nothing is under it to see.
 		if ( this.showDoors ) {
-			gl.uniform4f( uniforms.uHole, this.slots, ...doorCut( this.slots ), 0 );
+			this.#set( 'uniform4f', 'uHole', this.slots, ...doorCut( this.slots ), 0 );
 		}
 		this.#draw( shapes.wheel, 0, here );
-		gl.uniform2f( uniforms.uUvTurn, 1, 0 );
-		gl.uniform4f( uniforms.uHole, 0, 0, 0, 0 );
+		this.#set( 'uniform2f', 'uUvTurn', 1, 0 );
+		this.#set( 'uniform4f', 'uHole', 0, 0, 0, 0 );
 		if ( this.showDoors ) {
 			this.#drawShutDoors( turn, opened ? gate.angle : null, turnedFace );
 		}
@@ -1520,34 +1520,34 @@ export class Wheel3D {
 		if ( ringLift > 0 ) {
 			// The tunnels lean on their own (made with the pockets' tilt), not as the vertex shader leans the pockets.
 			this.#draw( shapes.mouthWall, 5, here ); // wood
-			gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
-			gl.uniform2f( uniforms.uUvTurn, 1, 0 );
-			gl.uniform1f( uniforms.uPocketDrop, 0 );
+			this.#set( 'uniform2f', 'uTurn', Math.cos( turn ), Math.sin( turn ) );
+			this.#set( 'uniform2f', 'uUvTurn', 1, 0 );
+			this.#set( 'uniform1f', 'uPocketDrop', 0 );
 			this.#draw( shapes.tunnels, 12, here );
 			this.#draw( shapes.slotFloor, 12, here );
 			this.#draw( shapes.tunnelSides, 3, here );
 			this.#draw( shapes.tunnelEnds, 11, here );
-			gl.uniform1f( uniforms.uPocketDrop, drop );
-			gl.uniform2f( uniforms.uTurn, 1, 0 );
+			this.#set( 'uniform1f', 'uPocketDrop', drop );
+			this.#set( 'uniform2f', 'uTurn', 1, 0 );
 		}
 		if ( opened ) {
 			const meshes = trapdoorMesh( gate.angle, gate.open, this.slots, this.drawnScale );
-			gl.uniform2fv( uniforms.uUvTurn, face ); // the doors show the drawing where they are
+			this.#set( 'uniform2fv', 'uUvTurn', face ); // the doors show the drawing where they are
 			for ( const [ name, kind ] of [ [ 'doors', 0 ], [ 'doorEdges', 5 ], [ 'hinges', 3 ] ] ) {
 				gl.bindBuffer( gl.ARRAY_BUFFER, shapes[ name ].vertices );
 				gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( meshes[ name ].vertices ), gl.DYNAMIC_DRAW );
 				this.#draw( shapes[ name ], kind, here );
 			}
-			gl.uniform2f( uniforms.uUvTurn, 1, 0 );
+			this.#set( 'uniform2f', 'uUvTurn', 1, 0 );
 		}
 		if ( ball ) {
-			gl.uniform1f( uniforms.uPocketDrop, 0 ); // the ball is placed on the tilted floor already (#ballPlace)
+			this.#set( 'uniform1f', 'uPocketDrop', 0 ); // the ball is placed on the tilted floor already (#ballPlace)
 			this.#draw( shapes.ball, 1, place );
-			gl.uniform1f( uniforms.uPocketDrop, drop );
+			this.#set( 'uniform1f', 'uPocketDrop', drop );
 		}
-		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
+		this.#set( 'uniform2f', 'uTurn', Math.cos( turn ), Math.sin( turn ) );
 		this.#draw( shapes.wheelGold, 3, here );
-		gl.uniform2f( uniforms.uTurn, 1, 0 );
+		this.#set( 'uniform2f', 'uTurn', 1, 0 );
 	}
 
 	/** The half height of the view at distance 1: the wheel fills the width, as long as it fits the height. */
@@ -1721,40 +1721,54 @@ export class Wheel3D {
 
 	/** The vault of coins under the wheel and every pocket's shut doors, hinges and shaft, turned with the wheel; not the open pocket's doors (at openAngle). */
 	#drawShutDoors( turn, openAngle, turnedFace = true ) {
-		const { gl, uniforms, closed, slots } = this;
+		const { gl, closed, slots } = this;
 		// The doors turn with the wheel: on a drawing that is turned too they show it where they come to lie.
 		const shown = turnedFace ? [ Math.cos( turn ), Math.sin( turn ) ] : [ 1, 0 ];
 		const slice = Math.PI * 2 / slots;
 		const open = openAngle === null ? -1 : ( ( Math.round( ( openAngle - turn + Math.PI / 2 ) / slice - 0.5 ) % slots ) + slots ) % slots;
-		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
-		gl.uniform2fv( uniforms.uUvTurn, shown );
+		this.#set( 'uniform2f', 'uTurn', Math.cos( turn ), Math.sin( turn ) );
+		this.#set( 'uniform2fv', 'uUvTurn', shown );
 		// The vault under the wheel, seen only through an open trapdoor (none open: not drawn at all): its gold floor
 		// and the heap of chips (their pictures are not turned with the wheel's drawing).
 		if ( openAngle !== null ) {
 			this.#draw( this.vault.floor, 3, [ 0, 0, 0, 1 ] );
 		}
 		if ( openAngle !== null && this.vault.pile ) {
-			gl.uniform2f( uniforms.uUvTurn, 1, 0 );
+			this.#set( 'uniform2f', 'uUvTurn', 1, 0 );
 			gl.bindTexture( gl.TEXTURE_2D, this.vault.pile.texture );
 			for ( const shape of this.vault.pile.shapes ) {
 				this.#draw( shape, 10, [ 0, 0, 0, 1 ] );
 			}
 			gl.bindTexture( gl.TEXTURE_2D, this.texture );
-			gl.uniform2fv( uniforms.uUvTurn, shown );
+			this.#set( 'uniform2fv', 'uUvTurn', shown );
 		}
 		for ( const [ name, kind ] of [ [ 'doors', 0 ], ...( this.gold.coarse ? [] : [ [ 'hinges', 3 ] ] ) ] ) {
 			const per = closed.perPocket[ name ];
 			const ranges = open === -1 ? [ [ 0, per * slots ] ] : [ [ 0, per * open ], [ per * ( open + 1 ), per * ( slots - open - 1 ) ] ];
 			ranges.filter( ( [ , count ] ) => count > 0 ).forEach( ( range ) => this.#draw( closed[ name ], kind, [ 0, 0, 0, 1 ], range ) );
 		}
-		gl.uniform2f( uniforms.uTurn, 1, 0 );
-		gl.uniform2f( uniforms.uUvTurn, 1, 0 );
+		this.#set( 'uniform2f', 'uTurn', 1, 0 );
+		this.#set( 'uniform2f', 'uUvTurn', 1, 0 );
+	}
+
+	/** Keeps a uniform's value until a program draws with it (#draw); copied, as gl would copy it now. */
+	#set( method, name, ...values ) {
+		this.values.set( name, [ method, values.map( ( value ) => ( typeof value === 'object' ? Array.from( value ) : value ) ) ] );
 	}
 
 	#draw( shape, kind, place, [ first, count ] = [ 0, shape.count ] ) {
-		const { gl, program, uniforms } = this;
-		gl.uniform1f( uniforms.uKind, kind );
-		gl.uniform4fv( uniforms.uPlace, place );
+		const { gl } = this;
+		const used = this.programs[ kind ] ??= this.#program( kind );
+		const { program } = used;
+		this.#set( 'uniform4fv', 'uPlace', place );
+		gl.useProgram( program );
+		// Each program keeps its own uniforms: it is sent those another program (or another wheel) was given since.
+		for ( const [ name, value ] of this.values ) {
+			if ( used.sent.get( name ) !== value ) {
+				used.sent.set( name, value );
+				gl[ value[ 0 ] ]( used.locations[ name ], ...value[ 1 ] );
+			}
+		}
 		gl.bindBuffer( gl.ARRAY_BUFFER, shape.vertices );
 		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, shape.indices );
 		[ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 12 ], [ 'aUv', 2, 24 ] ].forEach( ( [ name, size, offset ] ) => {
@@ -1817,10 +1831,15 @@ export class Wheel3D {
 		return texture;
 	}
 
-	#program() {
+	/**
+	 * The program of one material: the fragment shader with its kind fixed, so the compiler leaves out every other
+	 * material's code (the same math, the same picture). Its uniforms' places, and what it was last sent (#draw).
+	 */
+	#program( kind ) {
 		const { gl } = this;
 		const program = gl.createProgram();
-		for ( const [ type, source ] of [ [ gl.VERTEX_SHADER, VERTEX_SHADER ], [ gl.FRAGMENT_SHADER, FRAGMENT_SHADER ] ] ) {
+		const fragment = FRAGMENT_SHADER.replace( 'uniform float uKind;', `const float uKind = ${ kind.toFixed( 1 ) };` );
+		for ( const [ type, source ] of [ [ gl.VERTEX_SHADER, VERTEX_SHADER ], [ gl.FRAGMENT_SHADER, fragment ] ] ) {
 			const shader = gl.createShader( type );
 			gl.shaderSource( shader, source );
 			gl.compileShader( shader );
@@ -1833,6 +1852,7 @@ export class Wheel3D {
 		if ( ! gl.getProgramParameter( program, gl.LINK_STATUS ) ) {
 			throw new Error( `Wheel program: ${ gl.getProgramInfoLog( program ) }` );
 		}
-		return program;
+		const locations = Object.fromEntries( UNIFORMS.map( ( name ) => [ name, gl.getUniformLocation( program, name ) ] ) );
+		return { program, locations, sent: new Map() };
 	}
 }

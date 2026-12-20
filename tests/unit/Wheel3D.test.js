@@ -256,3 +256,64 @@ test( 'from afar a coarse wheel is drawn with its three large shapes only; a fin
 	near.drawIn( new Float32Array( 16 ), across, { far: true } );
 	assert.ok( fine.drawn.length > 3, 'a fine wheel has no far shapes: drawn whole' );
 } );
+
+// A WebGL context that keeps what each program was sent: every shader's source, every program's uniforms, and at
+// every draw the program in use with the uniforms it holds then (and every uniform's newest value, whatever program
+// it was sent to: what one program for all materials would hold).
+function programGl() {
+	const draws = [];
+	const newest = {};
+	let used = null;
+	const gl = new Proxy( {}, { get( _, name ) {
+		if ( typeof name === 'string' && /^[A-Z][A-Z_0-9]*$/.test( name ) ) {
+			return name;
+		}
+		return ( ...args ) => {
+			if ( name === 'createProgram' ) {
+				return { shaders: [], uniforms: {} };
+			}
+			if ( name === 'createShader' ) {
+				return { type: args[ 0 ] };
+			}
+			if ( name === 'shaderSource' ) {
+				args[ 0 ].source = args[ 1 ];
+			} else if ( name === 'attachShader' ) {
+				args[ 0 ].shaders.push( args[ 1 ] );
+			} else if ( name === 'getUniformLocation' ) {
+				return { program: args[ 0 ], name: args[ 1 ] };
+			} else if ( name === 'useProgram' ) {
+				used = args[ 0 ];
+			} else if ( /^uniform/.test( name ) ) {
+				const [ location, ...value ] = args;
+				assert.equal( location.program, used, `${ location.name } is sent to the program in use` );
+				location.program.uniforms[ location.name ] = JSON.stringify( value );
+				newest[ location.name ] = JSON.stringify( value );
+			} else if ( name === 'drawElements' ) {
+				draws.push( { program: used, held: { ...used.uniforms }, newest: { ...newest } } );
+			}
+			return { getAttribLocation: 0, getExtension: null }[ name ] ?? true;
+		};
+	} } );
+	return { gl, draws };
+}
+
+test( 'every material is drawn by a program of its own (its kind fixed in the shader), holding the newest value of every uniform, with two wheels in one scene too', () => {
+	const { gl, draws } = programGl();
+	const [ french, mini ] = [ new Wheel3D( {}, 512, { slots: 37, gl } ), new Wheel3D( {}, 300, { slots: 13, gl, coarse: true } ) ];
+	const ball = { x: 0.5, y: -0.08, z: 0.2 };
+	for ( const [ wheel, turn ] of [ [ french, 0.3 ], [ mini, 1.1 ], [ french, 0.4 ], [ mini, 1.2 ] ] ) {
+		wheel.drawIn( new Float32Array( 16 ).fill( turn ), { ...across, eye: [ turn, 3, 6 ] }, { turn, ball } );
+	}
+	mini.boardIn( new Float32Array( 16 ), across ); // no board: draws nothing, changes nothing
+	assert.ok( draws.length > 20, `${ draws.length } draws` );
+	const kinds = new Set();
+	for ( const { program, held, newest } of draws ) {
+		const fragment = program.shaders.find( ( { type } ) => type === 'FRAGMENT_SHADER' ).source;
+		const kind = fragment.match( /const float uKind = (\d+)\.0;/ );
+		assert.ok( kind && ! /uniform float uKind/.test( fragment ), 'the kind is fixed in the shader' );
+		kinds.add( kind[ 1 ] );
+		assert.deepEqual( held, newest, `kind ${ kind[ 1 ] } holds every uniform as last set` );
+	}
+	assert.ok( kinds.size >= 4, `${ [ ...kinds ] } materials` );
+	assert.equal( new Set( draws.map( ( { program } ) => program ) ).size, kinds.size, 'one program per material, shared by both wheels' );
+} );
