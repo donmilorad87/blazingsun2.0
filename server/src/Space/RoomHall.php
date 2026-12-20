@@ -30,10 +30,13 @@ final readonly class RoomHall
 
     /** Moves one session may send within a second (a page sends 5). */
     public const int MOVES_PER_SEC = 6;
-    /** Pages that listen to the hall at once (measured in card #19). */
-    public const int MAX_PEOPLE = 40;
-    /** Of those, the streams one account may hold (its tabs, and a reload whose old stream is not gone yet). */
-    public const int MAX_STREAMS = 3;
+    /**
+     * Pages that listen to the hall at once. Each holds one PHP worker, and the hosting plan has 40 for every site
+     * of the account (hPanel, card #19): half of them are the hall's.
+     */
+    public const int MAX_PEOPLE = 20;
+    /** Of those, the streams one account may hold (a tab, and a reload whose old stream is not gone yet). */
+    public const int MAX_STREAMS = 2;
 
     /** The floor of the hall in metres, as src/room/roomData.js (HALL) draws it. */
     public const float MIN_X = -22.0;

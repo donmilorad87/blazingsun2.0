@@ -120,7 +120,7 @@ final class PageControllerTest extends TestCase
         self::assertStringNotContainsString('href="/login/">Log in</a></h3>', $products, 'only the pages of the Products menu');
         $games = substr($html, (int) strpos($html, '<section id="games">'), (int) strpos($html, '<section id="contact"') - (int) strpos($html, '<section id="games">'));
         self::assertStringContainsString('class="panel contact__box"', substr($html, (int) strpos($html, '<section id="contact"')), 'the contact box is under the products and the games');
-        self::assertSame(12, substr_count($games, 'products__card--game'));
+        self::assertSame(13, substr_count($games, 'products__card--game'));
         self::assertStringContainsString('<h3><a href="/games/chess/">Chess</a></h3>', $games);
 
         $footer = substr($html, (int) strpos($html, '<footer'));
@@ -424,9 +424,10 @@ final class PageControllerTest extends TestCase
         self::assertStringContainsString('<h3><a href="/games/slot/">Slot Machine</a></h3>', $html);
         self::assertStringContainsString('<h3><a href="/games/roulette/">Roulette</a></h3>', $html);
         // One roulette is listed.
-        self::assertSame(1, substr_count($html, '<h3><a href="/games/roulette'));
+        self::assertSame(1, substr_count($html, '<h3><a href="/games/roulette/'));
+        self::assertStringContainsString('<h3><a href="/games/roulette-room/">Roulette Room</a></h3>', $html);
         // Every game has its icon.
-        self::assertSame(12, substr_count($html, '<svg class="products__icon"'));
+        self::assertSame(13, substr_count($html, '<svg class="products__icon"'));
         self::assertStringContainsString('<h3><a href="/games/bingo/">Bingo</a></h3>', $html);
         self::assertStringContainsString('<a href="/games/" hreflang="en">All games</a>', $html);
         self::assertStringContainsString('<a href="/settings/">Settings</a>', $html);

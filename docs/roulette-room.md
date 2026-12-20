@@ -65,7 +65,7 @@ Also settles the rounds that became due (see Settlement).
   },
   "hall": {
     "min_x": -22, "max_x": 22, "min_z": -16, "max_z": 16,
-    "seats": 8, "figures": ["male", "female"], "seat_ttl": 30, "heartbeat": 5, "moves_per_sec": 5, "max_people": 40
+    "seats": 8, "figures": ["male", "female"], "seat_ttl": 30, "heartbeat": 5, "moves_per_sec": 5, "max_people": 20
   }
 }
 ```
@@ -229,7 +229,7 @@ The stream keeps nothing and replays nothing: a page **opens the stream first, t
 | status | when |
 |---|---|
 | 401 | not logged in |
-| 409 | `The hall is full.` — 40 streams are open, or this account holds 3 already (each tab is one; `RoomHall::MAX_STREAMS`) |
+| 409 | `The hall is full.` — 20 streams are open, or this account holds 2 already (each tab is one; `RoomHall::MAX_STREAMS`) |
 | 503 | `The live hub is not running.` — the page asks `GET state` now and then instead (every few seconds), and tries the stream again later |
 
 `EventSource` does not show the status of a refused stream: a page that needs to tell "full" from "down" asks with
@@ -287,10 +287,10 @@ carries credits, a stake or a balance.
 
 ## Limits and what they rest on
 
-- **People:** the hub lets 40 listeners onto the hall's topic (`GET /listen?…&max=40`, decided inside the hub, so
-  two requests cannot both take the last place), and 3 of them per account (`&who=…&per=3`, `RoomHall::MAX_STREAMS`),
-  so one account's tabs cannot fill the hall. The number is `RoomHall::MAX_PEOPLE`; card #19 measures what the
-  host really carries. Each stream holds one PHP process for up to 240 s.
+- **People:** the hub lets 20 listeners onto the hall's topic (`GET /listen?…&max=20`, decided inside the hub, so
+  two requests cannot both take the last place), and 2 of them per account (`&who=…&per=2`, `RoomHall::MAX_STREAMS`),
+  so one account's tabs cannot fill the hall. The number is `RoomHall::MAX_PEOPLE`; the hosting plan has 40 PHP
+  workers for all the account's sites (hPanel, 2026-12-20), and the hall may hold half. Each stream holds one PHP process for up to 240 s.
 - **Moves:** counted per session in the session itself (no database write, no lock held while the hub is spoken to);
   an account logged in from two browsers has two counters.
 - **Hub down:** every write still works and is stored; only the events are missing (logged by `Hub`), and pages
