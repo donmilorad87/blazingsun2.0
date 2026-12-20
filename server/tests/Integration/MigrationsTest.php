@@ -6,6 +6,9 @@ namespace BlazingSun\Api\Tests\Integration;
 
 use BlazingSun\Api\Database\SqlMigrationRunner;
 use BlazingSun\Api\Models\RoomRouletteStore;
+use BlazingSun\Api\Models\Users;
+use BlazingSun\Api\Space\RoomClock;
+use BlazingSun\Api\Space\RoomRoulette;
 
 final class MigrationsTest extends DatabaseTestCase
 {
@@ -82,6 +85,51 @@ final class MigrationsTest extends DatabaseTestCase
         $this->connection->execute('DELETE FROM room_roulette_rounds WHERE id = 1');
         self::assertSame([[null, null, 10], [null, null, 10], [null, null, 10], [null, null, 10], [null, null, 10]], array_map(static fn (array $row): array => [$row['round_id'], $row['bet_id'], $row['round_no']], $winnings()));
         self::assertSame([6, 8, 9], array_column($bets(), 'id'));
+    }
+
+    public function testTheNewCodeOnTheTablesOfTheReleaseBeforePaysNothingAndForgetsNothingUntilTheMigrationRan(): void
+    {
+        // A deploy: the every-minute cron (and the API, which stays reachable) runs the new code a moment before
+        // migration 012 has run. A round that is due, with chips placed twice on red, and a settled one of 40 days ago.
+        $pdo = $this->connection->pdo;
+        $pdo->exec('DROP TABLE room_roulette_winnings, room_roulette_bets, room_roulette_seats, room_roulette_rounds');
+        (new SqlMigrationRunner($this->connection, __DIR__ . '/before-012'))->run();
+        $pdo->exec("INSERT INTO users (id, username, email, password_hash, credits) VALUES (1, 'player_one', 'one@example.test', 'hash', 500)");
+        $pdo->exec("INSERT INTO room_roulette_rounds (id, table_key, round_no, result_number, thrown_at, settled_at) VALUES (1, 'american', 10, '17', NOW() - INTERVAL 40 DAY, NOW() - INTERVAL 40 DAY), (2, 'mini', 11, NULL, NULL, NULL)");
+        $pdo->exec(<<<'SQL'
+            INSERT INTO room_roulette_bets (id, round_id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake) VALUES
+            (1, 1, 1, 0, 'straight', NULL, '["17"]', 1, 10, 10),
+            (6, 2, 1, 2, 'color', 'red', '["1","3","5","7","9","11"]', 1, 5, 5),
+            (7, 2, 1, 2, 'color', 'red', '["1","3","5","7","9","11"]', 3, 5, 15)
+            SQL);
+        $pdo->exec('INSERT INTO room_roulette_winnings (id, round_id, bet_id, user_id, amount) VALUES (1, 1, 1, 1, 360)');
+        // The ball of the mini table's round 11 was thrown a second ago, and it lands on 5, which is red there.
+        $room = new RoomRoulette(new RoomRouletteStore($this->connection), new Users($this->connection), static fn (): int => RoomClock::throwMs(3, 11) + 1000, static fn (): int => 1);
+        $money = fn (): array => [
+            (int) $this->connection->scalar('SELECT credits FROM users WHERE id = 1'),
+            (int) $this->connection->scalar("SELECT COUNT(*) FROM credit_transactions WHERE user_id = 1 AND kind = 'roulette-room'"),
+            (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_winnings'),
+            (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_rounds WHERE settled_at IS NULL'),
+            (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_rounds'),
+        ];
+
+        foreach (['settleDue', 'forgetOld'] as $task) {
+            try {
+                $room->$task();
+                self::fail("$task must not get through on the tables of the release before");
+            } catch (\PDOException) {
+                self::assertSame([500, 0, 1, 1, 2], $money(), "$task: nothing paid, nothing settled, nothing forgotten");
+            }
+        }
+
+        $this->migrator()->run();
+        self::assertSame(1, $room->settleDue(), 'the round is settled once the migration ran');
+        self::assertSame(0, $room->settleDue());
+        // The merged chips on red (20 credits) are paid once: 40.
+        self::assertSame([540, 1, 2, 0, 2], $money());
+        self::assertSame(1, $room->forgetOld(), 'the round of 40 days ago goes');
+        self::assertSame([['id' => 1, 'round_id' => null, 'amount' => 360, 'round_no' => 10], ['id' => 2, 'round_id' => 2, 'amount' => 40, 'round_no' => 11]], $this->connection->select('SELECT id, round_id, amount, round_no FROM room_roulette_winnings ORDER BY id'), 'what it paid stays');
+        self::assertSame([540, 1, 2, 0, 1], $money());
     }
 
     public function testCreatesTheTablesAndRemovesTheStoredProceduresOfEarlierVersions(): void
