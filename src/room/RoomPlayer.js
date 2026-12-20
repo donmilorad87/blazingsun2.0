@@ -16,7 +16,9 @@ const FIGURE_KEY = 'roulette-room-figure'; // localStorage: the figure chosen la
 const ENTRANCE = { x: 0, z: 13, spread: 3 }; // where one comes in: somewhere along the wall, not all on one spot
 const FRONT = 2.95; // a view's button puts one this far in front of its table's axis: within reach of a stool
 const FOLLOW = { behind: 4.8, height: 2.75, pitch: -0.3 }; // the camera behind a walker
-const EYES = { height: 1.62, forward: 0.1, pitch: -0.55 }; // seated: one's own eyes, looking down at the terminal
+// Seated: leant over the table, the betting table on one's terminal and the wheel beyond it both in view; on an
+// upright screen (narrow: it shows less to the sides) from a little further back and higher.
+const EYES = { wide: { height: 1.9, forward: 0.12, pitch: -0.72 }, upright: { height: 2.3, forward: -0.18, pitch: -0.68 } };
 const BEHIND_STOOL = 0.75; // where one stands up to: behind the stool, clear of it
 const NAME_HEIGHT = { walking: 1.95, seated: 1.72 };
 const TIDY_MS = 1000; // how often the silent are let go and the list of people is written anew
@@ -263,7 +265,8 @@ export class RoomPlayer {
 		const { parts, app } = this;
 		Object.assign( this.me, { seat, x: seat.x - seat.facing[ 0 ] * BEHIND_STOOL, z: seat.z - seat.facing[ 1 ] * BEHIND_STOOL } );
 		this.offered = NO_SEAT;
-		const view = { position: [ seat.x + seat.facing[ 0 ] * EYES.forward, EYES.height, seat.z + seat.facing[ 1 ] * EYES.forward ], yaw: seat.yaw, pitch: EYES.pitch };
+		const eyes = app.canvas.clientWidth < app.canvas.clientHeight ? EYES.upright : EYES.wide;
+		const view = { position: [ seat.x + seat.facing[ 0 ] * eyes.forward, eyes.height, seat.z + seat.facing[ 1 ] * eyes.forward ], yaw: seat.yaw, pitch: eyes.pitch };
 		if ( app.calm ) {
 			app.camera.place( view );
 		} else {

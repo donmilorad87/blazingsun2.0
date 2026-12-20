@@ -342,7 +342,7 @@ body {
 	}
 }
 
-// Seated, the terminal has the lower part of the window: what is for walking gives way to it.
+// Seated, the terminal's bars have the lower edge of the window: what is for walking gives way to them.
 .roulette-room[data-seated] {
 	.roulette-room__views,
 	.roulette-room__stick,
@@ -363,8 +363,8 @@ body {
 	}
 }
 
-// The betting terminal of the table one sits at (src/room/RoomGame.js), over the view from the seat: the roulette's
-// own bars (RouletteHud; their look is src/space/hudStyle.js) round the layout of the table's wheel. Like the
+// The betting terminal of the table one sits at (src/room/RoomGame.js), under the view from the seat: the
+// roulette's own bars (RouletteHud; their look is src/space/hudStyle.js) and where the round is. Like the
 // roulette's tables it is felt, wood and gold, not the site's glass: these are its colours.
 .room-terminal {
 	--gold: #d4af37;
@@ -382,7 +382,7 @@ body {
 	place-self: end center;
 	box-sizing: border-box;
 	width: min(100% - 16px, 1040px);
-	max-height: min(100%, max(58vh, 460px)); // a low window still shows the whole desktop layout
+	max-height: 100%;
 	margin-bottom: calc(8px + env(safe-area-inset-bottom));
 	overflow: hidden auto;
 	border: 2px solid var(--gold);
@@ -396,9 +396,8 @@ body {
 		outline-offset: -4px;
 	}
 
-	// Too much for the screen: the terminal scrolls, its parts keep their height (a squeezed bar would spill over).
 	> * {
-		flex-shrink: 0;
+		flex-shrink: 0; // a squeezed bar would spill over
 	}
 
 	// The bars are placed by the terminal: the info on top, the chips at the bottom (the tab order is the same).
@@ -457,32 +456,7 @@ body {
 		height: 40px;
 	}
 
-	&__title {
-		order: 1;
-		margin: 8px 12px 0;
-		color: var(--gold);
-		font-size: 0.72rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-
-	// Where the round is: the time left to bet, the warning, the lock.
-	&__round {
-		order: 2;
-		min-height: 1.5em; // its room is kept, so that the layout does not move when the line comes
-		margin: 0 12px 4px;
-		font-size: 1.15rem;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-	}
-
-	&[data-phase="warning"] &__round,
-	&[data-phase="locked"] &__round {
-		color: var(--win);
-	}
-
-	// Said aloud when the round changes; the eye reads the line above and the winning number.
+	&__title,
 	&__say {
 		position: absolute;
 		width: 1px;
@@ -492,29 +466,54 @@ body {
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
-}
 
-// The layout. On a narrow screen the table stands upright, three numbers a row; from 760px it lies as on a real
-// table: the zeros at its head, twelve columns of three with 1 at the bottom, "2 to 1" at its foot. The zeros and
-// the numbers are cells of one grid, six half rows across (0 and 00 take three each), and the bets between the
-// numbers are points on its lines: RoomGame.js tells each cell its grid lines and each point its place in per cent.
-.room-board {
-	--spot: 24px; // a point between the numbers: the least a finger hits, and its neighbours lie no closer
+	// Where the round is (the time left to bet, the warning, the lock): over the view, between the wheel and the
+	// betting table (--y: the table's far edge, RoomGame.js).
+	&__round {
+		position: absolute;
+		top: calc(var(--y, 42%) - 48px);
+		left: 50%;
+		margin: 0;
+		padding: 6px 16px;
+		transform: translateX(-50%);
+		border: 1px solid var(--gold);
+		border-radius: 999px;
+		background: rgb(10 20 10 / 82%);
+		font-size: 1.15rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	order: 3;
-	gap: 4px;
-	min-width: 0;
-	margin: 0;
-	padding: 0 14px 8px; // room for the points on the table's edge
-	border: 0;
-
-	&:disabled {
-		opacity: 0.55;
+		&:empty {
+			display: none;
+		}
 	}
 
-	&__legend {
+	&[data-phase="warning"] &__round,
+	&[data-phase="locked"] &__round {
+		color: var(--win);
+	}
+
+	// (&__say is said aloud when the round changes; the eye reads the line above and the winning number.)
+}
+
+// The betting table itself is the roulette's own, drawn in the hall's picture on the seat's terminal
+// (src/room/RoomRoulette.js). Its fields are here as buttons nobody sees, each over its place in the picture
+// (RoomGame.js tells it where: --x, --y): for the keyboard, whose focus is a ring on the table there, and for a
+// screen reader. The pointer goes through them to the picture, which finds the field under it.
+.room-board {
+	position: absolute;
+	inset: 0;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	pointer-events: none;
+
+	&__legend,
+	&__label,
+	&__chip {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -524,258 +523,25 @@ body {
 		white-space: nowrap;
 	}
 
-	&__zones,
-	&__columns,
-	&__dozens,
-	&__chances {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 2px;
-	}
-
-	// The racetrack of the French table: its zones in the order they lie on it, in one oval.
-	&__zones {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0;
-		overflow: hidden;
-		border: 2px solid var(--gold);
-		border-radius: 22px;
-	}
-
-	&__zones &__field {
-		border-radius: 0;
-
-		&:focus-visible,
-		&[data-won] {
-			outline-offset: -3px; // inside the oval, which cuts off what lies outside it
-		}
-
-		&[data-won] {
-			box-shadow: inset 0 0 14px var(--win);
-		}
-	}
-
-	// Two half rows a number, and a row of 48px a street: the points on its lines are a finger apart.
-	&__table {
-		position: relative;
-		display: grid;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
-		grid-auto-rows: calc(var(--spot) * 2);
-	}
-
-	&__zeros,
-	&__numbers,
-	&__inside {
-		display: contents;
-	}
-
-	&__table &__field {
-		grid-row: var(--a) / span var(--da);
-		grid-column: var(--v) / span var(--dv);
-		min-height: 0;
-		border-radius: 0;
-	}
-
-	// A bet between the numbers: a point on their border or corner, as large as a finger needs; a chip covers it.
+	&__field,
 	&__spot {
 		position: absolute;
-		top: var(--along);
-		left: var(--across);
-		z-index: 2;
-		width: var(--spot);
-		height: var(--spot);
+		top: var(--y, -100px);
+		left: var(--x, -100px);
+		width: 28px;
+		height: 28px;
+		margin: -14px 0 0 -14px;
 		padding: 0;
-		transform: translate(-50%, -50%);
 		border: 0;
 		border-radius: 50%;
-		background: transparent;
-		color: var(--cream);
-		font: inherit;
-		cursor: pointer;
-
-		&::before {
-			content: "";
-			position: absolute;
-			inset: 9px;
-			border-radius: 50%;
-			background: var(--cream);
-			opacity: 0.45;
-		}
-
-		&:hover:not(:disabled)::before,
-		&:focus-visible::before {
-			inset: 5px;
-			background: var(--win);
-			opacity: 1;
-		}
-
-		&:focus-visible {
-			z-index: 3;
-			outline: 2px solid var(--win);
-			outline-offset: 0;
-		}
-
-		&:disabled {
-			cursor: not-allowed;
-		}
-
-		&[data-won] {
-			z-index: 3;
-			box-shadow: 0 0 0 3px var(--win), 0 0 14px var(--win);
-		}
-	}
-
-	&__field {
-		position: relative;
-		min-width: 0;
-		min-height: 34px;
-		padding: 0 2px;
-		border: 1px solid color-mix(in srgb, var(--gold) 70%, transparent);
-		border-radius: 3px;
-		background: transparent;
-		color: var(--cream);
-		font: inherit;
-		font-size: 0.9rem;
-		font-weight: 700;
-		cursor: pointer;
-
-		&:hover:not(:disabled) {
-			filter: brightness(1.25);
-		}
-
-		&:focus-visible {
-			z-index: 1;
-			outline: 2px solid var(--win);
-			outline-offset: 1px;
-		}
-
-		&:disabled {
-			cursor: not-allowed;
-		}
-
-		// The field the ball chose, and every field that won with it.
-		&[data-won] {
-			z-index: 1;
-			outline: 3px solid var(--win);
-			outline-offset: -1px;
-			box-shadow: 0 0 14px var(--win);
-		}
-	}
-
-	// A chip on a field: mine at its right with what I staked there, the other players' at its left, smaller, with
-	// how many chips they have there.
-	&__chip {
-		position: absolute;
-		top: 50%;
-		right: 2px;
-		display: grid;
-		place-items: center;
-		box-sizing: border-box;
-		min-width: 24px;
-		height: 24px;
-		padding: 0 2px;
-		transform: translateY(-50%);
-		border: 2px dashed var(--cream);
-		border-radius: 12px;
-		background: var(--chip);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 60%);
-		color: #111;
-		font-size: 0.66rem;
-		font-weight: 800;
-		line-height: 1;
-		text-shadow: 0 0 3px #fff, 0 0 3px #fff;
-
-		&--others {
-			right: auto;
-			left: 2px;
-			min-width: 18px;
-			height: 18px;
-			border: 1px solid var(--cream);
-			font-size: 0.6rem;
-			opacity: 0.9;
-		}
-	}
-
-	// On a point: my chip on it, the other players' at its shoulder.
-	&__spot &__chip {
-		top: 0;
-		right: 0;
-		min-width: var(--spot);
-		transform: none;
+		background: none;
+		color: transparent;
 		pointer-events: none;
 
-		// At the right shoulder: a point on the upright table's left edge has no room at its left.
-		&--others {
-			top: -7px;
-			right: -7px;
-			left: auto;
-			min-width: 16px;
-			height: 16px;
-			padding: 0;
-		}
-	}
-
-	@media (width >= 760px) {
-		grid-template-areas:
-			"zones zones"
-			"table columns"
-			"dozens ."
-			"chances .";
-		grid-template-columns: minmax(0, 1fr) minmax(56px, 76px);
-
-		&__zones {
-			grid-area: zones;
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
-
-		// The table lies: a street is a column, with 1 at the bottom.
-		&__table {
-			grid-area: table;
-			grid-template-rows: repeat(6, var(--spot));
-			grid-template-columns: none;
-			grid-auto-columns: minmax(0, 1fr);
-			grid-auto-flow: column;
-		}
-
-		&__table &__field {
-			grid-row: var(--w) / span var(--dv);
-			grid-column: var(--a) / span var(--da);
-		}
-
-		&__spot {
-			top: auto;
-			bottom: var(--across);
-			left: var(--along);
-			transform: translate(-50%, 50%);
-		}
-
-		// Under the numbers, not under the zeros.
-		&__dozens,
-		&__chances {
-			margin-left: calc(var(--depth) / (var(--depth) + var(--streets)) * 100%);
-		}
-
-		&__columns {
-			display: flex;
-			flex-direction: column-reverse;
-			grid-area: columns;
-		}
-
-		&__columns &__field {
-			flex: 1;
-		}
-
-		&__dozens {
-			grid-area: dozens;
-		}
-
-		&__chances {
-			grid-area: chances;
-			grid-template-columns: repeat(6, minmax(0, 1fr));
-		}
-
-		&__field {
-			min-height: 40px;
+		&:focus-visible {
+			outline: 3px solid #fff;
+			outline-offset: 1px;
+			box-shadow: 0 0 0 6px rgb(0 0 0 / 70%);
 		}
 	}
 }

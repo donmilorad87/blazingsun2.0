@@ -175,22 +175,23 @@ export function ballMesh( rings = 12, sides = 20 ) {
 }
 
 /**
- * Where a shape stands in a larger scene: its own measures made the scene's. A point of the shape is leant about
- * its z axis (tilt: its +x side up), turned about its y axis (yaw, as turned() turns), made `scale` times larger
- * and moved to `at`.
+ * Where a shape stands in a larger scene: its own measures made the scene's. The shape is leant about its x axis
+ * (lean: its -z side up), turned about its y axis (yaw, as turned() turns) and made `scale` times larger; its
+ * point `of` comes to stand at `at`.
  *
- * @param {{at: number[], scale?: number, yaw?: number, tilt?: number}} place
+ * @param {{at: number[], of?: number[], scale?: number, yaw?: number, lean?: number}} place
  * @return {{matrix: number[], local: function(number[]): number[]}} matrix: column-major, for multiply(); local: a
  *   point of the scene in the shape's own measures (where the camera and the lamp are, for the shape's shader)
  */
-export function placement( { at, scale = 1, yaw = 0, tilt = 0 } ) {
-	const [ cy, sy, ct, st ] = [ Math.cos( yaw ), Math.sin( yaw ), Math.cos( tilt ), Math.sin( tilt ) ];
+export function placement( { at, of = [ 0, 0, 0 ], scale = 1, yaw = 0, lean = 0 } ) {
+	const [ cy, sy, cl, sl ] = [ Math.cos( yaw ), Math.sin( yaw ), Math.cos( lean ), Math.sin( lean ) ];
 	// The shape's own x, y and z axes in the scene.
-	const axes = [ [ ct * cy, st, ct * sy ], [ -st * cy, ct, -st * sy ], [ -sy, 0, cy ] ];
+	const axes = [ [ cy, 0, sy ], [ -sl * sy, cl, sl * cy ], [ -cl * sy, -sl, cl * cy ] ];
+	const moved = at.map( ( value, axis ) => value - scale * ( axes[ 0 ][ axis ] * of[ 0 ] + axes[ 1 ][ axis ] * of[ 1 ] + axes[ 2 ][ axis ] * of[ 2 ] ) );
 	return {
-		matrix: [ ...axes[ 0 ].map( ( value ) => value * scale ), 0, ...axes[ 1 ].map( ( value ) => value * scale ), 0, ...axes[ 2 ].map( ( value ) => value * scale ), 0, ...at, 1 ],
+		matrix: [ ...axes[ 0 ].map( ( value ) => value * scale ), 0, ...axes[ 1 ].map( ( value ) => value * scale ), 0, ...axes[ 2 ].map( ( value ) => value * scale ), 0, ...moved, 1 ],
 		local: ( point ) => {
-			const from = point.map( ( value, axis ) => ( value - at[ axis ] ) / scale );
+			const from = point.map( ( value, axis ) => ( value - moved[ axis ] ) / scale );
 			return axes.map( ( axis ) => axis[ 0 ] * from[ 0 ] + axis[ 1 ] * from[ 1 ] + axis[ 2 ] * from[ 2 ] );
 		},
 	};

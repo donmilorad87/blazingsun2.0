@@ -63,6 +63,9 @@ export class RoomVisitor {
 			const index = TABLES.findIndex( ( { key } ) => key === table?.key );
 			const last = Array.isArray( table?.results ) ? table.results[ 0 ] : null;
 			const atMs = throwMsOf( table, clock, last?.round_no );
+			if ( index !== -1 ) {
+				this.app.expect( table.key, throwMsOf( table, clock, table.round_no ), clock.cycle * 1000 );
+			}
 			if ( index === -1 || typeof last?.number !== 'string' || ! Number.isFinite( atMs ) ) {
 				continue;
 			}

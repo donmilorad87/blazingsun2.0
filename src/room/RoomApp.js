@@ -1,21 +1,21 @@
 // The hall of roulettes on its page: it finds its parts in the page's markup (the canvas, the row of views, the
 // status line), draws the hall on every frame and lets one walk through it with the keyboard, the pointer or the
-// buttons of the views. Each table's wheel is addressable: spinTo() starts its spin at a moment of the clock.
+// buttons of the views. Each table's wheel is the roulettes' own (RoomRoulette.js, loaded after the first picture):
+// expect() tells it the beat of the table's rounds, spinTo() the number of one.
 // A logged-in account ([data-user-id]) is in the hall as a figure: RoomPlayer walks it, and the camera follows.
 import { FreeCamera } from './FreeCamera.js';
 import { RoomPlayer } from './RoomPlayer.js';
 import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
 import { drawAtlas } from './roomTextures.js';
-import { TABLE, TABLES } from './roomData.js';
+import { TABLES } from './roomData.js';
 import { RoomGame } from './RoomGame.js';
 import { RoomPace } from './roomPace.js';
 import { RoomVisitor } from './RoomVisitor.js';
-import { SPIN_MS, ballAt, pocketAngle, pocketUnder, wheelTurn } from './roomWheel.js';
+import { SPIN_MS } from './roomWheel.js';
+import { restorePhysics } from '../space/PhysicsSettings.js';
 
-const TURN = Math.PI * 2;
 const MAX_PIXEL_RATIO = 1.5; // sharper costs more than it shows
 const LOOK = 0.004; // radians a dragged pixel
-const BALL = [ 0, 0, 0 ]; // ballAt() writes here: angle, radius, height
 const HALL_VIEW = { name: 'hall', label: 'Whole hall', position: [ 0, 4.6, 15.2 ], yaw: 0, pitch: -0.3 };
 // What a key does: which way of FreeCamera.move() it pushes, and how.
 const KEYS = {
@@ -43,16 +43,17 @@ export class RoomApp {
 		if ( ! this.canvas || ! this.status || ! this.views ) {
 			throw new Error( 'the hall\'s page is missing its canvas, status line or views' );
 		}
-		this.wheels = wheels;
+		this.tableWheels = wheels;
 		this.now = now;
 		this.onFirstFrame = onFirstFrame;
 		this.calm = window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
 		this.camera = new FreeCamera();
 		this.camera.place( HALL_VIEW );
 		this.keys = { forward: 0, right: 0, up: 0, turn: 0 };
-		this.spins = TABLES.map( () => null );
-		this.turns = new Float32Array( TABLES.length );
-		this.balls = new Float32Array( TABLES.length * 4 ); // each table's ball for the renderer: x, y, z, whether there is one
+		this.spins = TABLES.map( () => null ); // each table's last known number and its throw
+		this.beats = TABLES.map( () => null ); // and the beat of its rounds: [a throw's moment, a round's length]
+		this.roulettes = []; // the tables' roulettes, once they are loaded
+		this.wheels = []; // those of them that can draw by now, for the renderer
 		this.frame = 0;
 		this.lastMs = 0;
 		this.drawn = false;
@@ -78,25 +79,81 @@ export class RoomApp {
 			this.#listen();
 			this.#resize();
 			this.frame = requestAnimationFrame( this.#tick );
+			this.#loadRoulettes();
 		}
 	}
 
 	/**
-	 * Starts the spin of a table's wheel at a moment of the clock; it runs for SPIN_MS.
+	 * The tables' wheels: the roulettes' game is fetched once the hall is on the screen, with the ball's physics as
+	 * the roulette's admin saved them (the same on every page, so that every page throws the same ball).
+	 */
+	async #loadRoulettes() {
+		try {
+			const [ { RoomRoulette }, physics ] = await Promise.all( [
+				import( './RoomRoulette.js' ),
+				fetch( '/api/roulette/physics', { headers: { Accept: 'application/json' } } ).then( ( response ) => ( response.ok ? response.json() : null ) ).catch( ( error ) => {
+					console.warn( '[Roulette room] the saved physics settings cannot be read:', error );
+					return null;
+				} ),
+			] );
+			if ( physics?.settings ) {
+				restorePhysics( JSON.stringify( physics.settings ) );
+			}
+			this.#makeRoulettes( RoomRoulette );
+			this.RoomRoulette = RoomRoulette;
+		} catch ( error ) {
+			console.error( '[Roulette room] the tables\' wheels could not be loaded:', error );
+		}
+	}
+
+	/** A roulette for every table (anew when the graphics context was), told what the hall knows of its rounds. */
+	#makeRoulettes( RoomRoulette ) {
+		this.roulettes.forEach( ( roulette ) => roulette.remove() );
+		this.roulettes = TABLES.map( ( table ) => RoomRoulette.at( this, table ) );
+		this.roulettes.forEach( ( roulette, index ) => {
+			if ( this.beats[ index ] ) {
+				roulette.expect( ...this.beats[ index ] );
+			}
+			if ( this.spins[ index ] ) {
+				roulette.spinTo( this.spins[ index ].number, this.spins[ index ].atMs );
+			}
+		} );
+		this.root.dispatchEvent( new CustomEvent( 'roulette-room:wheels' ) );
+	}
+
+	/**
+	 * The beat of a table's rounds: a moment its ball is (or was) thrown at on the clock of options.now, and how long
+	 * a round lasts. From then on its wheel is brought up to speed at every throw, whether the number is told yet.
+	 *
+	 * @param {string} tableKey french, american, triple-zero or mini
+	 * @param {number} atMs
+	 * @param {number} cycleMs
+	 */
+	expect( tableKey, atMs, cycleMs ) {
+		const table = TABLES.find( ( { key } ) => key === tableKey );
+		if ( ! table || ! Number.isFinite( atMs ) || ! ( cycleMs > 0 ) ) {
+			return;
+		}
+		this.beats[ table.index ] = [ atMs, cycleMs ];
+		this.roulettes[ table.index ]?.expect( atMs, cycleMs );
+	}
+
+	/**
+	 * The number of the round whose ball is thrown at a moment of the clock: the table's ball ends in its pocket,
+	 * on every page alike (the spin lasts SPIN_MS).
 	 *
 	 * @param {string} tableKey french, american, triple-zero or mini
 	 * @param {string} number the pocket the round ends in
 	 * @param {number} atMs when the ball is thrown, on the clock of options.now
-	 * @return {{number: string, atMs: number, endMs: number, angle: number}|null} the spin (angle: where that pocket
-	 *   is on the wheel's own drawing), or null when there is no such table or pocket
+	 * @return {{number: string, atMs: number, endMs: number}|null} the spin, or null when there is no such table or pocket
 	 */
 	spinTo( tableKey, number, atMs ) {
 		const table = TABLES.find( ( { key } ) => key === tableKey );
-		const angle = table ? pocketAngle( this.wheels[ table.wheel ], String( number ) ) : null;
-		if ( angle === null || ! Number.isFinite( atMs ) ) {
+		if ( ! table || ! this.tableWheels[ table.wheel ].includes( String( number ) ) || ! Number.isFinite( atMs ) ) {
 			return null;
 		}
-		this.spins[ table.index ] = { number: String( number ), atMs, endMs: atMs + SPIN_MS, angle };
+		this.spins[ table.index ] = { number: String( number ), atMs, endMs: atMs + SPIN_MS };
+		this.roulettes[ table.index ]?.spinTo( String( number ), atMs );
 		return this.spins[ table.index ];
 	}
 
@@ -107,12 +164,8 @@ export class RoomApp {
 	 */
 	ballPocket( tableKey ) {
 		const table = TABLES.find( ( { key } ) => key === tableKey );
-		const spin = table ? this.spins[ table.index ] : null;
-		const now = this.now();
-		if ( ! spin || now < spin.endMs || ! ballAt( BALL, now, spin ) ) {
-			return null;
-		}
-		return pocketUnder( this.wheels[ table.wheel ], BALL[ 0 ] - wheelTurn( now, spin ) );
+		const roulette = table ? this.roulettes[ table.index ] : null;
+		return roulette?.ready ? roulette.lyingIn( this.now() ) : null;
 	}
 
 	/** Flies to a view by its name (hall, or a table's key); a player's figure is put there instead. */
@@ -136,6 +189,7 @@ export class RoomApp {
 	destroy() {
 		cancelAnimationFrame( this.frame );
 		this.game?.destroy();
+		this.roulettes.forEach( ( roulette ) => roulette.remove() );
 		this.visitor?.destroy();
 		this.player?.destroy();
 		this.observer?.disconnect();
@@ -238,6 +292,9 @@ export class RoomApp {
 		canvas.addEventListener( 'webglcontextrestored', () => {
 			if ( this.#startRenderer() ) {
 				this.frame = requestAnimationFrame( this.#tick );
+				if ( this.RoomRoulette ) {
+					this.#makeRoulettes( this.RoomRoulette ); // their shapes and pictures went with the old context
+				}
 			}
 		}, { signal } );
 		this.observer = new ResizeObserver( () => this.#resize() );
@@ -267,23 +324,8 @@ export class RoomApp {
 		}
 	}
 
-	/** Where a table's ball is in the hall now, for the renderer; the wheel is drawn turned by `turn`. */
-	#placeBall( index, now, turn ) {
-		const { balls, spins } = this;
-		const spin = spins[ index ];
-		balls[ index * 4 + 3 ] = ballAt( BALL, now, spin ) ? 1 : 0;
-		if ( balls[ index * 4 + 3 ] === 0 ) {
-			return;
-		}
-		// On the wheel as it is drawn: a wheel that stands still (asked for calm, after its spin) holds its ball still.
-		const angle = BALL[ 0 ] - wheelTurn( now, spin ) + turn;
-		balls[ index * 4 ] = TABLES[ index ].x + Math.cos( angle ) * BALL[ 1 ] * TABLE.wheelScale;
-		balls[ index * 4 + 1 ] = TABLE.wheelY + BALL[ 2 ] * TABLE.wheelScale;
-		balls[ index * 4 + 2 ] = TABLES[ index ].z + Math.sin( angle ) * BALL[ 1 ] * TABLE.wheelScale;
-	}
-
 	#tick = ( ms ) => {
-		const { camera, canvas, spins, turns } = this;
+		const { camera, canvas, roulettes, wheels } = this;
 		const frameMs = ms - ( this.lastMs || ms );
 		const seconds = Math.min( 0.1, frameMs / 1000 );
 		this.lastMs = ms;
@@ -297,15 +339,16 @@ export class RoomApp {
 		}
 		camera.step( seconds );
 		const now = this.now();
-		for ( let index = 0; index < turns.length; index++ ) {
-			// Asked for calm, a wheel stands still unless it is being spun.
-			const spinning = spins[ index ] !== null && now < spins[ index ].endMs;
-			turns[ index ] = this.calm && ! spinning ? 0 : wheelTurn( now, spins[ index ] ) % TURN;
-			this.#placeBall( index, now, turns[ index ] );
+		wheels.length = 0;
+		for ( let index = 0; index < roulettes.length; index++ ) {
+			if ( roulettes[ index ].ready ) {
+				roulettes[ index ].step( now );
+				wheels.push( roulettes[ index ] );
+			}
 		}
 		const matrix = camera.viewProjection( canvas.width / canvas.height );
 		this.player?.names( matrix, this.width, this.height );
-		this.renderer.render( matrix, camera.position, turns, this.player ? this.player.count : 0, this.balls );
+		this.renderer.render( matrix, camera.position, this.player ? this.player.count : 0, wheels );
 		if ( ! this.drawn ) {
 			this.drawn = true;
 			this.onFirstFrame();

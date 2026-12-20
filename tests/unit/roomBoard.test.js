@@ -57,10 +57,11 @@ test( 'a bet the server tells of lies on its field; one without a field on the t
 	assert.equal( fieldKeyOf( { type: 'straight', value: null, targets: [ '00' ], tokens: 1, chip: 10 } ), 'straight-00' );
 	assert.equal( fieldKeyOf( { type: 'color', value: 'red', targets: [ '1', '3' ] } ), 'color-red' );
 	assert.equal( fieldKeyOf( { type: 'zone', value: 'voisins', targets: [ '0', '2' ] } ), 'sector-voisins', 'a French zone is stored as a zone' );
-	for ( const none of [ null, {}, { type: 'split', value: null, targets: [ '1' ] }, { type: 'corner', targets: [ '1', '2', '4', 5 ] }, { type: 'basket' }, { type: 'sector', value: null, targets: [ '1', '2' ] }, { type: 'straight', targets: [] }, { type: 'dozen', value: null }, { type: 7 } ] ) {
+	for ( const none of [ null, {}, { type: 'split', value: null, targets: [ '1' ] }, { type: 'corner', targets: [ '1', '2', '4', 5 ] }, { type: 'basket' }, { type: 'sector', value: null, targets: [] }, { type: 'sector', value: null, targets: [ '1', 2 ] }, { type: 'zone', value: null, targets: [ '1', '2' ] }, { type: 'straight', targets: [] }, { type: 'dozen', value: null }, { type: 7 } ] ) {
 		assert.equal( fieldKeyOf( none ), null );
 	}
-	// (A sector of numbers, which the server takes on the other wheels with no value, is offered by no terminal.)
+	// A sector of numbers, which the server takes on the other wheels with no value, lies on the field of those numbers.
+	assert.equal( fieldKeyOf( { type: 'sector', value: null, targets: [ '2', '00', '1', '0' ] } ), 'sector-0-00-1-2' );
 	// Every field of a table is found again by the bet it makes.
 	for ( const one of boardFields( 'french', FRENCH ) ) {
 		assert.equal( fieldKeyOf( betOf( one, 1, 1 ) ), one.key );
@@ -202,4 +203,21 @@ test( 'a zone of the French racetrack wins on its numbers, costs its chips, and 
 		assert.deepEqual( [ ...zone.covers ].sort(), [ ...RULES.zones[ zone.value ].numbers ].sort(), zone.key );
 		assert.ok( zone.name.endsWith( `, ${ RULES.zones[ zone.value ].chips } chips a press` ), zone.name );
 	}
+} );
+
+test( 'the racetrack of the other tables: a zone is a chip on each of its numbers, found again by those numbers', () => {
+	const sectors = [ [ 'Double Zero', [ '13', '1', '00', '27', '10', '25', '29', '12', '8', '36', '24' ] ], [ 'Zero Zone', [ '23', '35', '26', '14', '2', '0', '28', '9' ] ] ];
+	const fields = boardFields( 'american', AMERICAN, sectors );
+	assert.equal( fields.length, boardFields( 'american', AMERICAN ).length + 2 );
+	const zones = fields.filter( ( one ) => one.group === 'zones' );
+	assert.deepEqual( zones.map( ( one ) => one.label ), [ 'Double Zero', 'Zero Zone' ] );
+	assert.equal( fields.indexOf( zones[ 0 ] ), 0, 'read first, as the French zones are' );
+	for ( const zone of zones ) {
+		assert.match( zone.key, /^sector-[0-9-]+$/ );
+		assert.deepEqual( betOf( zone, 5, 2 ), { type: 'sector', key: zone.key, tokens: 2, multiplier: 5, targets: zone.targets } );
+		// As the server tells of it: no value, its numbers in any order.
+		assert.equal( fieldKeyOf( { type: 'sector', value: null, targets: [ ...zone.targets ].reverse(), tokens: 2, chip: 5 } ), zone.key );
+		assert.ok( zone.name.endsWith( `, ${ zone.covers.length } chips a press` ) );
+	}
+	assert.equal( new Set( fields.map( ( one ) => one.key ) ).size, fields.length, 'no two fields share a key' );
 } );

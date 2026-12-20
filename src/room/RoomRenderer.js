@@ -1,11 +1,12 @@
 // Draws the hall of roulettes with plain WebGL (2, or 1 where that is all there is), no library. What a surface is
 // made of comes with its vertices (KIND), and every material has a program of its own that works out only what that
 // material shows (NEEDS): the walls and the carpet, most of every picture, need no gleam, no mirrored ceiling and no
-// grain. A picture is drawn material by material: of each the four tables (cabinet, turning wheel, ball), everybody
-// in the hall (their vertices are written anew for every picture: `crowd`) and then the hall behind them, so that
-// what is hidden is not shaded; last the tables' glass domes. Between the draw calls of a material nothing is
-// switched but a table's place, its wheel's turn and its strip of the atlas of pictures.
-import { ATLAS, CEILING_GRID, KIND, STRIDE, ballShape, byMaterial, domeMesh, hallMesh, tableMesh, wheelMesh } from './roomGeometry.js';
+// grain. A picture is drawn material by material: of each the four tables' cabinets, everybody in the hall (their
+// vertices are written anew for every picture: `crowd`) and then the hall behind them, so that what is hidden is not
+// shaded; then the tables' wheels, which are the roulettes' own and draw themselves into the picture (`wheels`);
+// last the tables' glass domes. Between the draw calls of a material nothing is switched but a table's place and
+// its strip of the atlas of pictures.
+import { ATLAS, CEILING_GRID, KIND, STRIDE, byMaterial, domeMesh, hallMesh, tableMesh } from './roomGeometry.js';
 import { HALL, TABLE, TABLES } from './roomData.js';
 import { FIGURE_INDICES, FIGURE_MESHES, FIGURE_VERTICES } from './roomFigure.js';
 import { MAX_PEOPLE } from './RoomPeople.js';
@@ -221,7 +222,7 @@ export class RoomRenderer {
 		this.uniforms = null; // of the program in use
 		this.bound = null; // the shape whose buffers are bound
 		this.draws = 0; // how many draw calls the last picture took (the frame meter shows it)
-		this.shapes = { hall: this.#shape( hallMesh() ), table: this.#shape( tableMesh() ), wheel: this.#shape( wheelMesh() ), dome: this.#shape( domeMesh() ), ball: this.#shape( ballShape() ) };
+		this.shapes = { hall: this.#shape( hallMesh() ), table: this.#shape( tableMesh() ), dome: this.#shape( domeMesh() ) };
 		// Everybody's vertices: whoever places the people writes them here (roomFigure's poseFigure) before a picture.
 		this.crowd = new Float32Array( CROWD * FIGURE_VERTICES * STRIDE );
 		this.feet = new Float32Array( CROWD * 2 ); // and where each of them stands (x, z), for the shadow on the carpet
@@ -229,7 +230,7 @@ export class RoomRenderer {
 		this.shapes.crowd = this.#crowd();
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
-		this.#texture( atlas );
+		this.atlas = this.#texture( atlas );
 		gl.enable( gl.DEPTH_TEST );
 		gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA ); // the glass, drawn last, comes with its colour already faded
 		gl.clearColor( 0.05, 0.03, 0.03, 1 );
@@ -240,29 +241,42 @@ export class RoomRenderer {
 	 *
 	 * @param {Float32Array} viewProjection the camera's matrix
 	 * @param {number[]} eye where the camera is
-	 * @param {Float32Array} turns how far each table's wheel has turned (radians)
 	 * @param {number} [people] how many people are written into `crowd`
-	 * @param {Float32Array|null} [balls] for each table its ball: x, y, z in the hall and whether there is one (1 or 0)
+	 * @param {{draw: function(Float32Array, number[]): void}[]} [wheels] the tables' wheels: each draws itself into the
+	 *   picture with this context (its own program, buffers and textures; the hall's are bound again after it)
 	 */
-	render( viewProjection, eye, turns, people = 0, balls = null ) {
+	render( viewProjection, eye, people = 0, wheels = [] ) {
 		const { gl, canvas } = this;
+		this.#own(); // a wheel may have used the context since the last picture (its board, its chips)
 		gl.viewport( 0, 0, canvas.width, canvas.height );
 		gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
 		this.draws = 0;
 		this.feetCount = Math.min( people, CROWD );
 		this.#people( this.feetCount );
 		for ( let index = 0; index < OPAQUE.length; index++ ) {
-			this.#material( OPAQUE[ index ], viewProjection, eye, turns, balls );
+			this.#material( OPAQUE[ index ], viewProjection, eye );
 		}
-		gl.enable( gl.BLEND );
+		gl.enable( gl.BLEND ); // a wheel's colours come faded too, where it is seen through
+		for ( let index = 0; index < wheels.length; index++ ) {
+			wheels[ index ].draw( viewProjection, eye );
+		}
+		this.#own();
 		gl.depthMask( false );
-		this.#material( KIND.glass, viewProjection, eye, turns, balls );
+		this.#material( KIND.glass, viewProjection, eye );
 		gl.depthMask( true );
 		gl.disable( gl.BLEND );
 	}
 
+	/** The hall's own picture and buffers are the context's again (after a wheel used it). */
+	#own() {
+		const { gl } = this;
+		this.bound = null;
+		gl.bindTexture( gl.TEXTURE_2D, this.atlas );
+		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
+	}
+
 	/** Everything of one material, with its program: the tables' parts, the people, and the hall behind them last. */
-	#material( kind, viewProjection, eye, turns, balls ) {
+	#material( kind, viewProjection, eye ) {
 		const { gl, shapes } = this;
 		gl.useProgram( this.programs[ kind ].program );
 		this.uniforms = this.programs[ kind ].uniforms;
@@ -277,14 +291,6 @@ export class RoomRenderer {
 			this.#draw( shapes.table, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
 		}
 		for ( let index = 0; index < TABLES.length; index++ ) {
-			this.#draw( shapes.wheel, kind, TABLES[ index ].x, TABLES[ index ].z, turns[ index ], index );
-		}
-		for ( let index = 0; index < TABLES.length; index++ ) {
-			if ( balls && balls[ index * 4 + 3 ] > 0 ) {
-				this.#draw( shapes.ball, kind, balls[ index * 4 ], balls[ index * 4 + 2 ], 0, index, balls[ index * 4 + 1 ] );
-			}
-		}
-		for ( let index = 0; index < TABLES.length; index++ ) {
 			this.#draw( shapes.dome, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
 		}
 		this.#draw( shapes.crowd, kind, 0, 0, 0, 0 );
@@ -292,13 +298,13 @@ export class RoomRenderer {
 	}
 
 	/** What a shape has of a material (nothing, for most), at its place, with the program in use. */
-	#draw( shape, kind, x, z, turn, strip, y = 0 ) {
+	#draw( shape, kind, x, z, turn, strip ) {
 		const run = shape.runs[ kind ];
 		if ( ! run || run[ 1 ] === 0 ) {
 			return;
 		}
 		const { gl, uniforms } = this;
-		gl.uniform3f( uniforms.uPlace, x, y, z );
+		gl.uniform3f( uniforms.uPlace, x, 0, z );
 		gl.uniform2f( uniforms.uTurn, Math.cos( turn ), Math.sin( turn ) );
 		gl.uniform1f( uniforms.uUvShift, strip * ATLAS.strip / ATLAS.size );
 		if ( this.bound !== shape ) {
@@ -362,7 +368,8 @@ export class RoomRenderer {
 
 	#texture( atlas ) {
 		const { gl } = this;
-		gl.bindTexture( gl.TEXTURE_2D, gl.createTexture() );
+		const texture = gl.createTexture();
+		gl.bindTexture( gl.TEXTURE_2D, texture );
 		gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas );
 		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE );
 		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE );
@@ -373,6 +380,7 @@ export class RoomRenderer {
 		if ( sharper ) {
 			gl.texParameterf( gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, Math.min( 8, gl.getParameter( sharper.MAX_TEXTURE_MAX_ANISOTROPY_EXT ) ) );
 		}
+		return texture;
 	}
 
 	/** A program for every material, by KIND: the one vertex shader with that material's fragment shader. */

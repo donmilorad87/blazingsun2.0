@@ -16,12 +16,15 @@ test( 'a shape placed in a scene: larger, turned as turned() turns, moved; and a
 	assert.ok( near( through( moved, point ), expected.map( ( value, axis ) => value + [ 1, 2, 3 ][ axis ] ) ) );
 } );
 
-test( 'a tilted shape leans its +x side up before it is turned, and the way back undoes both', () => {
-	const place = placement( { at: [ 0, 1, 0 ], yaw: Math.PI / 2, tilt: 0.3 } );
-	// Its +x axis rises by sin(tilt) and, turned a quarter, points along +z.
-	assert.ok( near( through( place.matrix, [ 1, 0, 0 ] ), [ 0, 1 + Math.sin( 0.3 ), Math.cos( 0.3 ) ] ) );
-	assert.ok( near( through( place.matrix, [ 0, 0, 1 ] ), [ -1, 1, 0 ] ) );
+test( 'a leant shape has its -z side up before it is turned; a point of it can be the one that is placed', () => {
+	const place = placement( { at: [ 0, 1, 0 ], yaw: Math.PI / 2, lean: 0.3 } );
+	// Its -z axis rises by sin(lean); turned a quarter, its +x points along +z and its +z along -x.
+	assert.ok( near( through( place.matrix, [ 0, 0, -1 ] ), [ Math.cos( 0.3 ), 1 + Math.sin( 0.3 ), 0 ] ) );
+	assert.ok( near( through( place.matrix, [ 1, 0, 0 ] ), [ 0, 1, 1 ] ) );
 	for ( const point of [ [ 0.5, -2, 3 ], [ 0, 0, 0 ] ] ) {
 		assert.ok( near( place.local( through( place.matrix, point ) ), point ) );
 	}
+	const board = placement( { at: [ 5, 1, -2 ], of: [ 0, -0.4, 0 ], scale: 0.2, yaw: 1.1, lean: 0.19 } );
+	assert.ok( near( through( board.matrix, [ 0, -0.4, 0 ] ), [ 5, 1, -2 ] ) );
+	assert.ok( near( board.local( [ 5, 1, -2 ] ), [ 0, -0.4, 0 ] ) );
 } );

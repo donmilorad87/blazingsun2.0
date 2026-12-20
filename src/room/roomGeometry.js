@@ -1,12 +1,10 @@
-// The shapes of the hall of roulettes, built once: the hall, one electronic roulette (drawn four times), its turning
-// wheel and its glass dome. A mesh is { vertices, indices }; a vertex is STRIDE numbers: x, y, z, normal x, y, z,
+// The shapes of the hall of roulettes, built once: the hall, one electronic roulette (drawn four times) and its
+// glass dome (its wheel is the roulettes' own: RoomRoulette.js). A mesh is { vertices, indices }; a vertex is STRIDE numbers: x, y, z, normal x, y, z,
 // u, v (in the atlas of pictures; u < 0: no picture), red, green, blue, kind (what it is made of: KIND).
 // The roulette follows the cabinets the hall is modelled on: an octagon of red-brown wood with brass strips and a
 // brass footrest, eight sloping black terminals with the layout, an orange-wood ring round the wheel, a glass dome.
-import { BODY, SLOPE, TURRET, ballMesh, cross, lathe, normalize, turned } from '../space/shapes3d.js';
-import { BALL_RADIUS } from '../space/BallPhysics.js';
+import { ballMesh, cross, lathe, normalize, turned } from '../space/shapes3d.js';
 import { HALL, SEATS_PER_TABLE, STOOL, TABLE } from './roomData.js';
-import { BALL_SCALE } from './roomWheel.js';
 
 export const STRIDE = 12;
 export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, picture: 4, light: 5, screen: 6, leather: 7, glass: 8 } );
@@ -15,10 +13,9 @@ export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, pic
  * The atlas of pictures (roomTextures.js draws it): a square of `size` pixels, a strip `strip` high for every table,
  * and in each strip the wheel from above, the layout of a terminal and the sign: [x, y, width, height].
  */
-export const ATLAS = Object.freeze( { size: 2048, strip: 512, wheel: [ 0, 0, 512, 512 ], layout: [ 512, 0, 1024, 384 ], sign: [ 1536, 0, 512, 128 ] } );
+export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 1024, 384 ], sign: [ 1536, 0, 512, 128 ] } );
 
 const HALF_SIDE = Math.PI / SEATS_PER_TABLE; // from the middle of a side of the octagon to its corner
-const ROUND = 24; // segments of a turned shape
 const NO_PICTURE = [ -1, -1 ];
 const made = ( colour, kind ) => [ ...colour, kind ];
 const WOOD_RED = made( [ 0.44, 0.12, 0.055 ], KIND.wood );
@@ -26,19 +23,17 @@ const WOOD_PANEL = made( [ 0.66, 0.25, 0.09 ], KIND.wood );
 const WOOD_DARK = made( [ 0.2, 0.06, 0.035 ], KIND.wood );
 const WOOD_ORANGE = made( [ 0.74, 0.33, 0.09 ], KIND.wood );
 const WOOD_RIB = made( [ 0.3, 0.08, 0.04 ], KIND.wood );
-const WOOD_BOWL = made( [ 0.36, 0.15, 0.06 ], KIND.wood );
 const BRASS = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
 const BLACK = made( [ 0.03, 0.03, 0.035 ], KIND.paint );
 const GLASS_BLACK = made( [ 0.012, 0.012, 0.016 ], KIND.screen );
-const SCREEN = made( [ 0.03, 0.05, 0.085 ], KIND.screen );
 const LEATHER = made( [ 0.3, 0.035, 0.05 ], KIND.leather );
 const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
 const WALL = made( [ 0.4, 0.1, 0.11 ], KIND.paint );
 const CEILING = made( [ 0.075, 0.05, 0.05 ], KIND.paint );
 
 // The terminals slope up from the rim towards the wheel: [apothem, height] at their outer and inner edge.
-const PANEL = { outer: [ 1.385, TABLE.rimY + 0.003 ], inner: [ 0.68, 1.09 ] };
-const panelY = ( apothem ) => PANEL.outer[ 1 ] + ( PANEL.outer[ 0 ] - apothem ) / ( PANEL.outer[ 0 ] - PANEL.inner[ 0 ] ) * ( PANEL.inner[ 1 ] - PANEL.outer[ 1 ] );
+export const PANEL = { outer: [ 1.385, TABLE.rimY + 0.003 ], inner: [ 0.68, 1.09 ] };
+export const panelY = ( apothem ) => PANEL.outer[ 1 ] + ( PANEL.outer[ 0 ] - apothem ) / ( PANEL.outer[ 0 ] - PANEL.inner[ 0 ] ) * ( PANEL.inner[ 1 ] - PANEL.outer[ 1 ] );
 const FOOTREST = { apothem: 1.43, y: 0.24, half: 0.46 };
 
 const empty = () => ( { vertices: [], indices: [] } );
@@ -156,8 +151,8 @@ function side() {
 	const mesh = empty();
 	const flat = ( [ inner, outer ], half, lift ) => [ [ inner, panelY( inner ) + lift, half ], [ inner, panelY( inner ) + lift, -half ], [ outer, panelY( outer ) + lift, -half ], [ outer, panelY( outer ) + lift, half ] ];
 	// Seen from the seat, the far edge is the picture's top and +z its left.
-	polygon( mesh, flat( [ 1.1, 1.365 ], 0.37, 0.004 ), made( [ 1, 1, 1 ], KIND.picture ), pictureCorners( ATLAS.layout ) );
-	polygon( mesh, flat( [ 0.76, 1.055 ], 0.25, 0.004 ), SCREEN );
+	// (Narrower than the betting table laid over it at one's own seat: RoomRoulette.js.)
+	polygon( mesh, flat( [ 1.1, 1.365 ], 0.32, 0.004 ), made( [ 1, 1, 1 ], KIND.picture ), pictureCorners( ATLAS.layout ) );
 	const out = TABLE.bodyApothem + 0.006;
 	polygon( mesh, [ [ out, 0.16, 0.36 ], [ out, 0.16, -0.36 ], [ out, 0.8, -0.36 ], [ out, 0.8, 0.36 ] ], WOOD_PANEL );
 	const { apothem, y, half } = FOOTREST;
@@ -194,7 +189,7 @@ function corner() {
 
 /** The cabinet's own octagon, from the floor up to the terminals, and the turned shapes in its middle. */
 function cabinet( mesh ) {
-	const { rimApothem: rim, rimY, bodyApothem: body, wheelScale, wheelY } = TABLE;
+	const { rimApothem: rim, rimY, bodyApothem: body } = TABLE;
 	band( mesh, [ 1.47, 0 ], [ 1.47, 0.045 ], BLACK );
 	band( mesh, [ 1.47, 0.045 ], [ body, 0.045 ], BLACK );
 	band( mesh, [ body, 0.045 ], [ body, 0.87 ], WOOD_RED );
@@ -205,11 +200,8 @@ function cabinet( mesh ) {
 	band( mesh, [ rim - 0.03, rimY + 0.005 ], [ 1.4, rimY + 0.004 ], WOOD_DARK );
 	band( mesh, [ 1.4, rimY + 0.005 ], PANEL.outer, BRASS );
 	band( mesh, PANEL.outer, PANEL.inner, GLASS_BLACK );
-	// The orange-wood ring round the wheel, the brass seat of the dome, the wheel's bowl and the dark under the wheel.
+	// The orange-wood ring round the wheel; the wheel in its bowl is the roulettes' own (RoomRoulette.js).
 	shaped( mesh, lathe( [ [ 0.74, 1.07 ], [ 0.74, 1.105 ], [ 0.715, 1.125 ], [ 0.58, 1.125 ], [ 0.545, 1.11 ], [ 0.545, 1.06 ] ], null, 48 ), WOOD_ORANGE );
-	shaped( mesh, lathe( [ [ 0.55, 1.108 ], [ 0.538, 1.12 ], [ 0.515, 1.12 ], [ 0.503, 1.104 ] ], null, 48 ), BRASS );
-	shaped( mesh, lathe( SLOPE, null, 48 ), WOOD_BOWL, { scale: wheelScale, at: [ 0, wheelY, 0 ] } );
-	shaped( mesh, lathe( [ [ 0.9, -0.06 ], [ 0, -0.06 ] ], null, ROUND ), BLACK, { scale: wheelScale, at: [ 0, wheelY, 0 ] } );
 }
 
 /** The sign that hangs over the table: a lit lantern with the table's name on its four faces, lighting the table. */
@@ -230,7 +222,7 @@ function sign( mesh ) {
 	polygon( mesh, level( high ), BLACK );
 }
 
-/** One electronic roulette with its stools and sign, standing at 0, 0, 0 (without its turning wheel and its dome). */
+/** One electronic roulette with its stools and sign, standing at 0, 0, 0 (without its wheel and its dome). */
 export function tableMesh() {
 	const mesh = empty();
 	cabinet( mesh );
@@ -245,31 +237,9 @@ export function tableMesh() {
 	return mesh;
 }
 
-/** What turns: the wheel with the picture of its pockets and numbers, and the brass turret with its four handles. */
-export function wheelMesh() {
-	const mesh = empty();
-	const placed = { scale: TABLE.wheelScale, at: [ 0, TABLE.wheelY, 0 ] };
-	shaped( mesh, lathe( BODY, 0.5, 48 ), made( [ 1, 1, 1 ], KIND.picture ), { ...placed, picture: ATLAS.wheel } );
-	shaped( mesh, lathe( TURRET, null, 16 ), BRASS, placed );
-	const handles = empty();
-	for ( let handle = 0; handle < 4; handle++ ) {
-		const [ x, , z ] = turned( [ 1, 0, 0 ], handle * Math.PI / 2 );
-		tube( handles, [ 0, 0.215, 0 ], [ x * 0.27, 0.2, z * 0.27 ], 0.012, BRASS, 6 );
-		shaped( handles, ballMesh( 6, 8 ), BRASS, { scale: 0.028, at: [ x * 0.27, 0.2, z * 0.27 ] } );
-	}
-	// The handles were measured on the wheel's own scale: brought to metres like the rest.
-	for ( let index = 0; index < handles.vertices.length; index += STRIDE ) {
-		handles.vertices[ index ] *= placed.scale;
-		handles.vertices[ index + 1 ] = handles.vertices[ index + 1 ] * placed.scale + placed.at[ 1 ];
-		handles.vertices[ index + 2 ] *= placed.scale;
-	}
-	add( mesh, handles );
-	return mesh;
-}
-
-/** The glass dome over the wheel: a cap of a sphere, from its brass seat up to TABLE.domeY. */
+/** The glass dome over the wheel and its bowl: a cap of a sphere, from the wooden ring up to TABLE.domeY. */
 export function domeMesh() {
-	const [ radius, foot ] = [ 0.525, 1.118 ];
+	const [ radius, foot ] = [ 0.575, 1.125 ];
 	const rise = TABLE.domeY - foot;
 	const sphere = ( radius * radius + rise * rise ) / ( 2 * rise );
 	const reach = Math.asin( radius / sphere ); // from the top of the sphere down to the dome's foot
@@ -279,13 +249,6 @@ export function domeMesh() {
 	} );
 	const mesh = empty();
 	shaped( mesh, lathe( profile, null, 48 ), made( [ 1, 1, 1 ], KIND.glass ) );
-	return mesh;
-}
-
-/** The roulette's ball, round 0, 0, 0: ivory, as large as a wheel of this hall needs it (roomWheel's BALL_SCALE). */
-export function ballShape() {
-	const mesh = empty();
-	shaped( mesh, ballMesh( 8, 12 ), made( [ 0.96, 0.95, 0.9 ], KIND.leather ), { scale: BALL_RADIUS * BALL_SCALE * TABLE.wheelScale } );
 	return mesh;
 }
 

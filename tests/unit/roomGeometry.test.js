@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, KIND, STRIDE, ballShape, byMaterial, domeMesh, hallMesh, tableMesh, wheelMesh } from '../../src/room/roomGeometry.js';
+import { ATLAS, KIND, STRIDE, byMaterial, domeMesh, hallMesh, tableMesh } from '../../src/room/roomGeometry.js';
 import { COLLIDERS, HALL, SEATS_PER_TABLE, STOOL, TABLE } from '../../src/room/roomData.js';
 
 /** The vertices of a mesh as objects. */
@@ -16,7 +16,7 @@ const bounds = ( points, axis ) => [ Math.min( ...points.map( ( point ) => point
 const within = ( { u, v }, [ x, y, width, height ], strip = 0 ) => u >= x / ATLAS.size && u <= ( x + width ) / ATLAS.size && v >= ( y + strip ) / ATLAS.size && v <= ( y + height + strip ) / ATLAS.size;
 
 test( 'every mesh is whole: full vertices, unit normals, indices that fit 16 bits and point at a vertex', () => {
-	for ( const [ name, mesh ] of Object.entries( { hall: hallMesh(), table: tableMesh(), wheel: wheelMesh(), dome: domeMesh() } ) ) {
+	for ( const [ name, mesh ] of Object.entries( { hall: hallMesh(), table: tableMesh(), dome: domeMesh() } ) ) {
 		const points = vertices( mesh );
 		assert.equal( mesh.vertices.length % STRIDE, 0, name );
 		assert.ok( points.length > 0 && points.length <= 65536, `${ name }: ${ points.length } vertices` );
@@ -73,30 +73,23 @@ test( 'the eight terminals show the layout and the four faces of the sign the na
 	assert.ok( low > TABLE.rimY && high > low + 0.03 && high < TABLE.domeY );
 	// The pictures do not overlap in the atlas, and four strips fit in it.
 	const apart = ( [ ax, , aw ], [ bx ] ) => ax + aw <= bx;
-	assert.ok( apart( ATLAS.wheel, ATLAS.layout ) && apart( ATLAS.layout, ATLAS.sign ) );
+	assert.ok( apart( ATLAS.layout, ATLAS.sign ) );
 	assert.ok( ATLAS.sign[ 0 ] + ATLAS.sign[ 2 ] <= ATLAS.size && ATLAS.strip * 4 <= ATLAS.size );
-	assert.ok( [ ATLAS.wheel, ATLAS.layout, ATLAS.sign ].every( ( [ , y, , height ] ) => y + height <= ATLAS.strip ) );
+	assert.ok( [ ATLAS.layout, ATLAS.sign ].every( ( [ , y, , height ] ) => y + height <= ATLAS.strip ) );
 } );
 
-test( 'the wheel turns inside its bowl with the picture of its pockets on it, under a dome that covers it', () => {
-	const wheel = vertices( wheelMesh() );
-	const pictured = wheel.filter( ( point ) => point.u >= 0 );
-	assert.ok( pictured.length > 100 && pictured.every( ( point ) => point.kind === KIND.picture && within( point, ATLAS.wheel ) ) );
-	assert.ok( wheel.some( ( point ) => point.kind === KIND.brass ), 'the turret' );
-	const widest = Math.max( ...wheel.map( ( point ) => point.out ) );
-	assert.ok( widest > 0.3 && widest < 0.84 * TABLE.wheelScale + 1e-9, 'inside the slope of the bowl' );
-	// The middle of the picture is the wheel's axis.
-	const hub = pictured.reduce( ( nearest, point ) => ( point.out < nearest.out ? point : nearest ) );
-	assert.ok( Math.abs( hub.u - ( ATLAS.wheel[ 0 ] + ATLAS.wheel[ 2 ] / 2 ) / ATLAS.size ) < 1e-9 );
+test( 'the glass dome covers the roulette\'s wheel and its bowl, and stands on the wooden ring round them', () => {
 	const dome = vertices( domeMesh() );
 	assert.ok( dome.every( ( point ) => point.kind === KIND.glass ) );
 	assert.ok( Math.abs( Math.max( ...dome.map( ( point ) => point.y ) ) - TABLE.domeY ) < 1e-9 );
-	assert.ok( Math.max( ...dome.map( ( point ) => point.out ) ) > 1.2 * TABLE.wheelScale, 'wider than the bowl' );
-	assert.ok( Math.max( ...wheel.map( ( point ) => point.y ) ) < TABLE.domeY - 0.02, 'the turret stays under the glass' );
+	// Wheel3D's bowl is 1.3 of the wheel's radius wide and its turret 0.6 high.
+	const widest = Math.max( ...dome.map( ( point ) => point.out ) );
+	assert.ok( widest > 1.3 * TABLE.wheelScale && widest < 0.74, 'wider than the bowl, inside the ring' );
+	assert.ok( TABLE.wheelY + 0.6 * TABLE.wheelScale < TABLE.domeY, 'the turret stays under the glass' );
 } );
 
 test( 'sorted by material, a mesh is the same triangles, each material in one run of the indices', () => {
-	for ( const [ name, mesh ] of Object.entries( { hall: hallMesh(), table: tableMesh(), wheel: wheelMesh(), dome: domeMesh(), ball: ballShape() } ) ) {
+	for ( const [ name, mesh ] of Object.entries( { hall: hallMesh(), table: tableMesh(), dome: domeMesh() } ) ) {
 		const kindAt = ( index ) => mesh.vertices[ index * STRIDE + 11 ];
 		const { indices, runs } = byMaterial( mesh );
 		const triangles = ( list ) => Array.from( { length: list.length / 3 }, ( _, at ) => list.slice( at * 3, at * 3 + 3 ).join( ' ' ) ).sort();

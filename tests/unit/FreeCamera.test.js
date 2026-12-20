@@ -66,3 +66,16 @@ test( 'its matrix is the perspective of what it looks at, written into the same 
 	expected.forEach( ( value, index ) => assert.ok( near( matrix[ index ], value, 1e-4 ), `${ index }: ${ matrix[ index ] } / ${ value }` ) );
 	assert.equal( camera.viewProjection( 1 ), matrix );
 } );
+
+test( 'the way through a point of the picture leads to what the camera shows at that point', () => {
+	const camera = new FreeCamera();
+	camera.place( { position: [ 3, 1.6, -4 ], yaw: 0.8, pitch: -0.6 } );
+	const aspect = 1.7;
+	const matrix = camera.viewProjection( aspect );
+	for ( const [ x, y ] of [ [ 0, 0 ], [ 0.6, -0.3 ], [ -0.9, 0.8 ] ] ) {
+		const ray = camera.ray( x, y, aspect );
+		const point = camera.position.map( ( value, axis ) => value + ray[ axis ] * 5 );
+		const shown = [ 0, 1, 3 ].map( ( row ) => matrix[ row ] * point[ 0 ] + matrix[ 4 + row ] * point[ 1 ] + matrix[ 8 + row ] * point[ 2 ] + matrix[ 12 + row ] );
+		assert.ok( near( shown[ 0 ] / shown[ 2 ], x ) && near( shown[ 1 ] / shown[ 2 ], y ), `${ x }, ${ y }` );
+	}
+} );

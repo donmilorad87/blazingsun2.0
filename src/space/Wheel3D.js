@@ -1323,7 +1323,8 @@ export class Wheel3D {
 		// Drawn by the processor instead of a graphics card (SwiftShader, llvmpipe): every pixel is costly, so the
 		// scene is drawn at one pixel per CSS pixel, however sharp the screen.
 		this.software = Wheel3D.#isSoftware( gl );
-		this.program = Wheel3D.#programs.get( gl ) ?? this.#program();
+		const made = Wheel3D.#programs.get( gl );
+		this.program = made && gl.isProgram( made ) ? made : this.#program(); // (none after the context was lost)
 		Wheel3D.#programs.set( gl, this.program );
 		this.uniforms = Object.fromEntries( [ 'uFaceTurn', 'uViewProjection', 'uPlace', 'uTurn', 'uWheel', 'uEye', 'uBall', 'uKind', 'uDrawnScale', 'uWheelTurn', 'uFelt', 'uFeltColor', 'uFeltArea', 'uLamp', 'uFine', 'uTableArea', 'uHole', 'uUvTurn', 'uBoardArea', 'uPocketDrop', 'uTurret', 'uDiamond', 'uCavityLight', 'uTunnel', 'uHandle', 'uHandleSize', 'uHandleShort' ].map( ( name ) => [ name, gl.getUniformLocation( this.program, name ) ] ) );
 		this.shapes = {
@@ -1377,7 +1378,7 @@ export class Wheel3D {
 	/** Draws the betting table (setBoard) with its chips into another scene's picture, lying where `place` says. */
 	boardIn( viewProjection, place ) {
 		this.#enter( viewProjection, place );
-		this.#drawBoard( [ 0, 0, 0, 1 ] );
+		this.#drawBoard( [ 0, 0, 0, 1 ], false );
 	}
 
 	#enter( viewProjection, { matrix, eye, lamp } ) {
@@ -1637,7 +1638,7 @@ export class Wheel3D {
 		}
 	}
 
-	#drawBoard( here ) {
+	#drawBoard( here, step = true ) {
 		const { gl, board } = this;
 		if ( ! board ) {
 			return;
@@ -1650,7 +1651,9 @@ export class Wheel3D {
 			}
 			board.dirty = false;
 		}
-		this.#draw( board.step, 2, here ); // the felt's step down to it
+		if ( step ) {
+			this.#draw( board.step, 2, here ); // the felt's step down to it
+		}
 		this.#draw( board.shape, 6, here );
 		if ( board.chips?.count ) {
 			this.#draw( board.chips, 6, here );

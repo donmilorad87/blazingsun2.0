@@ -1,15 +1,17 @@
 // The game in the hall of roulettes (docs/roulette-room.md), for a logged-in account. Two things:
 // - every table's ball: whatever number the hall hears a round threw (the state's last results, the live 'result'
 //   events) is spun on that table's wheel from the moment of its throw (RoomApp.spinTo), on the server's clock;
-// - the betting terminal of the table one sits at, laid over the view from the seat: the layout of that wheel, the
-//   chips, one's own bets and credits as the server answered them, the other seats' chips, and the round as the
-//   clock tells it (the countdown, the warning, the lock, the roll, the result).
+// - the betting table of the table one sits at: the roulette's own table (RoomRoulette.js), lying on the seat's
+//   terminal in the hall's picture, bet on where it is clicked; over it, unseen, its fields as buttons (for the
+//   keyboard and a screen reader); under the view the bars with the chips, one's own bets and credits as the server
+//   answered them, and the round as the clock tells it (the countdown, the warning, the lock, the roll, the result).
 // The server decides everything: this page only asks, and shows what it was told. The bars (coins, bet, history,
 // winning number, chips) are the roulette's own RouletteHud, which reads `this.hudGame` as it reads its game.
 import { RouletteHud } from '../space/RouletteHud.js';
+import { FreeCamera } from './FreeCamera.js';
 import { HUD_STYLE, chipColour } from '../space/hudStyle.js';
 import { BATCH_MS, BetBatch, TableBets } from './roomBets.js';
-import { boardFields } from './roomBoard.js';
+import { boardFields, fieldKeyOf } from './roomBoard.js';
 import { TABLES } from './roomData.js';
 import { betsOpen, readClock, roundAt, roundText, throwMsOf } from './roomRound.js';
 import { SPIN_MS, pocketColour } from './roomWheel.js';
@@ -19,6 +21,8 @@ const RESULT_TRIES = 6; // GET result right at the throw can be a moment early b
 const RESULT_RETRY_MS = 500;
 const NOTE_MS = 10_000; // how long the note about one's bets stays after standing up
 const HISTORY = 10;
+const CLICK_PX = 6; // a press that moved further than this looked round, and bet nothing
+const OVER_BARS_PX = 36; // the betting table ends this far over the bars: a line of the bars that comes later has room
 // The parts of the layout in the order they are read; the zeros, the numbers and the fields between them share the table.
 const GROUPS = [ 'zones', [ 'zeros', 'numbers', 'inside' ], 'columns', 'dozens', 'chances' ];
 const STEPS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -Infinity, End: Infinity };
@@ -54,6 +58,11 @@ export class RoomGame {
 		this.results = new Map(); // table key => what its last rounds threw, newest first
 		this.offsetMs = 0; // the server's clock minus this page's
 		this.seat = null; // the key of the table one sits at
+		this.seatNo = null; // and which of its seats
+		this.roulette = null; // that table's roulette, whose betting table lies on the seat's terminal
+		this.laid = ''; // what the fields' places in the picture were worked out for
+		this.fitted = ''; // the picture's size the seat's view was fitted to
+		this.shown = ''; // the chips the betting table shows
 		this.hallCredits = null; // the account's credits as the last state told them
 		this.table = null; // and what is known of it: { wheel, fields, buttons, bets, batch }
 		this.hud = null;
@@ -158,15 +167,115 @@ export class RoomGame {
 		const { signal } = this.listeners;
 		link.addEventListener( 'state', ( { detail } ) => this.#state( detail ), { signal } );
 		link.addEventListener( 'event', ( { detail } ) => this.#heard( detail ), { signal } );
-		app.root.addEventListener( 'roulette-room:seated', ( { detail } ) => this.#sat( detail.table ), { signal } );
+		app.root.addEventListener( 'roulette-room:seated', ( { detail } ) => this.#sat( detail.table, detail.seat ), { signal } );
+		app.root.addEventListener( 'roulette-room:wheels', () => this.#wheels(), { signal } );
 		app.root.addEventListener( 'roulette-room:stood', () => this.#stood(), { signal } );
 		parts.board.addEventListener( 'click', ( event ) => this.#place( event.target.closest( 'button[data-field]' ) ), { signal } );
 		parts.board.addEventListener( 'keydown', ( event ) => this.#step( event ), { signal } );
+		// The field with the keyboard's focus is lit on the table, as the one under the pointer is.
+		parts.board.addEventListener( 'focusin', ( event ) => this.roulette?.pointAt( event.target.dataset?.field ?? null ), { signal } );
+		parts.board.addEventListener( 'focusout', () => this.roulette?.pointAt( null ), { signal } );
+		this.#listenToPicture( signal );
 		parts.terminal.addEventListener( 'keydown', ( event ) => {
 			if ( event.key === 'Escape' ) {
 				app.player.stand();
 			}
 		}, { signal } );
+	}
+
+	/** The pointer on the hall's picture: over the betting table it lights a field, and a click puts a chip on it. */
+	#listenToPicture( signal ) {
+		const { canvas } = this.app;
+		let pressed = null;
+		canvas.addEventListener( 'pointerdown', ( event ) => {
+			pressed = [ event.clientX, event.clientY ];
+		}, { signal } );
+		canvas.addEventListener( 'pointermove', ( event ) => {
+			if ( this.roulette && event.pointerType === 'mouse' && event.buttons === 0 ) {
+				const key = this.#fieldUnder( event );
+				this.roulette.pointAt( key );
+				canvas.style.cursor = key === null ? '' : 'pointer';
+			}
+		}, { signal } );
+		canvas.addEventListener( 'pointerleave', () => this.roulette?.pointAt( null ), { signal } );
+		canvas.addEventListener( 'click', ( event ) => {
+			const moved = pressed ? Math.hypot( event.clientX - pressed[ 0 ], event.clientY - pressed[ 1 ] ) : 0;
+			const key = this.roulette && moved <= CLICK_PX ? this.#fieldUnder( event ) : null;
+			if ( key !== null ) {
+				this.#place( this.table?.buttons.get( key )?.button ?? null );
+			}
+		}, { signal } );
+	}
+
+	/** The key of the field of the betting table under a pointer's event; null beside the table. */
+	#fieldUnder( event ) {
+		const { app, roulette } = this;
+		const box = app.canvas.getBoundingClientRect();
+		if ( ! box.width || ! box.height ) {
+			return null;
+		}
+		const ray = app.camera.ray( ( event.clientX - box.left ) / box.width * 2 - 1, 1 - ( event.clientY - box.top ) / box.height * 2, box.width / box.height );
+		const point = roulette.boardPoint( app.camera.position, ray );
+		return point ? roulette.fieldAt( point.x, point.y ) : null;
+	}
+
+	/**
+	 * The seat's view looks down so far that the betting table's near edge lies just over the bars, whatever the
+	 * window's shape: the whole table is seen and can be clicked. Done when one sits down and when the window changes.
+	 */
+	#fitView() {
+		const { app, roulette, parts } = this;
+		const { camera, canvas } = app;
+		const box = canvas.getBoundingClientRect();
+		const fitted = `${ box.width }x${ box.height }`;
+		if ( ! roulette || ! box.height || fitted === this.fitted ) {
+			return;
+		}
+		this.fitted = fitted;
+		// Where the edge is in the view the camera has, or flies to; the camera is put back as it was.
+		const here = { position: [ ...camera.position ], yaw: camera.yaw, pitch: camera.pitch };
+		const flying = camera.goal;
+		const view = flying ?? here;
+		camera.place( view );
+		const edge = roulette.shownAt( roulette.edges[ 1 ], camera.viewProjection( box.width / box.height ) );
+		camera.place( here );
+		const wanted = 1 - 2 * ( parts.terminal.getBoundingClientRect().top - box.top - OVER_BARS_PX ) / box.height;
+		const tan = Math.tan( FreeCamera.FOV / 2 );
+		const pitch = edge ? view.pitch - ( Math.atan( -edge.y * tan ) - Math.atan( -wanted * tan ) ) : view.pitch;
+		if ( flying ) {
+			camera.flyTo( { ...view, pitch } );
+		} else {
+			camera.place( { ...view, pitch } );
+		}
+	}
+
+	/**
+	 * Every field's button is put over its place in the picture, as the camera shows the betting table now: the
+	 * keyboard's focus is seen there. Worked out again only when the camera or the window changed.
+	 */
+	#layFields() {
+		const { app, roulette, table } = this;
+		if ( ! roulette || ! table ) {
+			return;
+		}
+		this.#fitView();
+		const { camera, canvas } = app;
+		const laid = [ ...camera.position, camera.yaw, camera.pitch, canvas.clientWidth, canvas.clientHeight ].map( ( value ) => value.toFixed( 3 ) ).join();
+		if ( laid === this.laid ) {
+			return;
+		}
+		this.laid = laid;
+		const matrix = camera.viewProjection( canvas.clientWidth / Math.max( 1, canvas.clientHeight ) );
+		// The round's line stands over the table's far edge.
+		const far = roulette.shownAt( roulette.edges[ 0 ], matrix );
+		this.parts.round.style.setProperty( '--y', far ? `${ ( ( 1 - far.y ) * 50 ).toFixed( 2 ) }%` : '' );
+		for ( const [ key, { button } ] of table.buttons ) {
+			const at = roulette.fields.get( key );
+			const shown = at ? roulette.shownAt( at, matrix ) : null;
+			// (A field the camera does not show keeps its button, off the picture: the keyboard still reaches it.)
+			button.style.setProperty( '--x', shown ? `${ ( ( shown.x + 1 ) * 50 ).toFixed( 2 ) }%` : '-100px' );
+			button.style.setProperty( '--y', shown ? `${ ( ( 1 - shown.y ) * 50 ).toFixed( 2 ) }%` : '-100px' );
+		}
 	}
 
 	/**
@@ -205,6 +314,7 @@ export class RoomGame {
 			this.rounds.set( table.key, { round_no: table.round_no, starts_ms: table.starts_ms } );
 			const results = ( Array.isArray( table.results ) ? table.results : [] ).filter( ( result ) => Number.isInteger( result?.round_no ) && typeof result.number === 'string' );
 			this.results.set( table.key, results.slice( 0, HISTORY ) );
+			this.app.expect( table.key, throwMsOf( table, clock, table.round_no ), clock.cycle * 1000 );
 			if ( results.length > 0 ) {
 				this.#spin( table.key, results[ 0 ] );
 			}
@@ -272,22 +382,44 @@ export class RoomGame {
 		}
 	}
 
-	#sat( key ) {
+	/** The tables' roulettes are there (again): the betting table of the seat is laid, if one sits. */
+	#wheels() {
+		if ( this.table ) {
+			this.table = null; // built anew on the new roulette
+		}
+		if ( this.seat && this.clock ) {
+			this.#openTerminal();
+			this.link.refresh();
+		}
+	}
+
+	#sat( key, seat ) {
 		this.seat = key;
+		this.seatNo = seat;
 		if ( this.clock ) {
 			this.#openTerminal();
 			this.link.refresh(); // the chips on this table, mine among them
 		}
 	}
 
-	/** The terminal of the seat's table, with its layout built; the state fills it. */
+	/**
+	 * The betting table of the seat's table is laid on the seat's terminal, with its fields as buttons; the state
+	 * fills it. Not before the table's roulette has set itself up (#wheels, #tick try again).
+	 */
 	#openTerminal() {
 		const { parts, app } = this;
 		const place = TABLES.find( ( { key } ) => key === this.seat );
-		if ( ! place ) {
+		const roulette = place ? app.roulettes[ place.index ] : null;
+		if ( ! roulette?.ready ) {
 			return;
 		}
-		const fields = boardFields( place.wheel, app.wheels[ place.wheel ] );
+		roulette.sitAt( this.seatNo );
+		Object.assign( this, { roulette, laid: '', shown: '', fitted: '' } );
+		const fields = boardFields( place.wheel, app.tableWheels[ place.wheel ], roulette.sectors() );
+		const unseen = fields.filter( ( field ) => ! roulette.fields.has( field.key ) );
+		if ( unseen.length > 0 ) {
+			console.warn( '[Roulette room] fields the betting table does not show:', unseen.map( ( field ) => field.key ) );
+		}
 		this.table = { wheel: place.wheel, fields, buttons: new Map(), bets: new TableBets( place.key, this.id ), batch: new BetBatch() };
 		Object.assign( this, { round: null, landed: false, asked: -1 } );
 		if ( ! this.hud ) {
@@ -297,12 +429,7 @@ export class RoomGame {
 		}
 		parts.title.textContent = `${ place.name }: your terminal`;
 		parts.board.dataset.wheel = place.wheel;
-		// The table's measure, for the styles that place its cells and the fields between them (roomBoard.js).
-		const cells = fields.filter( ( field ) => field.cell ).map( ( field ) => field.cell );
-		const size = { depth: -Math.min( ...cells.map( ( cell ) => cell.u ) ), streets: Math.max( ...cells.map( ( cell ) => cell.u ) ) + 1 };
-		parts.board.style.setProperty( '--depth', size.depth );
-		parts.board.style.setProperty( '--streets', size.streets );
-		const group = ( name ) => this.#group( name, fields.filter( ( field ) => field.group === name ), size );
+		const group = ( name ) => this.#group( name, fields.filter( ( field ) => field.group === name ) );
 		const boxes = GROUPS.map( ( name ) => {
 			if ( ! Array.isArray( name ) ) {
 				return group( name );
@@ -313,16 +440,16 @@ export class RoomGame {
 		} );
 		parts.board.replaceChildren( parts.board.querySelector( 'legend' ), ...boxes.filter( Boolean ) );
 		parts.terminal.hidden = false;
+		this.#layFields();
 		this.#tick();
 		this.#render();
 	}
 
 	/**
 	 * One part of the layout with its fields as buttons (the first of them is the part's stop of the Tab key, see
-	 * #step); nothing for a part this table does not have. A zero and a number are told their place on the table,
-	 * a field between the numbers the point it lies on.
+	 * #step); nothing for a part this table does not have. Where each lies in the picture: #layFields.
 	 */
-	#group( group, fields, { depth, streets } ) {
+	#group( group, fields ) {
 		if ( fields.length === 0 ) {
 			return null;
 		}
@@ -330,16 +457,6 @@ export class RoomGame {
 		for ( const field of fields ) {
 			const button = Object.assign( element( 'button', field.spot ? 'room-board__spot' : 'room-board__field' ), { type: 'button', tabIndex: box.childElementCount === 0 ? 0 : -1 } );
 			button.dataset.field = field.key;
-			button.dataset.colour = field.colour;
-			const places = field.spot ? {
-				along: `${ ( field.spot.u + depth ) / ( streets + depth ) * 100 }%`, across: `${ field.spot.v / 6 * 100 }%`,
-			} : field.cell && {
-				// Grid lines, counted from 1: along the table, across it from the streets' edge, and from the far edge.
-				a: field.cell.u + depth + 1, da: field.cell.du, v: field.cell.v + 1, dv: field.cell.dv, w: 7 - field.cell.v - field.cell.dv,
-			};
-			for ( const [ name, value ] of Object.entries( places ?? {} ) ) {
-				button.style.setProperty( `--${ name }`, value );
-			}
 			const mine = element( 'span', 'room-board__chip' );
 			const others = element( 'span', 'room-board__chip room-board__chip--others' );
 			button.append( element( 'span', 'room-board__label', field.label ), others, mine );
@@ -358,6 +475,10 @@ export class RoomGame {
 			app.canvas.focus();
 		}
 		parts.terminal.hidden = true;
+		this.roulette?.pointAt( null );
+		this.roulette?.sitAt( null );
+		this.roulette = null;
+		app.canvas.style.cursor = '';
 		this.hallCredits = this.table?.bets.credits ?? this.hallCredits;
 		this.seat = null;
 		this.table = null;
@@ -428,10 +549,14 @@ export class RoomGame {
 
 	/** Reads the clock: the round at the seat's table, its phase, its line, its result when due. */
 	#tick() {
+		if ( this.seat && ! this.table && this.clock ) {
+			this.#openTerminal(); // seated before the table's roulette was there
+		}
 		const { table, parts, app } = this;
 		if ( ! table || ! this.clock ) {
 			return;
 		}
+		this.#layFields();
 		const now = app.now();
 		const round = roundAt( this.rounds.get( this.seat ), this.clock, now );
 		if ( ! round ) {
@@ -528,12 +653,20 @@ export class RoomGame {
 
 	/** Shows the table as it is: every field's chips, the fields that won, and the bars. */
 	#render() {
-		const { table } = this;
+		const { table, roulette } = this;
 		if ( ! table ) {
 			return;
 		}
 		const chips = table.bets.fields();
 		const won = this.#payout()?.number ?? null;
+		// On the betting table in the picture: only what the server said lies there.
+		const mine = table.bets.mine.map( ( bet ) => ( { key: fieldKeyOf( bet ), chip: bet.chip, tokens: bet.tokens } ) ).filter( ( bet ) => bet.key !== null && bet.chip > 0 && bet.tokens > 0 );
+		const shown = JSON.stringify( [ mine, [ ...chips ] ] );
+		if ( roulette && shown !== this.shown ) {
+			this.shown = shown;
+			roulette.showBets( mine, chips );
+		}
+		roulette?.showWon( won );
 		for ( const field of table.fields ) {
 			const part = table.buttons.get( field.key );
 			const { stake = 0, chip = 0, others = 0, othersChip = 0 } = chips.get( field.key ) ?? {};

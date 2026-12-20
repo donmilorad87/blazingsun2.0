@@ -235,7 +235,7 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	expect( [ ...ana.errors, ...bob.errors ] ).toEqual( [] );
 } );
 
-test( 'on a touch screen the stick walks the figure, and a seat\'s terminal fits the screen', async ( { browser, isMobile }, testInfo ) => {
+test( 'on a touch screen the stick walks the figure, and a seat\'s betting table fits the screen', async ( { browser, isMobile }, testInfo ) => {
 	test.skip( ! isMobile, 'the stick is for touch screens' );
 	test.setTimeout( 300_000 );
 	const { page, errors } = await player( browser, `dee_${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }` );
@@ -251,33 +251,40 @@ test( 'on a touch screen the stick walks the figure, and a seat\'s terminal fits
 	await page.mouse.up();
 	// Nothing wider than the window, with the player's controls in it.
 	expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
-	// Seated (the server seats the account; the page learns it from the state), the terminal takes the stick's place:
-	// the French table upright, three numbers a row, every field inside the screen's width.
+	// Seated (the server seats the account; the page learns it from the state), the bars take the stick's place and
+	// the roulette's betting table lies in the picture: every field of the French table, each in the screen.
 	expect( ( await page.request.post( '/api/roulette-room/sit', { data: { table: 'french', seat: 4, figure: 'male' } } ) ).ok() ).toBe( true );
 	await page.reload();
 	const terminal = page.locator( '[data-room-terminal]' );
 	await expect( terminal ).toBeVisible();
 	await expect( stick ).toBeHidden();
 	await expect( terminal.locator( '[data-field]' ) ).toHaveCount( 4 + 37 + 108 + 3 + 3 + 6 ); // 108 bets between the numbers
-	const width = page.viewportSize().width;
-	const [ one, three, four ] = await Promise.all( [ 1, 3, 4 ].map( ( number ) => terminal.locator( `[data-field="straight-${ number }"]` ).boundingBox() ) );
-	expect( one.x ).toBeGreaterThanOrEqual( 0 );
-	expect( three.x + three.width ).toBeLessThanOrEqual( width );
-	expect( [ three.y, four.x ], '1, 2 and 3 in a row, 4 under 1' ).toEqual( [ one.y, one.x ] );
-	expect( four.y ).toBeGreaterThan( one.y );
-	// The bets between the numbers are points on their borders and corners: the split of 8 and 11 on the line
-	// between the two, the corner of 8, 9, 11 and 12 beside it. Each is as large as a finger needs, and none lies
-	// on another.
+	// Each field's button (unseen: for the keyboard and a screen reader) lies over its field in the picture, above
+	// the bars, and no two of them at one place.
 	const spot = ( key ) => terminal.locator( `[data-field="${ key }"]` );
-	const [ eight, eleven, split, corner ] = await Promise.all( [ 'straight-8', 'straight-11', 'split-8-11', 'corner-8-9-11-12' ].map( ( key ) => spot( key ).boundingBox() ) );
-	expect( Math.abs( split.y + split.height / 2 - eleven.y ), 'on the line between 8 and 11' ).toBeLessThan( 2 );
-	expect( Math.abs( split.x + split.width / 2 - ( eight.x + eight.width / 2 ) ), 'in the middle of it' ).toBeLessThan( 2 );
-	expect( Math.abs( corner.x + corner.width / 2 - ( eight.x + eight.width ) ), 'where the four meet' ).toBeLessThan( 2 );
-	const spots = await terminal.locator( '.room-board__spot' ).evaluateAll( ( all ) => all.map( ( one ) => one.getBoundingClientRect() ).map( ( { left, right, top, bottom } ) => ( { left, right, top, bottom } ) ) );
-	expect( spots ).toHaveLength( 108 );
-	expect( spots.every( ( { left, right, top, bottom } ) => right - left >= 24 && bottom - top >= 24 ), 'no point under 24 px' ).toBe( true );
-	const overlapping = spots.filter( ( a, index ) => spots.slice( index + 1 ).some( ( b ) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5 ) );
-	expect( overlapping ).toEqual( [] );
+	const { width } = page.viewportSize();
+	const bars = await terminal.boundingBox();
+	const centres = () => terminal.locator( '[data-field]' ).evaluateAll( ( all ) => all.map( ( one ) => one.getBoundingClientRect() ).map( ( box ) => [ Math.round( box.left + box.width / 2 ), Math.round( box.top + box.height / 2 ) ] ) );
+	await expect.poll( async () => ( await centres() ).every( ( [ x, y ] ) => x > 0 && x < width && y > 0 && y < bars.y ), { message: 'every field in the screen, above the bars' } ).toBe( true );
+	expect( new Set( ( await centres() ).map( String ) ).size, 'every field at a place of its own' ).toBe( 161 );
+	// The table is the roulette's: 1, 2 and 3 in a column, 4 beside 1; the split of 8 and 11 between the two, the
+	// corner of 8, 9, 11 and 12 where the four meet.
+	const middle = async ( key ) => {
+		const box = await spot( key ).boundingBox();
+		return [ box.x + box.width / 2, box.y + box.height / 2 ];
+	};
+	const [ one, three, four, eight, nine, eleven, twelve, split, corner ] = await Promise.all( [ 'straight-1', 'straight-3', 'straight-4', 'straight-8', 'straight-9', 'straight-11', 'straight-12', 'split-8-11', 'corner-8-9-11-12' ].map( middle ) );
+	expect( three[ 1 ], '3 over 1' ).toBeLessThan( one[ 1 ] - 5 );
+	expect( four[ 0 ], '4 to the right of 1' ).toBeGreaterThan( one[ 0 ] + 5 );
+	const between = ( ...points ) => [ 0, 1 ].map( ( axis ) => points.reduce( ( sum, point ) => sum + point[ axis ], 0 ) / points.length );
+	const apart = ( a, b ) => Math.hypot( a[ 0 ] - b[ 0 ], a[ 1 ] - b[ 1 ] );
+	expect( apart( split, between( eight, eleven ) ), 'the split between 8 and 11' ).toBeLessThan( 6 );
+	expect( apart( corner, between( eight, nine, eleven, twelve ) ), 'the corner where the four meet' ).toBeLessThan( 6 );
+	// A tap on the table bets there: the server takes the chip, and it is told on the field.
+	await betsOpenFor( page, terminal, 'french', 30_000 );
+	await page.mouse.click( ...eight );
+	await expect( spot( 'straight-8' ).locator( '.room-board__chip:not(.room-board__chip--others)' ) ).toHaveText( '10' );
+	expect( ( await ( await page.request.get( '/api/roulette-room/state' ) ).json() ).me.bets.map( ( { type, targets } ) => `${ type } ${ targets.join() }` ) ).toEqual( [ 'straight 8' ] );
 	// They are called by what they are, and the arrow keys go from one to the next.
 	await expect( spot( 'split-8-11' ) ).toHaveAccessibleName( 'Split 8 and 11' );
 	await expect( spot( 'street-7-8-9' ) ).toHaveAccessibleName( 'Street 7, 8 and 9' );
@@ -303,6 +310,11 @@ function terminalOf( { page } ) {
 		coins: terminal.locator( '.hud-stat-value' ).first(),
 		bet: terminal.locator( '.hud-stat-value' ).last(),
 		field: ( key ) => page.locator( `[data-field="${ key }"]` ),
+		// A click on the betting table in the hall's picture, where the field lies (its button is over it, unseen).
+		click: async ( key ) => {
+			const box = await page.locator( `[data-field="${ key }"]` ).boundingBox();
+			await page.mouse.click( box.x + box.width / 2, box.y + box.height / 2 );
+		},
 		mine: ( key ) => page.locator( `[data-field="${ key }"] .room-board__chip:not(.room-board__chip--others)` ),
 		others: ( key ) => page.locator( `[data-field="${ key }"] .room-board__chip--others` ),
 	};
@@ -384,9 +396,10 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	const [ hers, his ] = [ terminalOf( ana ), terminalOf( bob ) ];
 	await expect( hers.terminal ).toBeVisible();
 	await expect( his.terminal ).toBeVisible();
-	// Walking gives way to the terminal; the layout is this table's (the zones only on the French one).
+	// Walking gives way to the betting table, which is this table's roulette's (the French zones on the French one).
 	await expect( ana.page.getByRole( 'navigation', { name: 'Go to' } ) ).toBeHidden();
 	await expect( hers.field( 'sector-voisins' ) ).toHaveCount( table.key === 'french' ? 1 : 0 );
+	await expect( hers.board.locator( '.room-board__zones [data-field]' ) ).toHaveCount( { french: 4, american: 4, 'triple-zero': 4, mini: 3 }[ table.key ] );
 	await expect( hers.field( 'straight-00' ) ).toHaveCount( [ 'american', 'triple-zero' ].includes( table.key ) ? 1 : 0 );
 	await expect( hers.terminal.getByRole( 'button', { name: 'Chip of 10', exact: true } ) ).toHaveAttribute( 'aria-pressed', 'true' );
 
@@ -400,8 +413,8 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await ana.page.keyboard.press( 'Enter' );
 	await ana.page.keyboard.press( 'Enter' );
 	await his.terminal.getByRole( 'button', { name: 'Chip of 5', exact: true } ).click();
-	await his.field( 'color-red' ).click();
-	await his.field( 'color-black' ).click();
+	await his.click( 'color-red' );
+	await his.click( 'color-black' );
 	await expect( hers.mine( 'straight-7' ) ).toHaveText( '20' );
 	await expect( his.bet ).toHaveText( '10' );
 
@@ -490,7 +503,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	expect( ( await hallState( ana ) ).me.credits ).toBe( herCredits - 20 );
 	// Between the numbers: her chip on the split of 8 and 11 with the mouse and on the corner of 8, 9, 11 and 12 with
 	// the keyboard. Both lie on their points, and Bob sees them there as another's.
-	await hers.field( 'split-8-11' ).click();
+	await hers.click( 'split-8-11' );
 	await hers.field( 'corner-8-9-11-12' ).focus();
 	await ana.page.keyboard.press( 'Enter' );
 	await expect( hers.mine( 'split-8-11' ) ).toHaveText( '10' );
@@ -507,7 +520,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	// Bob bets on red and takes it back with Clear. (Should a slow machine have used the round up, as CI did once
 	// by a second, what follows is done in the next one: none of it needs the chips above.)
 	await openFor( his, 45_000 );
-	await his.field( 'color-red' ).click();
+	await his.click( 'color-red' );
 	await expect( his.mine( 'color-red' ) ).toHaveText( '5' );
 	await expect( hers.others( 'color-red' ) ).toHaveText( '1' );
 	await his.terminal.getByRole( 'button', { name: 'Clear' } ).click();
@@ -517,7 +530,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 
 	// Bob bets and stands up with Escape from the terminal: it closes, the focus is back in the hall, and he is told his bets stay.
 	await openFor( his, 20_000 );
-	await his.field( 'straight-1' ).click();
+	await his.click( 'straight-1' );
 	await expect( his.mine( 'straight-1' ) ).toHaveText( '5' );
 	await his.field( 'straight-1' ).focus();
 	await bob.page.keyboard.press( 'Escape' );

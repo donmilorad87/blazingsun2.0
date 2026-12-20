@@ -32,18 +32,18 @@ export function seeded( seed ) {
  *
  * @param {number} table the table's index
  * @param {number} atMs the throw's moment on the server's clock
- * @param {number} from where the wheel stands (radians)
- * @return {{seed: number, from: number, pace: number, strength: number, speed: number, extra: number}|null} pace and
+ * @return {{seed: number, from: number, pace: number, strength: number, speed: number, extra: number}|null} from:
+ *   where the spin starts the wheel from (every page the same, wherever its wheel stood: see leadAngle); pace and
  *   strength as BallPhysics takes them; speed: the wheel's when the ball is let go; null for a moment that is none
  */
-export function leadOf( table, atMs, from ) {
-	if ( ! Number.isInteger( table ) || ! Number.isFinite( atMs ) || ! Number.isFinite( from ) ) {
+export function leadOf( table, atMs ) {
+	if ( ! Number.isInteger( table ) || ! Number.isFinite( atMs ) ) {
 		return null;
 	}
 	const seed = ( Math.imul( table + 1, 0x9E3779B1 ) ^ Math.imul( Math.round( atMs / 1000 ), 0x85EBCA6B ) ) >>> 0;
 	const random = seeded( seed );
 	const pace = 1 + random() * 0.3;
-	return { seed, from, pace, strength: 1.1 + random() ** 2 * 0.5, speed: wheelSpeed( 0, pace ), extra: 0 };
+	return { seed, from: random() * TURN, pace, strength: 1.1 + random() ** 2 * 0.5, speed: wheelSpeed( 0, pace ), extra: 0 };
 }
 
 /**
@@ -73,8 +73,13 @@ export function aimed( lead, winning, slots ) {
 	return best;
 }
 
-/** Where the wheel is this long after the throw's moment, while it is brought up to speed (leadOf's or aimed's). */
-export function leadAngle( lead, seconds ) {
+/**
+ * Where the wheel is this long after the throw's moment, while it is brought up to speed (leadOf's or aimed's).
+ * stoodAt: where this page's wheel stood before (a page that saw the rounds before, or none of them): it is turned on
+ * from there, forwards, and is where every page has it by the time the wheel is aimed.
+ */
+export function leadAngle( lead, seconds, stoodAt = lead.from ) {
 	const part = Math.min( 1, Math.max( 0, seconds / LEAD_S ) );
-	return lead.from + lead.speed * LEAD_S / 2 * part * part + lead.extra * eased( ( seconds - AIM_S[ 0 ] ) / ( AIM_S[ 1 ] - AIM_S[ 0 ] ) );
+	const behind = ( ( lead.from - stoodAt ) % TURN + TURN ) % TURN;
+	return lead.from + lead.speed * LEAD_S / 2 * part * part + lead.extra * eased( ( seconds - AIM_S[ 0 ] ) / ( AIM_S[ 1 ] - AIM_S[ 0 ] ) ) - behind * ( 1 - eased( seconds / AIM_S[ 0 ] ) );
 }

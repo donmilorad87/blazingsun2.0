@@ -111,6 +111,22 @@ export class FreeCamera {
 		return this.matrix;
 	}
 
+	/**
+	 * The way from the camera through a point of the picture, in the hall: x and y from -1 to 1 (left to right, bottom
+	 * to top), as viewProjection( aspect ) puts it there. Not of length 1.
+	 */
+	ray( x, y, aspect ) {
+		const tan = Math.tan( FreeCamera.FOV / 2 );
+		const [ cosYaw, sinYaw, cosPitch, sinPitch ] = [ Math.cos( this.yaw ), Math.sin( this.yaw ), Math.cos( this.pitch ), Math.sin( this.pitch ) ];
+		const [ across, upwards ] = [ x * tan * aspect, y * tan ];
+		// To the right (level), up and forward, as viewProjection() has them.
+		return [
+			cosYaw * across - sinPitch * sinYaw * upwards + sinYaw * cosPitch,
+			cosPitch * upwards + sinPitch,
+			sinYaw * across + sinPitch * cosYaw * upwards - cosYaw * cosPitch,
+		];
+	}
+
 	/** One column of the matrix: a column of the view (what is to the right, up, back; 1 in the last) in perspective. */
 	#column( at, aspect, right, up, back, one ) {
 		const focal = 1 / Math.tan( FreeCamera.FOV / 2 );

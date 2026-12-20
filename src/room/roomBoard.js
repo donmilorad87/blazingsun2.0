@@ -89,13 +89,15 @@ function insideFields( zeros, highest ) {
  *
  * @param {string} wheel french, american, triple or mini (RouletteGame's name of the wheel)
  * @param {string[]} order the wheel's pockets
+ * @param {Array[]} [sectors] the zones of this table's racetrack that are a chip on each of their numbers, as the
+ *   roulette's own table has them: [name, numbers] (the French zones are the casino's bets, known here)
  * @return {{key: string, group: string, type: string, value: ?string, targets: string[], label: string, name: string, colour: string, covers: string[], cell: ?Object, spot: ?Object}[]}
  *   key: the field's name (lower-case letters, digits and "-", as the server wants a bet's key); group: zones, zeros,
  *   numbers, inside, columns, dozens or chances; label: what is printed on it; name: what it is called aloud; colour:
  *   green, red, black or felt; covers: the numbers it wins on; cell { u, v, du, dv }: where a zero or a number lies
  *   and how far it reaches; spot { u, v }: the point a field between the numbers lies on
  */
-export function boardFields( wheel, order ) {
+export function boardFields( wheel, order, sectors = [] ) {
 	const numbers = order.filter( ( number ) => ! isZero( number ) ).sort( ( a, b ) => a - b );
 	const zeros = order.filter( isZero ).sort( ( a, b ) => a.length - b.length );
 	const highest = numbers.length;
@@ -109,6 +111,9 @@ export function boardFields( wheel, order ) {
 	const fields = [];
 	if ( wheel === 'french' ) {
 		ZONES.forEach( ( [ value, label, chips, covers ] ) => fields.push( { key: `sector-${ value }`, group: 'zones', type: 'sector', value, targets: [], label, name: `${ label }, ${ chips } chips a press`, colour: 'felt', covers } ) );
+	}
+	for ( const [ label, covers ] of sectors ) {
+		fields.push( { key: insideKey( 'sector', covers ), group: 'zones', type: 'sector', value: null, targets: covers, label, name: `${ label }, ${ covers.length } chips a press`, colour: 'felt', covers } );
 	}
 	fields.push( ...zeros.map( straight ), ...numbers.map( straight ), ...insideFields( zeros, highest ) );
 	for ( let column = 1; column <= 3; column++ ) {
@@ -142,7 +147,8 @@ export function betOf( field, chip, tokens ) {
 /**
  * The key of the field a bet lies on, for a bet as the server tells of it (a state's, an answer's or an event's):
  * a bet on numbers by its type and those numbers, in whatever order they come (its value is null), any other by
- * its value. null for a bet no terminal has a field for.
+ * its value; a sector of the racetrack that is a chip on each of its numbers by those numbers. null for a bet no
+ * terminal has a field for.
  *
  * @param {*} bet { type, value, targets }
  */
@@ -158,7 +164,11 @@ export function fieldKeyOf( bet ) {
 		return sound ? insideKey( bet.type, bet.targets ) : null;
 	}
 	if ( bet.type === 'zone' || bet.type === 'sector' ) {
-		return typeof bet.value === 'string' ? `sector-${ bet.value }` : null;
+		if ( typeof bet.value === 'string' ) {
+			return `sector-${ bet.value }`;
+		}
+		const sound = bet.type === 'sector' && Array.isArray( bet.targets ) && bet.targets.length > 0 && bet.targets.every( ( number ) => typeof number === 'string' );
+		return sound ? insideKey( 'sector', bet.targets ) : null;
 	}
 	return [ 'column', 'dozen', 'color', 'parity', 'range' ].includes( bet.type ) && typeof bet.value === 'string' ? `${ bet.type }-${ bet.value }` : null;
 }

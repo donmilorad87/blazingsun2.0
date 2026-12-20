@@ -4,6 +4,9 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Changed
+- Roulette Room: a seated player bets on the roulette's own table, the same one as on the single roulettes (the numbers, the bets between them, the racetrack with its zones, the same chips): it lies on the seat's terminal in the hall and is bet on by clicking it. The panel of buttons over the view is gone; the bars with the chips, the stake, the credits and Clear stay. The American, triple-zero and mini tables have their racetrack zones now too. Every field is still reached with the keyboard and read by a screen reader, and the focused field is lit on the table. As before, only chips the server accepted are shown.
+- Roulette Room: every table's wheel is the single roulette's wheel of its kind (the same model, pocket order, materials and saved physics), and its ball rolls by the same physics. It comes to rest on the round's number at the same moment on every page, also on one opened while the ball rolls.
 
 ## [1.2.24] - 2026-12-20
 ### Added

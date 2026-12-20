@@ -294,11 +294,6 @@ class MiniRouletteTable extends BoardOnFelt( MiniRoulette3D ) {
 		return Boolean( this.wheel3d ) && this.wide?.matches === true;
 	}
 
-	/** The bowl is narrower at its foot than under its gold top. */
-	wheelOptions() {
-		return { taper: 0.2, fine: true };
-	}
-
 	cacheElements() {
 		super.cacheElements();
 		// After the game has set itself up (the rest of its start runs right after this): the chips that were on the

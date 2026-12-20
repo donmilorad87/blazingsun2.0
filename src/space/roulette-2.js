@@ -203,7 +203,7 @@ export class MiniRoulette3D extends MiniRouletteGame {
 	cacheElements() {
 		super.cacheElements();
 		const flat = this.wheelCanvas;
-		if ( ! flat || flatChosen() ) {
+		if ( ! flat || this.flatWanted() ) {
 			return; // the flat roulette, as the game draws it
 		}
 		// The game's canvas (it has its 2D context by now) leaves the page and stays the game's drawing surface;
@@ -236,6 +236,11 @@ export class MiniRoulette3D extends MiniRouletteGame {
 	disconnectedCallback() {
 		this.wheelResize?.disconnect();
 		super.disconnectedCallback();
+	}
+
+	/** Whether the wheel stays flat: the player's choice. Another page may have no flat wheel (the hall). */
+	flatWanted() {
+		return flatChosen();
 	}
 
 	/** How wide (CSS pixels) the game draws its flat wheel, the 3D wheel's picture. Another page may want it smaller. */

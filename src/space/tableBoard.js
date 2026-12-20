@@ -19,6 +19,11 @@ export function boardArea( x ) {
 
 /** A game whose betting table lies on the felt of its 3D wheel (this.wheel3d, of roulette-2.js's MiniRoulette3D). */
 export const BoardOnFelt = ( Game ) => class extends Game {
+	/** The table's wheel: its bowl is narrower at its foot than under its gold top. */
+	wheelOptions() {
+		return { taper: 0.2, fine: true };
+	}
+
 	/** The game tells where it draws a chip on its table: those of the betting table stand up. */
 	onSmallChip( x, y, size, color ) {
 		if ( ! this.tableChips || y < TABLE.board[ 0 ] || y > TABLE.board[ 1 ] ) {
