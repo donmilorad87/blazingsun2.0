@@ -140,6 +140,50 @@ export function stepGait( walker, wants, seconds ) {
 	return wants.run && wants.moving ? 'run' : 'stand';
 }
 
+// The camera of a player: behind and above a walker (FOLLOW) or at its eyes (FIRST, a little forward of its middle);
+// seated, at the eyes over the stool (EYES: on an upright screen, which shows less to the sides, a little further
+// back and higher) or behind and over the right shoulder (OVER), where the whole seated figure and the table are seen.
+export const FOLLOW = Object.freeze( { behind: 4.8, height: 2.75, pitch: -0.3, crouched: 0.6 } );
+const FIRST = Object.freeze( { forward: 0.12, crouched: 0.4 } );
+const EYES = Object.freeze( { wide: { height: 1.9, forward: 0.12, pitch: -0.72 }, upright: { height: 2.3, forward: -0.18, pitch: -0.68 } } );
+const OVER = Object.freeze( { behind: 1.05, side: 0.3, height: 2.55, pitch: -0.62 } );
+
+/**
+ * Where the camera of a walker is: out = [x, y, z]. It looks where the walker looks (yaw); the crouch lowers it, and
+ * from the eyes a jump lifts it (from behind it stays calm).
+ *
+ * @param {number[]} out
+ * @param {{x: number, z: number, crouch: number, lift: number}} walker
+ * @param {number} yaw
+ * @param {boolean} firstPerson
+ * @param {number} eyes the eyes' height of the walker's figure, standing
+ */
+export function walkerView( out, walker, yaw, firstPerson, eyes ) {
+	const [ sin, cos ] = [ Math.sin( yaw ), Math.cos( yaw ) ];
+	const ahead = firstPerson ? FIRST.forward : -FOLLOW.behind;
+	out[ 0 ] = walker.x + sin * ahead;
+	out[ 1 ] = firstPerson ? eyes + walker.lift - walker.crouch * FIRST.crouched : FOLLOW.height - walker.crouch * FOLLOW.crouched;
+	out[ 2 ] = walker.z - cos * ahead;
+	return out;
+}
+
+/**
+ * The view of a seated player: { position, yaw, pitch }, from the eyes or over the shoulder.
+ *
+ * @param {{x: number, z: number, yaw: number, facing: number[]}} seat one of roomData's SEATS
+ * @param {boolean} over
+ * @param {boolean} upright the picture is higher than wide
+ */
+export function seatView( seat, over, upright ) {
+	const [ fx, fz ] = seat.facing;
+	if ( over ) {
+		// To the right of one looking along (fx, fz) is (-fz, fx).
+		return { position: [ seat.x - fx * OVER.behind - fz * OVER.side, OVER.height, seat.z - fz * OVER.behind + fx * OVER.side ], yaw: seat.yaw, pitch: OVER.pitch };
+	}
+	const eyes = upright ? EYES.upright : EYES.wide;
+	return { position: [ seat.x + fx * eyes.forward, eyes.height, seat.z + fz * eyes.forward ], yaw: seat.yaw, pitch: eyes.pitch };
+}
+
 /** The stool nearest to x, z that is within reach: its place in SEATS, or -1. */
 export function nearestSeat( x, z, reach = WALKER.reach ) {
 	let nearest = -1;

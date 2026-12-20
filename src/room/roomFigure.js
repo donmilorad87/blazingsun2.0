@@ -11,9 +11,10 @@ import { KIND, STRIDE } from './roomGeometry.js';
 
 export const FIGURES = Object.freeze( [ 'male', 'female' ] );
 
-// The pieces that move on their own; a shin hangs on its thigh.
-const PART = Object.freeze( { body: 0, lap: 1, thighL: 2, shinL: 3, thighR: 4, shinR: 5, armL: 6, armR: 7 } );
-const PARTS = 8;
+// The pieces that move on their own; a shin hangs on its thigh. The head (with the hair) is a piece of its own so
+// that one's own figure, seen from its eyes, can be drawn without it.
+const PART = Object.freeze( { body: 0, lap: 1, thighL: 2, shinL: 3, thighR: 4, shinR: 5, armL: 6, armR: 7, head: 8 } );
+const PARTS = 9;
 const HEAD = 0.11; // its radius
 const ARM_LENGTH = 0.62;
 const ARM_DROP = 0.075; // the arm turns in the shoulder, this far under the shoulders' line
@@ -90,15 +91,20 @@ function pieces( build ) {
 	const piece = () => ( { vertices: [], indices: [] } );
 	const shoulderY = height - 0.31;
 	const headY = height - HEAD;
+	const neckY = height - 2 * HEAD + 0.02;
 	const kneeWidth = ( leg[ 0 ] + leg[ 1 ] ) / 2;
 
 	const body = piece();
 	// The trunk, from the hips over the waist and the chest to the shoulders, and on into the neck.
-	skin( body, [ [ hip - 0.03, hips * 0.7, 0.07 ], [ hip + 0.04, hips, 0.105 ], [ hip + ( shoulderY - hip ) * 0.42, waist, 0.092 ], [ shoulderY - 0.13, shoulder * 0.94, 0.115 ], [ shoulderY, shoulder, 0.1 ], [ shoulderY + 0.045, shoulder * 0.5, 0.07 ], [ height - 2 * HEAD + 0.02, 0.046, 0.046 ] ], paint );
-	ball( body, [ 0, headY, 0 ], [ HEAD * 0.93, HEAD, HEAD ], paint, 5, 8 );
+	skin( body, [ [ hip - 0.03, hips * 0.7, 0.07 ], [ hip + 0.04, hips, 0.105 ], [ hip + ( shoulderY - hip ) * 0.42, waist, 0.092 ], [ shoulderY - 0.13, shoulder * 0.94, 0.115 ], [ shoulderY, shoulder, 0.1 ], [ shoulderY + 0.045, shoulder * 0.5, 0.07 ], [ neckY, 0.046, 0.046 ] ], paint );
+
+	// The head, round the top of the neck.
+	const head = piece();
+	const [ face, hung ] = [ headY - neckY, headY - neckY - hair[ 1 ] ];
+	ball( head, [ 0, face, 0 ], [ HEAD * 0.93, HEAD, HEAD ], paint, 5, 8 );
 	// The hair: a cap over the top and the back of the head, and what hangs from it down the back.
-	ball( body, [ 0, headY + 0.022, 0.03 ], [ hair[ 0 ] - 0.012, HEAD - 0.012, HEAD + 0.005 ], dark );
-	skin( body, [ [ headY - hair[ 1 ], hair[ 0 ] * 0.7, 0.03 ], [ headY - hair[ 1 ] * 0.5, hair[ 0 ] * 0.85, 0.04 ], [ headY, hair[ 0 ] - 0.02, 0.045 ] ], dark, { z: 0.085, sides: 6 } );
+	ball( head, [ 0, face + 0.022, 0.03 ], [ hair[ 0 ] - 0.012, HEAD - 0.012, HEAD + 0.005 ], dark );
+	skin( head, [ [ hung, hair[ 0 ] * 0.7, 0.03 ], [ face - hair[ 1 ] * 0.5, hair[ 0 ] * 0.85, 0.04 ], [ face, hair[ 0 ] - 0.02, 0.045 ] ], dark, { z: 0.085, sides: 6 } );
 
 	// The hem of a jacket, or a dress that flares out to the knee.
 	const lap = piece();
@@ -119,6 +125,7 @@ function pieces( build ) {
 		[ PART.thighL, thigh, [ -legApart, hip, 0 ] ], [ PART.shinL, shin, [ -legApart, knee, 0 ] ],
 		[ PART.thighR, thigh, [ legApart, hip, 0 ] ], [ PART.shinR, shin, [ legApart, knee, 0 ] ],
 		[ PART.armL, arms, [ -armAt, shoulderY - ARM_DROP, 0 ] ], [ PART.armR, arms, [ armAt, shoulderY - ARM_DROP, 0 ] ],
+		[ PART.head, head, [ 0, neckY, 0 ] ],
 	];
 }
 
@@ -126,7 +133,7 @@ function pieces( build ) {
  * A figure, built once.
  *
  * @param {string} name male or female
- * @return {{count: number, rest: Float32Array, part: Uint8Array, indices: Uint16Array, joints: Float32Array, thigh: number, hip: number, flows: boolean}}
+ * @return {{count: number, rest: Float32Array, part: Uint8Array, indices: Uint16Array, joints: Float32Array, thigh: number, hip: number, eyes: number, flows: boolean}}
  *   rest: the vertices (STRIDE numbers each) round their part's joint; part: which part a vertex belongs to;
  *   joints: where each part's joint is in the standing figure (x, y, z)
  */
@@ -137,7 +144,7 @@ export function figureMesh( name ) {
 	}
 	const all = pieces( build );
 	const count = all.reduce( ( sum, [ , { vertices } ] ) => sum + vertices.length / STRIDE, 0 );
-	const figure = { count, rest: new Float32Array( count * STRIDE ), part: new Uint8Array( count ), indices: [], joints: new Float32Array( PARTS * 3 ), thigh: build.hip - build.knee, hip: build.hip, flows: build.flows };
+	const figure = { count, rest: new Float32Array( count * STRIDE ), part: new Uint8Array( count ), indices: [], joints: new Float32Array( PARTS * 3 ), thigh: build.hip - build.knee, hip: build.hip, eyes: build.height - HEAD, flows: build.flows };
 	let first = 0;
 	for ( const [ part, { vertices, indices }, joint ] of all ) {
 		figure.rest.set( vertices, first * STRIDE );
@@ -208,8 +215,9 @@ function sink( figure, thigh, shin ) {
  *   and look (dir: 0 along -z, as the camera's yaw), how far into the stride they are (radians) and how much they
  *   walk (0 standing to 1), or the seat (of roomData's SEATS) they sit on; and, if given, how much they run and
  *   crouch (0 to 1) and how high a jump has them (lift, metres), as roomWalk's stepGait() writes them
+ * @param {boolean} [headless] seen from its own eyes: the head is folded into the top of the neck, and not drawn
  */
-export function poseFigure( out, slot, figure, person ) {
+export function poseFigure( out, slot, figure, person, headless = false ) {
 	const { seat } = person;
 	const crouch = seat ? 0 : person.crouch || 0;
 	const run = seat ? 0 : person.run || 0;
@@ -229,6 +237,7 @@ export function poseFigure( out, slot, figure, person ) {
 	const arm = seat ? GAIT.seatedArm : crouch * GAIT.crouchArm + tuck * GAIT.tuckArm;
 	const armSwing = swing * ( GAIT.arm + run * GAIT.runArm );
 	turn( PART.body, 0, 0, 0 );
+	turn( PART.head, 0, figure.joints[ PART.head * 3 + 1 ], 0 );
 	turn( PART.lap, seat && figure.flows ? QUARTER : 0, figure.hip, 0 );
 	turn( PART.armL, arm - armSwing, figure.joints[ PART.armL * 3 + 1 ], 0 );
 	turn( PART.armR, arm + armSwing, figure.joints[ PART.armR * 3 + 1 ], 0 );
@@ -246,9 +255,10 @@ export function poseFigure( out, slot, figure, person ) {
 	let to = slot * figure.count * STRIDE;
 	for ( let vertex = 0, from = 0; vertex < figure.count; vertex++, from += STRIDE, to += STRIDE ) {
 		const piece = part[ vertex ];
-		const sin = SIN[ piece ];
-		const cos = COS[ piece ];
-		const x = rest[ from ] + joints[ piece * 3 ];
+		const kept = headless && piece === PART.head ? 0 : 1;
+		const sin = SIN[ piece ] * kept;
+		const cos = COS[ piece ] * kept;
+		const x = rest[ from ] * kept + joints[ piece * 3 ];
 		const y = rest[ from + 1 ] * cos - rest[ from + 2 ] * sin + JOINT_Y[ piece ];
 		const z = rest[ from + 1 ] * sin + rest[ from + 2 ] * cos + JOINT_Z[ piece ];
 		const normalY = rest[ from + 4 ] * cos - rest[ from + 5 ] * sin;

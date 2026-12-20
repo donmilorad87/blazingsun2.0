@@ -178,6 +178,13 @@ export class RoomGame {
 		app.root.addEventListener( 'roulette-room:seated', ( { detail } ) => this.#sat( detail.table, detail.seat ), { signal } );
 		app.root.addEventListener( 'roulette-room:wheels', () => this.#wheels(), { signal } );
 		app.root.addEventListener( 'roulette-room:stood', () => this.#stood(), { signal } );
+		// V changed the seat's view (eyes or over the shoulder): the betting table is fitted into the new one.
+		app.root.addEventListener( 'roulette-room:view', () => {
+			const { camera } = app;
+			this.eyes = camera.goal ?? { position: [ ...camera.position ], yaw: camera.yaw, pitch: camera.pitch };
+			this.fitted = '';
+			this.#fitView();
+		}, { signal } );
 		parts.board.addEventListener( 'click', ( event ) => this.#place( event.target.closest( 'button[data-field]' ) ), { signal } );
 		parts.board.addEventListener( 'keydown', ( event ) => this.#step( event ), { signal } );
 		// The field with the keyboard's focus is lit on the table, as the one under the pointer is.

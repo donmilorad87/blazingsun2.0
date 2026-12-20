@@ -105,6 +105,25 @@ test( 'crouched, a figure is lower with its knees bent and its feet on the floor
 	}
 } );
 
+test( 'seen from its own eyes a figure has no head: its body, arms and legs stay where they are', () => {
+	for ( const name of FIGURES ) {
+		const seat = SEATS[ 3 ];
+		const whole = posed( name, { ...STANDING, seat } );
+		const out = new Float32Array( FIGURE_VERTICES * STRIDE );
+		poseFigure( out, 0, FIGURE_MESHES[ name ], { ...STANDING, seat }, true );
+		const headless = [];
+		for ( let index = 0; index < out.length; index += STRIDE ) {
+			headless.push( { x: out[ index ], y: out[ index + 1 ], z: out[ index + 2 ] } );
+		}
+		const top = bounds( whole, 'y' )[ 1 ];
+		assert.ok( bounds( headless, 'y' )[ 1 ] < top - 0.15, `${ name }: no head (${ bounds( headless, 'y' )[ 1 ] } under ${ top })` );
+		const moved = headless.filter( ( point, index ) => point.x !== whole[ index ].x || point.y !== whole[ index ].y || point.z !== whole[ index ].z );
+		assert.ok( moved.length > 0 && moved.length < FIGURE_VERTICES / 3, `${ name }: only the head and hair go (${ moved.length })` );
+		// What goes is folded into one point at the neck: nothing of it is drawn.
+		assert.equal( new Set( moved.map( ( { x, y, z } ) => `${ x },${ y },${ z }` ) ).size, 1 );
+	}
+} );
+
 test( 'running, the legs and arms swing further than walking', () => {
 	const reach = ( person ) => {
 		const [ back, front ] = bounds( posed( 'male', person ), 'z' );

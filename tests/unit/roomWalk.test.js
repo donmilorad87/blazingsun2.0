@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COLLIDERS, HALL, SEATS, TABLES, isFree } from '../../src/room/roomData.js';
-import { JUMP, POSES, WALKER, jumpLift, nearestSeat, stepGait, stride, walk, wrapAngle } from '../../src/room/roomWalk.js';
+import { JUMP, POSES, WALKER, jumpLift, nearestSeat, seatView, stepGait, stride, walk, walkerView, wrapAngle } from '../../src/room/roomWalk.js';
 
 const near = ( a, b, epsilon = 1e-9 ) => Math.abs( a - b ) < epsilon;
 
@@ -167,6 +167,36 @@ test( 'Shift runs at about twice the pace, Ctrl crouches at half of it; both com
 	const still = walker();
 	stepGait( still, { ...WANTS, run: true, jump: true }, NaN );
 	assert.deepEqual( still, walker() );
+} );
+
+test( 'a walker is seen from behind and above, or (V) from its own eyes, lower when crouched', () => {
+	const me = { ...walker(), x: 2, z: 5 };
+	const out = [ 0, 0, 0 ];
+	walkerView( out, me, 0, false, 1.7 );
+	assert.ok( near( out[ 0 ], 2 ) && out[ 2 ] > 5 + 4 && out[ 1 ] > 2.5, `behind it (+z, looking along -z): ${ out }` );
+	walkerView( out, me, Math.PI / 2, true, 1.7 );
+	assert.ok( Math.hypot( out[ 0 ] - 2, out[ 2 ] - 5 ) < 0.2 && out[ 0 ] > 2, `at its eyes, a little forward of its middle: ${ out }` );
+	assert.ok( near( out[ 1 ], 1.7 ) );
+	walkerView( out, { ...me, crouch: 1 }, 0, true, 1.7 );
+	assert.ok( out[ 1 ] < 1.4, 'crouched, the eyes are lower' );
+	walkerView( out, { ...me, lift: 0.4 }, 0, true, 1.7 );
+	assert.ok( near( out[ 1 ], 2.1 ), 'and they jump with it' );
+} );
+
+test( 'seated, the camera is at the eyes over the stool, or (V) behind and over the shoulder; both look at the table', () => {
+	for ( const seat of [ SEATS[ 0 ], SEATS[ 13 ], SEATS[ 30 ] ] ) {
+		const table = TABLES.find( ( { key } ) => key === seat.table );
+		const apart = ( [ x, , z ] ) => Math.hypot( x - table.x, z - table.z );
+		for ( const upright of [ false, true ] ) {
+			const eyes = seatView( seat, false, upright );
+			const over = seatView( seat, true, upright );
+			assert.ok( Math.hypot( eyes.position[ 0 ] - seat.x, eyes.position[ 2 ] - seat.z ) < 0.3, 'over the stool' );
+			assert.ok( apart( over.position ) > apart( [ seat.x, 0, seat.z ] ) + 0.5, 'behind the stool' );
+			assert.ok( over.position[ 1 ] > eyes.position[ 1 ] && over.position[ 1 ] < 3.2, 'higher, under the ceiling' );
+			assert.ok( eyes.yaw === seat.yaw && over.yaw === seat.yaw && eyes.pitch < 0 && over.pitch < 0, 'towards the table, down' );
+			assert.ok( isFree( over.position[ 0 ], over.position[ 2 ], 0.05 ), 'not inside a stool or a table' );
+		}
+	}
 } );
 
 test( 'a pose is one of the four the server takes', () => {

@@ -11,18 +11,14 @@ import { FIGURES, FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { MoveThrottle, RoomLink } from './RoomLink.js';
 import { RoomMesh } from './RoomMesh.js';
 import { RoomPeople } from './RoomPeople.js';
-import { JUMP, POSES, WALKER, nearestSeat, stepGait, stride, walk, wrapAngle } from './roomWalk.js';
+import { FOLLOW, JUMP, POSES, WALKER, nearestSeat, seatView, stepGait, stride, walk, walkerView, wrapAngle } from './roomWalk.js';
 
 const FIGURE_KEY = 'roulette-room-figure'; // localStorage: the figure chosen last
+const VIEW_KEY = 'roulette-room-view'; // sessionStorage: first (person) or over (the shoulder), once V chose it
 const ENTRANCE = { x: 0, z: 13, spread: 3 }; // where one comes in: somewhere along the wall, not all on one spot
 const FRONT = 2.95; // a view's button puts one this far in front of its table's axis: within reach of a stool
-const FOLLOW = { behind: 4.8, height: 2.75, pitch: -0.3 }; // the camera behind a walker
-// Seated: leant over the table, the betting table on one's terminal and the wheel beyond it both in view; on an
-// upright screen (narrow: it shows less to the sides) from a little further back and higher.
-const EYES = { wide: { height: 1.9, forward: 0.12, pitch: -0.72 }, upright: { height: 2.3, forward: -0.18, pitch: -0.68 } };
 const BEHIND_STOOL = 0.75; // where one stands up to: behind the stool, clear of it
 const NAME_HEIGHT = { walking: 1.95, seated: 1.72, crouched: 0.4 }; // crouched: this much lower
-const CROUCHED_CAMERA = 0.6; // the camera sinks this far with a crouching figure (it does not follow a jump: calmer)
 const STICK_RUN = 0.95; // the touch stick pushed this far out runs
 const TIDY_MS = 1000; // how often the silent are let go and the list of people is written anew
 const NO_SEAT = -1;
@@ -30,6 +26,17 @@ const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
 const tableOf = ( seat ) => TABLES.find( ( { key } ) => key === seat.table );
 const STEP = new Float32Array( 2 );
 const PLACE = new Float64Array( 2 );
+
+/** The view V chose in this visit: true first person, false over the shoulder, null not chosen. */
+function rememberedView() {
+	try {
+		const view = sessionStorage.getItem( VIEW_KEY );
+		return view === 'first' || view === 'over' ? view === 'first' : null;
+	} catch ( error ) {
+		console.warn( '[Roulette room] the chosen view could not be read:', error );
+		return null;
+	}
+}
 
 /** The figure chosen last time, or the first one. */
 function rememberedFigure() {
@@ -58,6 +65,8 @@ export class RoomPlayer {
 		this.held = { run: false, crouch: false }; // Shift and Ctrl
 		this.crouched = false; // C and the crouch button: until pressed again
 		this.wants = { run: false, crouch: false, jump: false, moving: false }; // what the gait is asked, every frame
+		// V: from one's own eyes or over one's shoulder. Until V is pressed, seated from the eyes and walking from behind.
+		this.chosenView = rememberedView();
 		this.people = new RoomPeople( id );
 		this.link = new RoomLink();
 		// The moves peer to peer; the hub carries them too where a channel is missing. ?relay: only through the TURN server.
@@ -86,7 +95,7 @@ export class RoomPlayer {
 
 	/**
 	 * A key of the hall that is the player's own: E sits down, Escape stands up, Shift held runs, Ctrl held crouches,
-	 * C crouches or stands up again, Space jumps.
+	 * C crouches or stands up again, Space jumps, V looks from one's own eyes or over one's shoulder.
 	 *
 	 * @return {boolean} whether it was one
 	 */
@@ -96,9 +105,11 @@ export class RoomPlayer {
 			this.held.run = down;
 		} else if ( code === 'ControlLeft' || code === 'ControlRight' ) {
 			this.held.crouch = down;
-		} else if ( code === 'KeyC' || code === 'Space' ) {
-			if ( down && ! event.repeat ) {
-				( code === 'KeyC' ? this.#crouch( ! this.crouched ) : this.jump() );
+		} else if ( code === 'KeyC' || code === 'Space' || code === 'KeyV' ) {
+			if ( down && ! event.repeat && code === 'KeyC' ) {
+				this.#crouch( ! this.crouched );
+			} else if ( down && ! event.repeat ) {
+				( code === 'Space' ? this.jump() : this.#turnView() );
 			}
 		} else if ( code === 'KeyE' || ( code === 'Escape' && this.me.seat ) ) {
 			if ( down && ! event.repeat ) {
@@ -268,9 +279,7 @@ export class RoomPlayer {
 		me.phase += walked * WALKER.cadence;
 		me.pace += ( ( walked > 0 ? 1 : 0 ) - me.pace ) * Math.min( 1, seconds * 10 );
 		// The camera stays behind the figure, looking where it looks.
-		view.position[ 0 ] = me.x - Math.sin( camera.yaw ) * FOLLOW.behind;
-		view.position[ 1 ] = FOLLOW.height - me.crouch * CROUCHED_CAMERA;
-		view.position[ 2 ] = me.z + Math.cos( camera.yaw ) * FOLLOW.behind;
+		walkerView( view.position, me, camera.yaw, this.firstPerson(), FIGURE_MESHES[ me.figure ].eyes );
 		view.yaw = camera.yaw;
 		view.pitch = camera.pitch;
 		camera.place( view );
@@ -295,6 +304,38 @@ export class RoomPlayer {
 		}
 	}
 
+	/** Whether the camera is at one's own eyes (then one's own head is not drawn). */
+	firstPerson() {
+		return this.chosenView ?? Boolean( this.me.seat );
+	}
+
+	/** V: the other view, kept for the visit; seated, the camera goes there and the betting table is fitted into it. */
+	#turnView() {
+		const { app, me } = this;
+		this.chosenView = ! this.firstPerson();
+		app.root.dataset.view = this.chosenView ? 'first' : 'over';
+		try {
+			sessionStorage.setItem( VIEW_KEY, app.root.dataset.view );
+		} catch ( error ) {
+			console.warn( '[Roulette room] the chosen view could not be remembered:', error );
+		}
+		if ( me.seat ) {
+			this.#seatCamera( me.seat );
+			app.root.dispatchEvent( new CustomEvent( 'roulette-room:view' ) );
+		}
+	}
+
+	/** The camera goes to the seat's view: the eyes, or over the shoulder. */
+	#seatCamera( seat ) {
+		const { app } = this;
+		const view = seatView( seat, ! this.firstPerson(), app.canvas.clientWidth < app.canvas.clientHeight );
+		if ( app.calm ) {
+			app.camera.place( view );
+		} else {
+			app.camera.flyTo( view );
+		}
+	}
+
 	/** Crouches until told otherwise (C, the crouch button), or stands up straight again. */
 	#crouch( on ) {
 		this.crouched = on;
@@ -310,13 +351,7 @@ export class RoomPlayer {
 		const { parts, app } = this;
 		Object.assign( this.me, { seat, x: seat.x - seat.facing[ 0 ] * BEHIND_STOOL, z: seat.z - seat.facing[ 1 ] * BEHIND_STOOL } );
 		this.offered = NO_SEAT;
-		const eyes = app.canvas.clientWidth < app.canvas.clientHeight ? EYES.upright : EYES.wide;
-		const view = { position: [ seat.x + seat.facing[ 0 ] * eyes.forward, eyes.height, seat.z + seat.facing[ 1 ] * eyes.forward ], yaw: seat.yaw, pitch: eyes.pitch };
-		if ( app.calm ) {
-			app.camera.place( view );
-		} else {
-			app.camera.flyTo( view );
-		}
+		this.#seatCamera( seat );
 		parts.sit.hidden = true;
 		parts.stand.hidden = false;
 		if ( fromButton ) {
@@ -378,21 +413,19 @@ export class RoomPlayer {
 		const { me } = this;
 		const { list } = this.people;
 		let count = 0;
-		// Seated, one looks out of one's own eyes: no figure of one's own in the way.
-		if ( ! me.seat ) {
-			this.#pose( me, count++ );
-		}
+		// One's own figure is always there; seen from its eyes, without its head.
+		this.#pose( me, count++, this.firstPerson() );
 		for ( let index = 0; index < list.length; index++ ) {
-			this.#pose( list[ index ], count++ );
+			this.#pose( list[ index ], count++, false );
 		}
 		this.count = count;
 	}
 
 	/** Writes one person for the renderer: the figure, and where it stands (its shadow lies there). */
-	#pose( person, slot ) {
+	#pose( person, slot, headless ) {
 		const { crowd, feet } = this.app.renderer;
 		const place = person.seat ?? person;
-		poseFigure( crowd, slot, FIGURE_MESHES[ person.figure ], person );
+		poseFigure( crowd, slot, FIGURE_MESHES[ person.figure ], person, headless );
 		feet[ slot * 2 ] = place.x;
 		feet[ slot * 2 + 1 ] = place.z;
 	}
@@ -460,7 +493,7 @@ export class RoomPlayer {
 	/** For the frame meter (?fps): how the moves travel, and how fast. */
 	meshLine() {
 		const echo = Number.isFinite( this.echo.ms ) ? `${ this.echo.ms.toFixed( 0 ) } ms` : '–';
-		return `${ this.mesh.summary() } · hub round trip ${ echo }`;
+		return `${ this.count } figures, mine seen ${ this.firstPerson() ? 'from its eyes' : 'over the shoulder' } · ${ this.mesh.summary() } · hub round trip ${ echo }`;
 	}
 
 	/** The live stream was refused: said in words (and tried again, but for a session that ended). */
