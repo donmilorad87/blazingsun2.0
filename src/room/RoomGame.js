@@ -24,7 +24,7 @@ const HISTORY = 10;
 const CLICK_PX = 6; // a press that moved further than this looked round, and bet nothing
 const OVER_BARS_PX = 36; // the betting table ends this far over the bars: a line of the bars that comes later has room
 const UNDER_BAR_PX = 8; // on an upright screen it begins this far under the page's bar
-const FINGER_PX = 12; // a finger this near a number's middle means the number: 24 px across, whatever lies round it
+const FINGER_PX = 13; // a finger this near a number's middle means the number: 24 px across, whatever lies round it, and a pixel for where the picture and its buttons round
 // The parts of the layout in the order they are read; the zeros, the numbers and the fields between them share the table.
 const GROUPS = [ 'zones', [ 'zeros', 'numbers', 'inside' ], 'columns', 'dozens', 'chances' ];
 const STEPS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -Infinity, End: Infinity };
