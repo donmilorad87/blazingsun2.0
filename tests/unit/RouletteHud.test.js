@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hudState } from '../../src/space/RouletteHud.js';
 
-// What hudState reads of the game (roulette-script.html), as the game has it.
+// What hudState reads of the game (MiniRouletteGame.js), as the game has it.
 const game = ( overrides = {} ) => ( {
 	state: { credits: 1000, placements: [] },
 	calculateTotalBet: () => 30,

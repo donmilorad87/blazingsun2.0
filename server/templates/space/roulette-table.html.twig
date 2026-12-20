@@ -1,7 +1,7 @@
 {#
   The roulette, the whole page at /games/roulette/{table}/, without the design of the other pages of Blazing Sun in
   Space: the game is one custom element with its own look, taken over as it was written
-  (roulette-script.html and the markup below are the bonusfinder-mini-games template). It posts its actions as form
+  (src/space/MiniRouletteGame.js and the markup below are the bonusfinder-mini-games template). It posts its actions as form
   fields to data-ajax-url (Controllers/RouletteController.php). The nonces were WordPress's CSRF protection; here
   the SameSite=Strict session cookie is.
 #}
@@ -23,7 +23,6 @@
 </head>
 <body data-space-page="{{ page }}" data-space-address="{{ address }}">
 {% include 'space/roulette-loading.html.twig' %}
-{{ source('space/roulette-script.html')|raw }}
 <a class="roulette-menu__back" href="../">&larr; Tables</a>
 <div>
 	<div class="bf-mini-roulette">

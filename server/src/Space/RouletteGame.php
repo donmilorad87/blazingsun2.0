@@ -8,7 +8,7 @@ use BlazingSun\Api\Http\HttpException;
 
 /**
  * The rules of the roulette (an American wheel, 0 and 00), as the game's own page plays them
- * (templates/space/roulette-script.html): which bets are allowed, what they cost and what they pay.
+ * (src/space/MiniRouletteGame.js): which bets are allowed, what they cost and what they pay.
  * Numbers are strings, because "0" and "00" are two pockets.
  *
  * @phpstan-type Bet array{type: string, targets: list<string>, value: string|null, tokens: int, multiplier: int, stake: int, key: string, payout: int, partage: bool}

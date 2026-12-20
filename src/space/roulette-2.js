@@ -1,10 +1,8 @@
-// Roulette 2 (/games/roulette-2/): the roulette (roulette.js, the page's own script) with its wheel in 3D and a
-// ball that is thrown, not drawn along a line (BallPhysics.js). The game fills the window.
-/* global MiniRouletteGame */
-import './roulette.css';
-import './roulette-2.css';
-import './frame.js';
+// Roulette 2: the roulette's game (MiniRouletteGame.js) with its wheel in 3D and a ball that is thrown, not drawn
+// along a line (BallPhysics.js). The game fills the window. The roulette's tables (roulette-3.js) and the wheels of
+// the hall of roulettes (src/room/RoomRoulette.js) build on it; the page's styles come with the page's own script.
 import { doneLoading } from './loading.js';
+import { MiniRouletteGame } from './MiniRouletteGame.js';
 import { BALL_RADIUS, PHYSICS, POCKET_DEPTH, plan, pocketCentre, pocketRoll, pocketRoom, simulate, wheelAngle, wheelSpeed, wheelStop } from './BallPhysics.js';
 import { COIN_TOP, HANDLE_REACH, NUMBERS, TUNNEL, Wheel3D, ballFloor } from './Wheel3D.js';
 
@@ -76,7 +74,7 @@ export const pickerChip = ( value ) => {
 // One spin, in seconds. The wheel is brought up to speed, the ball is thrown and comes to rest in the middle of its
 // pocket (as long as the throw takes; it settles there differently every time), the result is shown, the pocket's
 // trapdoor opens (Wheel3D's TRAPDOOR), the ball drops into the wheel, the doors shut and the wheel runs out.
-const SPIN_UP = 1.4;
+export const SPIN_UP = 1.4;
 const CARRY = 0.5; // a spin started while the wheel still runs out: its old speed dies away in about this long (s)
 const RESULT_AFTER = 0; // after the ball came to rest: the player may bet and spin again at once
 const DROP_GRAVITY = 2.4; // how fast the ball falls through the trapdoor (of the wheel's radius / s²)
@@ -111,7 +109,7 @@ function doorOpen( seconds, shutAt = Infinity ) {
 }
 
 /** How this ball settles in its pocket, never twice the same: how it rocks and hops, when the trapdoor opens. */
-function settling( random = Math.random ) {
+export function settling( random = Math.random ) {
 	const between = ( low, high ) => low + ( high - low ) * random();
 	return {
 		rock: { speed: between( 9, 16 ), dying: between( 1.8, 3.6 ), phase: between( -0.6, 0.6 ) },
@@ -213,10 +211,10 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		const canvas = Object.assign( flat.cloneNode(), { height: 338 } );
 		// Off the page the game's canvas has no size of its own; the game asks for it on every frame. About 1200
 		// real pixels keep the drawing sharp on the wide view without drawing more than the screen can show.
-		this.flatSize = Math.max( 600, Math.round( 1200 / ( window.devicePixelRatio || 1 ) ) );
+		this.flatSize = this.faceSize();
 		Object.defineProperties( flat, { clientWidth: { value: this.flatSize }, clientHeight: { value: this.flatSize } } );
 		try {
-			this.wheel3d = new Wheel3D( canvas, this.flatSize, { slots: this.wheelOrder.length, ...this.wheelOptions() } );
+			this.wheel3d = this.createWheel( canvas );
 		} catch ( error ) {
 			console.warn( '[Roulette 2] the wheel stays flat:', error );
 			return;
@@ -238,6 +236,16 @@ export class MiniRoulette3D extends MiniRouletteGame {
 	disconnectedCallback() {
 		this.wheelResize?.disconnect();
 		super.disconnectedCallback();
+	}
+
+	/** How wide (CSS pixels) the game draws its flat wheel, the 3D wheel's picture. Another page may want it smaller. */
+	faceSize() {
+		return Math.max( 600, Math.round( 1200 / ( window.devicePixelRatio || 1 ) ) );
+	}
+
+	/** The 3D wheel, on the canvas that takes the flat wheel's place. Another page may draw it elsewhere (the hall). */
+	createWheel( canvas ) {
+		return new Wheel3D( canvas, this.flatSize, { slots: this.wheelOrder.length, ...this.wheelOptions() } );
 	}
 
 	/** The table as the game draws it; its info panel is copied to the panel at the bottom of the window. */
@@ -285,17 +293,22 @@ export class MiniRoulette3D extends MiniRouletteGame {
 			doneLoading(); // no WebGL: the flat wheel
 			return;
 		}
-		// The game draws the wheel without its flat ball; the ball is a sphere of the 3D wheel.
 		const visible = this.ballVisible;
-		this.ballVisible = false;
-		super.renderCanvasWheel();
-		this.ballVisible = visible;
-		this.#clearShapes();
+		this.drawFace();
 		const ball = visible ? { angle: this.ballAngle, radius: this.ballRadiusRatio || 0, height: this.ballHeight || 0, scale: this.ballScale ?? 1 } : null;
 		// The doors are there unless the ball leaves under the lifted ring: as the spin under way does, else as chosen.
 		this.wheel3d.showDoors = this.spin?.drawing ? ! this.spin.ring : this.exitMode !== 'ring';
 		this.wheel3d.render( this.wheelCanvas, this.wheelRotation || 0, ball, this.gate ?? null, this.ringLift ?? 0 );
 		doneLoading(); // the first picture is drawn
+	}
+
+	/** The wheel from above, as the 3D wheel's picture: the game's flat wheel without its ball and what is a shape in 3D. */
+	drawFace() {
+		const visible = this.ballVisible;
+		this.ballVisible = false; // the ball is a sphere of the 3D wheel
+		super.renderCanvasWheel();
+		this.ballVisible = visible;
+		this.#clearShapes();
 	}
 
 	/** One spin that ends on the server's number. Resolves when the result may be shown; the wheel runs out after it. */
@@ -372,7 +385,7 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		const started = performance.now();
 		return new Promise( ( resolve ) => {
 			const frame = ( now ) => {
-				const running = this.isConnected && this.spin === spin && this.#spinFrame( spin, ( now - started ) / 1000, resolve );
+				const running = this.isConnected && this.spin === spin && this.spinFrame( spin, ( now - started ) / 1000, resolve );
 				spin.drawing = running; // until its last frame the spin draws the wheel itself (see spinDraws)
 				this.renderCanvasWheel();
 				if ( running ) {
@@ -383,8 +396,14 @@ export class MiniRoulette3D extends MiniRouletteGame {
 		} );
 	}
 
-	/** Puts the wheel, the ball and the pocket's gate where they are this long into the spin; false when it is over. */
-	#spinFrame( spin, seconds, resolve ) {
+	/**
+	 * Puts the wheel, the ball and the pocket's gate where they are this long into the spin; false when it is over.
+	 * Whoever keeps the time itself (the hall of roulettes, on the server's clock) calls this with a spin of its own:
+	 * { winning, pace, thrown, wheelStart, settle, stopFirst, ring, turning: 0, shown: false, stop: null }, and
+	 * punctual: the wheel is decided the moment it stands still, not at the frame that sees it (a page that opens late
+	 * shows what the others show).
+	 */
+	spinFrame( spin, seconds, resolve ) {
 		const { thrown, wheelStart } = spin;
 		if ( seconds < SPIN_UP ) {
 			const part = seconds / SPIN_UP;
@@ -421,7 +440,7 @@ export class MiniRoulette3D extends MiniRouletteGame {
 			this.wheelRotation = wheelAngle( wheelStart, thrown.seconds, spin.pace ) + out.turned;
 			spin.turning = out.speed;
 			if ( resting >= out.seconds ) {
-				spin.decidedAt ??= resting; // this frame, however late it comes: the doors open after it
+				spin.decidedAt ??= spin.punctual ? out.seconds : resting; // this frame, however late it comes: the doors open after it
 			}
 			doorsAt = ( spin.decidedAt ?? Infinity ) + DOORS_AFTER_STOP;
 		} else if ( resting < RUN_ON ) {

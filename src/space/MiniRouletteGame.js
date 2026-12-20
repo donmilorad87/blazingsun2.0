@@ -1,5 +1,9 @@
-	<script data-version="8716b0d3sssssss2642d783">
-		class MiniRouletteGame extends HTMLElement {
+// The roulette game itself: one custom element with its own look, its flat wheel and its betting table (racetrack,
+// numbers, outside bets, chips), drawn on canvases. Taken over as it was written (the bonusfinder-mini-games
+// template, with Blazing Sun's tables added), which is why the linter leaves it alone (eslint.config.js). It was the
+// page's inline script (roulette-script.html); as a module, the roulette's tables (roulette-2.js, roulette-3.js) and
+// the hall of roulettes (src/room/RoomRoulette.js) build on the same game: one board, one wheel.
+		export class MiniRouletteGame extends HTMLElement {
 			constructor() {
 				super();
 				this.attachShadow({ mode: 'open' });
@@ -6853,4 +6857,3 @@
 		}
 
 		customElements.define('mini-roulette', MiniRouletteGame);
-	</script>

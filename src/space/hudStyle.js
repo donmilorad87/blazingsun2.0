@@ -210,6 +210,6 @@ export const HUD_STYLE = `
 	}
 `;
 
-/** The colours of the chips by their worth, as the roulette's own tables paint them (roulette-script.html, getChipColor). */
+/** The colours of the chips by their worth, as the roulette's own tables paint them (MiniRouletteGame.js, getChipColor). */
 export const CHIP_COLOURS = Object.freeze( { 1: '#e9f1f4', 2: '#7d7f84', 5: '#d3202a', 10: '#2fa6dc', 20: '#8ccf3f', 30: '#1f9a4a', 50: '#1e4fb4', 100: '#1b1b1d', 200: '#e66aa8', 500: '#7a4fb3' } );
 export const chipColour = ( value ) => CHIP_COLOURS[ value ] ?? '#475569';

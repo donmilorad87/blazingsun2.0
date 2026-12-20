@@ -292,7 +292,7 @@ const FLAT_STYLE = `
 `;
 
 class MiniRouletteTable extends MiniRoulette3D {
-	/** On the 3D table the racetrack's zones are bare felt with raised letters (roulette-script.html); flat, they are tinted. */
+	/** On the 3D table the racetrack's zones are bare felt with raised letters (MiniRouletteGame.js); flat, they are tinted. */
 	get printedOnFelt() {
 		return Boolean( this.wheel3d ) && this.wide?.matches === true;
 	}
@@ -349,7 +349,7 @@ class MiniRouletteTable extends MiniRoulette3D {
 		this.#waysOut();
 	}
 
-	/** The game tells where it draws a chip on its table (roulette-script.html): those of the betting table stand up. */
+	/** The game tells where it draws a chip on its table (MiniRouletteGame.js): those of the betting table stand up. */
 	onSmallChip( x, y, size, color ) {
 		if ( ! this.tableChips || y < TABLE.board[ 0 ] || y > TABLE.board[ 1 ] ) {
 			return;

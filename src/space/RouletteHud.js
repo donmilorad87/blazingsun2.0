@@ -1,6 +1,6 @@
 // The info bar and the controls of the roulette's 3D table (roulette-3.js), as real buttons over the scene: the
 // coins, the bet, the history and the winning number above the table; the chips, the multipliers and the game's
-// buttons under it. They call the game's own code (roulette-script.html), as its canvas buttons did.
+// buttons under it. They call the game's own code (MiniRouletteGame.js), as its canvas buttons did.
 
 const MULTIPLIERS = [ 'x1', 'x2', 'x3', 'x4', 'x5' ];
 const ACTIONS = [ [ 'clear', 'Clear' ], [ 'remove', 'Remove' ], [ 'undo', 'Undo' ], [ 'redo', 'Redo' ], [ 'rebet', 'Re-bet' ], [ 'spin', 'Spin' ] ];
@@ -25,7 +25,7 @@ function winning( game ) {
 /**
  * Everything the bar and the controls show, from the game as it is now.
  *
- * @param {object} game the roulette element (roulette-script.html's game)
+ * @param {object} game the roulette element (MiniRouletteGame.js's game)
  * @param {number[]} values the chips to choose from
  */
 export function hudState( game, values ) {
