@@ -69,7 +69,7 @@ class FakeMesh extends EventTarget {
 }
 
 /** A mesh of account 1, started against fake answers. */
-async function started( { ice = [ 200, { iceServers: [ { urls: [ 'stun:stun.test:3478' ] } ] } ], enter = 'aaaaaaaaaaaaaaaa' } = {} ) {
+async function started( { ice = [ 200, { iceServers: [ { urls: [ 'stun:stun.test:3478' ] } ] } ], enter = 'aaaaaaaaaaaaaaaa', relay = false } = {} ) {
 	const timers = [];
 	const signaling = {
 		left: 0,
@@ -84,6 +84,7 @@ async function started( { ice = [ 200, { iceServers: [ { urls: [ 'stun:stun.test
 		},
 	};
 	const mesh = new RoomMesh( 1, {
+		relay,
 		Mesh: FakeMesh,
 		signaling,
 		fetch: async () => ( { ok: ice[ 0 ] < 400, status: ice[ 0 ], json: async () => ice[ 1 ] } ),
@@ -103,6 +104,19 @@ test( 'the mesh starts with the server\'s ICE servers and an unordered channel t
 	assert.deepEqual( fake.options.channel, { ordered: false, maxRetransmits: 0 } );
 	assert.equal( fake.options.selfId, 'aaaaaaaaaaaaaaaa' );
 	assert.equal( fake.options.pollMs, POLL_MS );
+	assert.equal( fake.options.policy, 'all' );
+} );
+
+test( 'with ?relay the connections go only through the TURN server, and the meter says so', async () => {
+	const { mesh, fake } = await started( { relay: true } );
+	assert.equal( fake.options.policy, 'relay' );
+	fake.peers.set( 'bbbbbbbbbbbbbbbb', { state: 'connected', pc: { getStats: async () => new Map( [
+		[ 'p', { type: 'candidate-pair', nominated: true, state: 'succeeded', currentRoundTripTime: 0.004, localCandidateId: 'l' } ],
+		[ 'l', { type: 'local-candidate', candidateType: 'relay' } ],
+	] ) } } );
+	fake.tell( 'peer', { id: 'bbbbbbbbbbbbbbbb', nick: '34', state: 'connected' } );
+	await mesh.measure();
+	assert.match( mesh.summary(), /^p2p 1\/1 peers via relay \(relay only\), rtt 4\.0 ms · / );
 } );
 
 test( 'a channel moves the figure of the account the server named for it, whatever the move says, and only newer moves', async () => {

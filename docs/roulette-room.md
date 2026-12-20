@@ -254,7 +254,7 @@ above. The server introduces the pages to each other (the signalling of the vide
 | `GET mesh/poll` | `{"peers": [{"id": "<peer>", "nick": "34"}], "signals": [{"from": "<peer>", "data": "…"}], "messages": []}`: the other accounts' peers (never one's own other tab) with the **account id the server put on them** in `nick`, and the offers/answers waiting for this page (each once). 410: this page is no longer in the mesh (enter again). A page asks every 4 s |
 | `POST mesh/signal` | `{"to": "<peer>", "data": "<offer or answer, at most 8000 bytes>"}`: always sent as the caller's own peer. 404 when `to` left, 422 for a bad `to` or `data` |
 | `POST mesh/leave` | the page is closed |
-| `GET ice` | `{"iceServers": [{"urls": ["stun:…"]}]}` for `RTCPeerConnection`: the configured STUN servers (`webrtc.stun`, a public one by default, `[]` on a LAN), or, with a Cloudflare Realtime TURN key in the config (`webrtc.turn_key_id`, `webrtc.turn_api_token`; the deploy writes them from `TURN_KEY_ID` / `TURN_KEY_API_TOKEN`), credentials minted for this request that last 4 hours (`IceServers::TTL_SEC`). The API token never leaves the server; when Cloudflare fails the answer is STUN only and the cause is logged. `Cache-Control: no-store` |
+| `GET ice` | `{"iceServers": [{"urls": ["stun:…"]}]}` for `RTCPeerConnection`: the configured STUN servers (`webrtc.stun`, a public one by default, `[]` on a LAN); with an own TURN server (`webrtc.turn_urls`, `webrtc.turn_secret`: coturn's `use-auth-secret`) one-hour credentials of the TURN REST API (`username` `"<expiry>:<account id>"`, `credential` base64(HMAC-SHA1(secret, username))), which win over Cloudflare; or, with a Cloudflare Realtime TURN key in the config (`webrtc.turn_key_id`, `webrtc.turn_api_token`; the deploy writes them from `TURN_KEY_ID` / `TURN_KEY_API_TOKEN`), credentials minted for this request that last 4 hours (`IceServers::TTL_SEC`). The API token never leaves the server; when Cloudflare fails the answer is STUN only and the cause is logged. `Cache-Control: no-store` |
 
 All of them need the login (401) and are limited per account and minute (429): `enter` 10, `poll` 40, `signal`
 120, `ice` 10 (`RoomMeshController::LIMITS`).
@@ -269,8 +269,14 @@ unordered and does not resend: the newest move wins).
 tells everybody it is there. It sends every move there too while somebody in the hall has no open channel to it
 (being connected, could not connect, or not in the mesh), and while its own mesh does not run (it tries again every
 15 s). A `pos` from the hub about somebody whose channel is open only tells their name and figure, not their place.
-With `?fps` in the address, the frame meter shows the channels, their round trip and how many moves of the others
-came which way.
+With `?fps` in the address, the frame meter shows the channels, how they go (`via host`: straight over the LAN,
+`srflx`: through a NAT, `relay`: through the TURN server), their round trip and how many moves of the others came which
+way; with `?relay` too, a page connects only through the TURN server (`iceTransportPolicy: 'relay'`), to test it.
+
+**Local TURN server:** `docker compose up -d coturn` (official `coturn/coturn` image, host network, UDP/TCP 3478 and
+relay ports 49160–49200/udp, relaying only to 192.168.0.x). It and the PHP container share `TURN_SECRET` from `.env`
+(gitignored; make one with `openssl rand -hex 32`) and are reached at `TURN_HOST` (default 192.168.0.109); the PHP
+container must be recreated after `.env` changes (`docker compose up -d php`).
 
 ## Money rules
 

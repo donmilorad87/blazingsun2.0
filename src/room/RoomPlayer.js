@@ -55,7 +55,8 @@ export class RoomPlayer {
 		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure() };
 		this.people = new RoomPeople( id );
 		this.link = new RoomLink();
-		this.mesh = new RoomMesh( id ); // the moves peer to peer; the hub carries them too where a channel is missing
+		// The moves peer to peer; the hub carries them too where a channel is missing. ?relay: only through the TURN server.
+		this.mesh = new RoomMesh( id, { relay: new URLSearchParams( window.location.search ).has( 'relay' ) } );
 		this.throttle = new MoveThrottle();
 		this.relaying = true; // whether my moves (not only the heartbeat) go through the hub
 		this.echo = { atMs: NaN, x: NaN, z: NaN, ms: NaN }; // my last move told to the hub, and how long it took to come back

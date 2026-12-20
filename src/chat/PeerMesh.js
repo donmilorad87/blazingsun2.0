@@ -31,10 +31,11 @@ export class PeerMesh extends EventTarget {
 	 * @param {RTCIceServer[]} options.iceServers
 	 * @param {RTCDataChannelInit} options.channel how the data channel delivers (default: reliable, in order)
 	 * @param {number} options.pollMs how often the server is asked for newcomers and signals
+	 * @param {RTCIceTransportPolicy} options.policy 'relay': only through a TURN server (to test one)
 	 */
-	constructor( { signaling, room, selfId, key = null, media = false, stream = null, iceServers = PeerMesh.ICE_SERVERS, channel = {}, pollMs = PeerMesh.POLL_MS } ) {
+	constructor( { signaling, room, selfId, key = null, media = false, stream = null, iceServers = PeerMesh.ICE_SERVERS, channel = {}, pollMs = PeerMesh.POLL_MS, policy = 'all' } ) {
 		super();
-		Object.assign( this, { signaling, room, selfId, key, media, stream, iceServers, channel, pollMs } );
+		Object.assign( this, { signaling, room, selfId, key, media, stream, iceServers, channel, pollMs, policy } );
 		this.peers = new Map();
 		this.screen = null; // a shared screen track, sent instead of the camera while set
 		this.stopped = false;
@@ -102,7 +103,7 @@ export class PeerMesh extends EventTarget {
 	}
 
 	#add( { id, nick } ) {
-		const pc = new RTCPeerConnection( { iceServers: this.iceServers } );
+		const pc = new RTCPeerConnection( { iceServers: this.iceServers, iceTransportPolicy: this.policy } );
 		const peer = { id, nick, pc, channel: null, state: 'connecting', stream: null, timer: 0 };
 		this.peers.set( id, peer );
 		this.stream?.getTracks().forEach( ( track ) => pc.addTrack( ( track.kind === 'video' && this.screen ) || track, this.stream ) );

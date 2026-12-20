@@ -9,9 +9,11 @@ use Closure;
 
 /**
  * The ICE servers a page hands to RTCPeerConnection (the Roulette Room's peer-to-peer moves): the configured STUN
- * servers, or, once a Cloudflare Realtime TURN key is configured, short-lived TURN credentials minted for the asking
- * account (https://developers.cloudflare.com/realtime/turn/generate-credentials/). The key's API token stays here:
- * only the minted username and credential reach a browser.
+ * servers and, when a TURN server is configured, short-lived credentials for the asking account. Either an own TURN
+ * server that shares a secret with this one (coturn's use-auth-secret, the "TURN REST API": username
+ * "<expiry>:<account id>", credential base64(HMAC-SHA1(secret, username))), which wins, or a Cloudflare Realtime TURN
+ * key (https://developers.cloudflare.com/realtime/turn/generate-credentials/). The secret and the key's API token
+ * stay here: only the minted username and credential reach a browser.
  *
  * @phpstan-type IceServer array{urls: list<string>, username?: string, credential?: string}
  */
@@ -20,34 +22,43 @@ final readonly class IceServers
     private const string MINT_URL = 'https://rtc.live.cloudflare.com/v1/turn/keys/%s/credentials/generate-ice-servers';
     /** How long minted credentials work: a page that stays open longer connects to newcomers through the hub. */
     public const int TTL_SEC = 14_400;
+    /** How long credentials of the own TURN server work. */
+    public const int SECRET_TTL_SEC = 3600;
     private const int MAX_SERVERS = 8;
     private const int MAX_URLS = 12;
     private const int MAX_SECRET_LEN = 512;
     private const string URL_PATTERN = '~^(stun|turns?):[A-Za-z0-9.:\-\[\]?=&_]{1,200}$~';
 
     /**
-     * @param list<string> $stun STUN urls offered without a TURN key ([] on a LAN: host addresses suffice)
-     * @param string $turnKeyId the Cloudflare TURN key id; '' = no TURN
-     * @param string $turnToken that key's API token (secret)
+     * @param array{stun: list<string>, turn_key_id: string, turn_api_token: string, turn_urls: list<string>, turn_secret: string} $settings
+     *   Config::webrtc(): the STUN urls ([] on a LAN), the Cloudflare key ('' = none) and the own TURN server's urls and shared secret ('' = none)
      * @param Closure(string, string, list<string>, ?string): array{status: int, body: string} $send an HTTP request (Stripe::send)
      * @param Closure(string): void $log
+     * @param Closure(): int $now seconds
      */
-    public function __construct(private array $stun, private string $turnKeyId, private string $turnToken, private Closure $send, private Closure $log)
+    public function __construct(private array $settings, private Closure $send, private Closure $log, private Closure $now)
     {
     }
 
-    /** @return list<IceServer> */
-    public function servers(): array
+    /** @return list<IceServer> for the account $userId */
+    public function servers(int $userId): array
     {
-        $stun = $this->stun === [] ? [] : [['urls' => $this->stun]];
-        if ($this->turnKeyId === '' || $this->turnToken === '') {
+        assert($userId > 0, 'an account');
+        ['stun' => $stunUrls, 'turn_key_id' => $keyId, 'turn_api_token' => $token, 'turn_urls' => $turnUrls, 'turn_secret' => $secret] = $this->settings;
+        $stun = $stunUrls === [] ? [] : [['urls' => $stunUrls]];
+        if ($secret !== '' && $turnUrls !== []) {
+            $username = (($this->now)() + self::SECRET_TTL_SEC) . ':' . $userId;
+
+            return [...$stun, ['urls' => $turnUrls, 'username' => $username, 'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true))]];
+        }
+        if ($keyId === '' || $token === '') {
             return $stun;
         }
         try {
             $answer = ($this->send)(
                 'POST',
-                sprintf(self::MINT_URL, rawurlencode($this->turnKeyId)),
-                ['Authorization: Bearer ' . $this->turnToken, 'Content-Type: application/json'],
+                sprintf(self::MINT_URL, rawurlencode($keyId)),
+                ['Authorization: Bearer ' . $token, 'Content-Type: application/json'],
                 json_encode(['ttl' => self::TTL_SEC], JSON_THROW_ON_ERROR),
             );
         } catch (HttpException $error) {

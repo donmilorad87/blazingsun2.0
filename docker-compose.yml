@@ -49,6 +49,9 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # The OpenWeatherMap API key of /weather/, read from .env (empty: no forecast).
       OPENWEATHER_KEY: ${OPENWEATHER_KEY:-}
+      # The local TURN server (coturn, below): its shared secret from .env (empty: no TURN) and the LAN address it is reached at.
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_HOST: ${TURN_HOST:-192.168.0.109}
       # Used by `composer test:integration` inside this container.
       TEST_DB_HOST: mysql
       TEST_DB_PORT: "3306"
@@ -78,6 +81,32 @@ services:
       timeout: 5s
       retries: 30
       start_period: 20s
+    restart: unless-stopped
+
+  # A TURN/STUN server for the Roulette Room's WebRTC on the LAN (docs/roulette-room.md, "Moves peer to peer"), started
+  # on its own: `docker compose up -d coturn`. It needs TURN_SECRET in .env (e.g. `openssl rand -hex 32`); the PHP API
+  # mints one-hour credentials from the same secret (TURN REST API), so no password is ever stored or shown.
+  # Host network: the relay ports must be reachable at the host's LAN address (TURN_HOST). The secret goes into a
+  # config file inside the container, not onto its command line. Peers it relays to: only the LAN (192.168.0.x).
+  # coturn 4.19 keeps the CLI, DTLS, TLS 1.0/1.1 and the software attribute off by default; --no-tls: no certificate here.
+  coturn:
+    image: coturn/coturn:4.19.2-alpine
+    profiles: [turn]
+    network_mode: host
+    environment:
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_HOST: ${TURN_HOST:-192.168.0.109}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        [ -n "$$TURN_SECRET" ] || { echo 'coturn: TURN_SECRET is missing in .env' >&2; exit 1; }
+        umask 077
+        printf 'static-auth-secret=%s\n' "$$TURN_SECRET" > /tmp/secret.conf
+        exec turnserver -c /tmp/secret.conf --log-file=stdout --use-auth-secret --realm=local.blazingsun.com \
+          --listening-ip="$$TURN_HOST" --external-ip="$$TURN_HOST" --relay-ip="$$TURN_HOST" --listening-port=3478 \
+          --min-port=49160 --max-port=49200 --fingerprint --no-tls \
+          --no-multicast-peers --user-quota=12 --total-quota=240 --max-bps=1000000 \
+          --denied-peer-ip=0.0.0.0-255.255.255.255 --allowed-peer-ip=192.168.0.0-192.168.0.255
     restart: unless-stopped
 
 volumes:

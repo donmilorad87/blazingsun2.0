@@ -321,15 +321,14 @@ return static function (Router $router, Config $config, string $root): void {
     }
     // Its peer-to-peer mesh: the pages tell each other where they walk over WebRTC data channels; the server only
     // introduces them (the chat's room files, as the account's own peers) and hands out the ICE servers.
-    $webrtc = $config->webrtc();
     $mesh = new RoomMeshController(
         $accounts->require(...),
         $accountSession,
         new ChatRooms($config->path('chat', $root . '/storage/chat'), static fn (): int => time()),
         new LoginFailures($connection),
-        new IceServers($webrtc['stun'], $webrtc['turn_key_id'], $webrtc['turn_api_token'], Stripe::send(...), static function (string $message): void {
+        new IceServers($config->webrtc(), Stripe::send(...), static function (string $message): void {
             error_log($message);
-        }),
+        }, time(...)),
     );
     foreach (RoomMeshController::ROUTES as [$method, $path, $action]) {
         $router->add($method, $path, [$mesh, $action]);

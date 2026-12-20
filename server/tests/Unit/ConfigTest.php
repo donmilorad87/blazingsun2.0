@@ -133,11 +133,11 @@ final class ConfigTest extends TestCase
 
     public function testWebrtcOffersAPublicStunServerAndNoTurnUnlessConfigured(): void
     {
-        self::assertSame(['stun' => ['stun:stun.l.google.com:19302'], 'turn_key_id' => '', 'turn_api_token' => ''], Config::fromArray($this->validValues())->webrtc());
+        self::assertSame(['stun' => ['stun:stun.l.google.com:19302'], 'turn_key_id' => '', 'turn_api_token' => '', 'turn_urls' => [], 'turn_secret' => ''], Config::fromArray($this->validValues())->webrtc());
 
         // A LAN needs no STUN; anything but a stun: url is dropped.
-        $config = Config::fromArray([...$this->validValues(), 'webrtc' => ['stun' => [], 'turn_key_id' => 'key-1', 'turn_api_token' => 'token-1']]);
-        self::assertSame(['stun' => [], 'turn_key_id' => 'key-1', 'turn_api_token' => 'token-1'], $config->webrtc());
+        $config = Config::fromArray([...$this->validValues(), 'webrtc' => ['stun' => [], 'turn_key_id' => 'key-1', 'turn_api_token' => 'token-1', 'turn_urls' => ['turn:10.0.0.2:3478', 'stun:x', 'turns:t.test:5349'], 'turn_secret' => 's']]);
+        self::assertSame(['stun' => [], 'turn_key_id' => 'key-1', 'turn_api_token' => 'token-1', 'turn_urls' => ['turn:10.0.0.2:3478', 'turns:t.test:5349'], 'turn_secret' => 's'], $config->webrtc());
         self::assertSame(['stun:a.test:3478'], Config::fromArray([...$this->validValues(), 'webrtc' => ['stun' => ['stun:a.test:3478', 'http://x', 5]]])->webrtc()['stun']);
     }
 }

@@ -167,7 +167,7 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	// Her moves reach Bob over a WebRTC data channel between the two pages (the server only introduced them). The
 	// other project's players may be in the hall too: they count as peers of their own.
 	const meter = bob.page.locator( '.roulette-room__meter' );
-	await expect( meter, 'a channel to Ana, and her moves over it' ).toHaveText( /p2p [1-9]\d*\/\d+ peers, rtt [\d.]+ ms · moves p2p [1-9]\d* \/ hub \d+/, { timeout: 60_000 } );
+	await expect( meter, 'a channel to Ana, and her moves over it' ).toHaveText( /p2p [1-9]\d*\/\d+ peers[^,]*, rtt [\d.]+ ms · moves p2p [1-9]\d* \/ hub \d+/, { timeout: 60_000 } );
 	await ana.page.keyboard.up( 'KeyW' );
 	testInfo.annotations.push( { type: 'meter', description: await meter.textContent() } ); // the measured round trips, for the record
 	// A key with Ctrl is the browser's, not a step, and neither is a key typed while another control has the focus.

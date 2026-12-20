@@ -111,9 +111,9 @@ final readonly class RoomMeshController
     /** GET /api/roulette-room/ice — the ICE servers for this page's peer connections (TURN credentials only to an account). */
     public function ice(Request $request): JsonResponse
     {
-        $this->account('ice');
+        $id = $this->account('ice');
 
-        return (new JsonResponse(200, ['iceServers' => $this->ice->servers()]))->withHeader('Cache-Control', 'no-store');
+        return (new JsonResponse(200, ['iceServers' => $this->ice->servers($id)]))->withHeader('Cache-Control', 'no-store');
     }
 
     /** The account asking, counted against its limit of $action. */

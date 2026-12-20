@@ -27,7 +27,7 @@ final readonly class Config
      * @param array{secret: string, webhook_secret: string} $stripe empty strings: the wallet takes no payments
      * @param array{username: string, password_hash: string} $rouletteAdmin the roulette's admin (/games/roulette/admin); empty: off
      * @param string $weatherKey the OpenWeatherMap API key of /weather/; empty: no forecast
-     * @param array{stun: list<string>, turn_key_id: string, turn_api_token: string} $webrtc the Roulette Room's ICE servers
+     * @param array{stun: list<string>, turn_key_id: string, turn_api_token: string, turn_urls: list<string>, turn_secret: string} $webrtc the Roulette Room's ICE servers
      */
     private function __construct(
         private array $db,
@@ -75,7 +75,7 @@ final readonly class Config
         $rouletteAdmin = is_array($values['roulette_admin'] ?? null) ? $values['roulette_admin'] : [];
         $weather = is_array($values['weather'] ?? null) ? $values['weather'] : [];
         $webrtc = is_array($values['webrtc'] ?? null) ? $values['webrtc'] : [];
-        $stun = is_array($webrtc['stun'] ?? null) ? array_values(array_filter($webrtc['stun'], static fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'stun:'))) : self::STUN;
+        $stun = is_array($webrtc['stun'] ?? null) ? self::urls($webrtc['stun'], '~^stun:~') : self::STUN;
 
         return new self(
             array_map(static fn (mixed $value): string => (string) $value, array_intersect_key($db, array_flip(self::REQUIRED_DB_KEYS))),
@@ -87,7 +87,13 @@ final readonly class Config
             ['secret' => self::string($stripe['secret'] ?? null, ''), 'webhook_secret' => self::string($stripe['webhook_secret'] ?? null, '')],
             ['username' => self::string($rouletteAdmin['username'] ?? null, ''), 'password_hash' => self::string($rouletteAdmin['password_hash'] ?? null, '')],
             self::string($weather['key'] ?? null, ''),
-            ['stun' => $stun, 'turn_key_id' => self::string($webrtc['turn_key_id'] ?? null, ''), 'turn_api_token' => self::string($webrtc['turn_api_token'] ?? null, '')],
+            [
+                'stun' => $stun,
+                'turn_key_id' => self::string($webrtc['turn_key_id'] ?? null, ''),
+                'turn_api_token' => self::string($webrtc['turn_api_token'] ?? null, ''),
+                'turn_urls' => is_array($webrtc['turn_urls'] ?? null) ? self::urls($webrtc['turn_urls'], '~^turns?:~') : [],
+                'turn_secret' => self::string($webrtc['turn_secret'] ?? null, ''),
+            ],
         );
     }
 
@@ -183,10 +189,10 @@ final readonly class Config
     }
 
     /**
-     * The Roulette Room's WebRTC settings: its STUN urls and the Cloudflare Realtime TURN key ('' = no TURN). The API
-     * token is a secret: it is only ever sent to Cloudflare (IceServers).
+     * The Roulette Room's WebRTC settings: its STUN urls, the Cloudflare Realtime TURN key ('' = none) and an own TURN
+     * server's urls and shared secret ('' = none). The API token and the secret never leave the server (IceServers).
      *
-     * @return array{stun: list<string>, turn_key_id: string, turn_api_token: string}
+     * @return array{stun: list<string>, turn_key_id: string, turn_api_token: string, turn_urls: list<string>, turn_secret: string}
      */
     public function webrtc(): array
     {
@@ -203,6 +209,17 @@ final readonly class Config
     public function stripeWebhookSecret(): string
     {
         return $this->stripe['webhook_secret'];
+    }
+
+    /**
+     * The strings of $values that match $pattern.
+     *
+     * @param array<mixed> $values
+     * @return list<string>
+     */
+    private static function urls(array $values, string $pattern): array
+    {
+        return array_values(array_filter($values, static fn (mixed $url): bool => is_string($url) && preg_match($pattern, $url) === 1));
     }
 
     private static function string(mixed $value, string $default): string

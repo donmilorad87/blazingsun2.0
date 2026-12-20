@@ -96,11 +96,11 @@ export function needsRelay( peers, heard ) {
 export class RoomMesh extends EventTarget {
 	/**
 	 * @param {number} me the account's own id
-	 * @param {Object} [options] the tests' own mesh, signaling, fetch and timers
+	 * @param {Object} [options] relay: only through the TURN server (?relay in the address, to test it); the tests' own mesh, signaling, fetch and timers
 	 */
-	constructor( me, { Mesh = PeerMesh, signaling = new Signaling( 'hall', '/api/roulette-room/mesh' ), fetch = ( ...request ) => window.fetch( ...request ), setTimeout = ( ...timer ) => globalThis.setTimeout( ...timer ), clearTimeout = ( id ) => globalThis.clearTimeout( id ) } = {} ) {
+	constructor( me, { relay = false, Mesh = PeerMesh, signaling = new Signaling( 'hall', '/api/roulette-room/mesh' ), fetch = ( ...request ) => window.fetch( ...request ), setTimeout = ( ...timer ) => globalThis.setTimeout( ...timer ), clearTimeout = ( id ) => globalThis.clearTimeout( id ) } = {} ) {
 		super();
-		Object.assign( this, { me, Mesh, signaling, fetch, setTimeout, clearTimeout } );
+		Object.assign( this, { me, relay, Mesh, signaling, fetch, setTimeout, clearTimeout } );
 		this.mesh = null;
 		this.peers = new Map(); // peer id => { user, state, seq, allowance }
 		this.stopped = false;
@@ -109,6 +109,7 @@ export class RoomMesh extends EventTarget {
 		this.sent = { atMs: -Infinity, x: NaN, z: NaN, dir: NaN };
 		this.counts = { p2p: 0, hub: 0, dropped: 0 }; // moves of others taken over channels and from the hub, and refused
 		this.rttMs = NaN; // the channels' round trip, as the browser measures it
+		this.routes = ''; // how they go: host (the LAN), srflx (through NATs), relay (the TURN server)
 		this.measuring = false;
 	}
 
@@ -120,7 +121,7 @@ export class RoomMesh extends EventTarget {
 			if ( this.stopped ) {
 				return;
 			}
-			this.mesh = new this.Mesh( { signaling: this.signaling, room: 'hall', selfId, iceServers, channel: CHANNEL, pollMs: POLL_MS } );
+			this.mesh = new this.Mesh( { signaling: this.signaling, room: 'hall', selfId, iceServers, channel: CHANNEL, pollMs: POLL_MS, policy: this.relay ? 'relay' : 'all' } );
 			this.mesh.addEventListener( 'peer', ( { detail } ) => this.#peer( detail ) );
 			this.mesh.addEventListener( 'message', ( { detail } ) => this.#heard( detail, performance.now() ) );
 			this.mesh.addEventListener( 'closed', () => this.#restart() );
@@ -179,17 +180,19 @@ export class RoomMesh extends EventTarget {
 		this.measuring = true;
 		try {
 			const open = [ ...this.mesh.peers.values() ].filter( ( peer ) => peer.state === 'connected' );
-			const trips = await Promise.all( open.map( async ( { pc } ) => {
-				let trip = NaN;
-				( await pc.getStats() ).forEach( ( report ) => {
+			const pairs = await Promise.all( open.map( async ( { pc } ) => {
+				const stats = await pc.getStats();
+				let pair = { trip: NaN, route: '' };
+				stats.forEach( ( report ) => {
 					if ( report.type === 'candidate-pair' && report.nominated && report.state === 'succeeded' && Number.isFinite( report.currentRoundTripTime ) ) {
-						trip = report.currentRoundTripTime * 1000;
+						pair = { trip: report.currentRoundTripTime * 1000, route: stats.get( report.localCandidateId )?.candidateType ?? '' };
 					}
 				} );
-				return trip;
+				return pair;
 			} ) );
-			const known = trips.filter( Number.isFinite );
-			this.rttMs = known.length ? known.reduce( ( sum, trip ) => sum + trip, 0 ) / known.length : NaN;
+			const known = pairs.filter( ( { trip } ) => Number.isFinite( trip ) );
+			this.rttMs = known.length ? known.reduce( ( sum, { trip } ) => sum + trip, 0 ) / known.length : NaN;
+			this.routes = [ ...new Set( known.map( ( { route } ) => route ).filter( Boolean ) ) ].join( '+' );
 		} catch ( error ) {
 			console.warn( '[Roulette room] the channels could not be measured:', error );
 		} finally {
@@ -201,7 +204,8 @@ export class RoomMesh extends EventTarget {
 	summary() {
 		const open = [ ...this.peers.values() ].filter( ( peer ) => peer.state === 'connected' ).length;
 		const trip = Number.isFinite( this.rttMs ) ? `${ this.rttMs.toFixed( 1 ) } ms` : '–';
-		return `p2p ${ open }/${ this.peers.size } peers, rtt ${ trip } · moves p2p ${ this.counts.p2p } / hub ${ this.counts.hub } (dropped ${ this.counts.dropped })`;
+		const via = this.routes ? ` via ${ this.routes }` : '';
+		return `p2p ${ open }/${ this.peers.size } peers${ via }${ this.relay ? ' (relay only)' : '' }, rtt ${ trip } · moves p2p ${ this.counts.p2p } / hub ${ this.counts.hub } (dropped ${ this.counts.dropped })`;
 	}
 
 	async #iceServers() {

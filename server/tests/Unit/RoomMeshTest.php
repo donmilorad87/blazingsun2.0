@@ -48,13 +48,14 @@ final class RoomMeshTest extends TestCase
     /**
      * One browser of an account ($userId 0: logged out): its own session, the shared mesh file and throttle.
      *
-     * @param array{stun: list<string>, turn_key_id: string, turn_api_token: string} $webrtc
+     * @param array{stun?: list<string>, turn_key_id?: string, turn_api_token?: string, turn_urls?: list<string>, turn_secret?: string} $webrtc
      */
-    private function browser(int $userId, array $webrtc = ['stun' => ['stun:stun.test:3478'], 'turn_key_id' => '', 'turn_api_token' => '']): Application
+    private function browser(int $userId, array $webrtc = []): Application
     {
-        $ice = new IceServers($webrtc['stun'], $webrtc['turn_key_id'], $webrtc['turn_api_token'], $this->send(...), function (string $message): void {
+        $settings = [...['stun' => ['stun:stun.test:3478'], 'turn_key_id' => '', 'turn_api_token' => '', 'turn_urls' => [], 'turn_secret' => ''], ...$webrtc];
+        $ice = new IceServers($settings, $this->send(...), function (string $message): void {
             $this->logged[] = $message;
-        });
+        }, static fn (): int => 1_800_000_000);
         $user = static fn (): array => $userId > 0 ? ['id' => $userId] : throw new HttpException(401, 'Please log in');
         $mesh = new RoomMeshController($user, new ArraySession(), new ChatRooms($this->dir, static fn (): int => 1_000_000), $this->throttle, $ice);
         $router = new Router();
@@ -180,7 +181,7 @@ final class RoomMeshTest extends TestCase
         self::assertSame(200, $answer->status());
         self::assertSame(['iceServers' => [['urls' => ['stun:stun.test:3478']]]], $answer->payload());
         self::assertSame('no-store', $answer->headers()['Cache-Control'] ?? null);
-        self::assertSame(['iceServers' => []], self::get($this->browser(34, ['stun' => [], 'turn_key_id' => '', 'turn_api_token' => '']), 'ice')->payload(), 'a LAN: none at all');
+        self::assertSame(['iceServers' => []], self::get($this->browser(34, ['stun' => []]), 'ice')->payload(), 'a LAN: none at all');
         self::assertSame([], $this->sent);
     }
 
@@ -191,7 +192,7 @@ final class RoomMeshTest extends TestCase
             ['urls' => ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp', 'javascript:alert(1)'], 'username' => 'user-1', 'credential' => 'cred-1', 'extra' => 'dropped'],
             ['urls' => 'https://not-ice.test'],
         ]])];
-        $answer = self::get($this->browser(12, ['stun' => ['stun:stun.test:3478'], 'turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']), 'ice');
+        $answer = self::get($this->browser(12, ['turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']), 'ice');
 
         self::assertSame(200, $answer->status());
         self::assertSame(['iceServers' => [
@@ -209,7 +210,7 @@ final class RoomMeshTest extends TestCase
 
     public function testWhenCloudflareFailsTheStunServersAreGivenAndTheCauseIsLoggedWithoutSecrets(): void
     {
-        $webrtc = ['stun' => ['stun:stun.test:3478'], 'turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token'];
+        $webrtc = ['turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token'];
         $expected = ['iceServers' => [['urls' => ['stun:stun.test:3478']]]];
         self::assertSame($expected, self::get($this->browser(12, $webrtc), 'ice')->payload(), 'not reached');
         $this->cloudflare = ['status' => 401, 'body' => '{"error":"secret-token is wrong"}'];
@@ -219,6 +220,23 @@ final class RoomMeshTest extends TestCase
 
         self::assertCount(3, $this->logged);
         self::assertStringNotContainsString('secret-token', implode("\n", $this->logged));
+    }
+
+    public function testAnOwnTurnServerGetsCredentialsOfTheTurnRestApiForTheAccountAndWinsOverCloudflare(): void
+    {
+        $secret = 'local-shared-secret';
+        $answer = self::get($this->browser(12, ['turn_urls' => ['turn:192.168.0.9:3478?transport=udp', 'turn:192.168.0.9:3478?transport=tcp'], 'turn_secret' => $secret, 'turn_key_id' => 'key-1', 'turn_api_token' => 'secret-token']), 'ice');
+
+        $username = (1_800_000_000 + IceServers::SECRET_TTL_SEC) . ':12';
+        self::assertSame(['iceServers' => [
+            ['urls' => ['stun:stun.test:3478']],
+            // coturn checks exactly this (use-auth-secret): base64 of the HMAC-SHA1 of the username with the secret.
+            ['urls' => ['turn:192.168.0.9:3478?transport=udp', 'turn:192.168.0.9:3478?transport=tcp'], 'username' => $username, 'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true))],
+        ]], $answer->payload());
+        self::assertStringNotContainsString($secret, $answer->body());
+        self::assertSame([], $this->sent, 'Cloudflare is not asked');
+        // The same vector computed by openssl (printf '1800003600:12' | openssl dgst -sha1 -hmac … -binary | base64).
+        self::assertSame('O1YV58itwxchDEeMjm9hYZyYP9w=', base64_encode(hash_hmac('sha1', '1800003600:12', $secret, true)));
     }
 
     public function testMintingIsRateLimitedPerAccount(): void
