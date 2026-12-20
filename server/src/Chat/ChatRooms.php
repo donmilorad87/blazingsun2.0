@@ -26,6 +26,7 @@ final readonly class ChatRooms
 
     private const int PEER_TIMEOUT_SEC = 30;
 
+    /** Signals waiting in a room; of them, one peer may have MAX_PEERS[kind] (one for each other peer of a full room) waiting. */
     private const int MAX_SIGNALS = 100;
 
     /**
@@ -39,6 +40,9 @@ final readonly class ChatRooms
 
     // shortcut: a global cap instead of per-IP rate limiting, so a flood of creates blocks new rooms for a while; add a limiter if abused.
     private const int MAX_ROOMS = 200;
+
+    /** Kinds with a folder, and so a room budget, of their own: a flood of chat rooms must not stop the hall's mesh. */
+    private const array OWN_FOLDER = ['hall'];
 
     /** A live room's file is rewritten on every poll, so an older file belongs to a dead room. */
     private const int DEAD_FILE_AGE_SEC = 120;
@@ -62,7 +66,7 @@ final readonly class ChatRooms
     public function enter(string $kind, string $name, string $nick, string $verifier, bool $create, string $oldPeer = ''): string
     {
         if ($create) {
-            $this->removeDeadFiles();
+            $this->removeDeadFiles($kind);
         }
         $verifierHash = hash('sha256', $verifier);
 
@@ -154,12 +158,13 @@ final readonly class ChatRooms
     /** Queues a connection offer/answer from one peer for another. */
     public function signal(string $kind, string $name, string $from, string $to, string $data): void
     {
-        $this->change($kind, $name, false, static function (array $room) use ($from, $to, $data): array {
+        $this->change($kind, $name, false, static function (array $room) use ($kind, $from, $to, $data): array {
             self::requirePeer($room, $from);
             if (!isset($room['peers'][$to])) {
                 throw new ChatException(404, 'That user has left the room');
             }
-            if (count($room['signals']) >= self::MAX_SIGNALS) {
+            $mine = count(array_filter($room['signals'], static fn (array $signal): bool => $signal['from'] === $from));
+            if (count($room['signals']) >= self::MAX_SIGNALS || $mine >= self::MAX_PEERS[$kind]) {
                 throw new ChatException(429, 'Too many pending connection requests, try again in a moment');
             }
             $room['signals'][] = ['to' => $to, 'from' => $from, 'data' => $data];
@@ -186,6 +191,27 @@ final readonly class ChatRooms
         });
     }
 
+    /** Whether $peer is in the room and still polling (RoomMeshController::ice: a page in the hall's mesh). */
+    public function present(string $kind, string $name, string $peer): bool
+    {
+        $path = $this->path($kind, $name);
+        $file = $peer !== '' && is_file($path) ? fopen($path, 'r') : false;
+        if ($file === false) {
+            return false;
+        }
+        try {
+            $json = flock($file, LOCK_SH) ? stream_get_contents($file) : false;
+            if ($json === false) {
+                throw new RuntimeException('Could not read the chat room file');
+            }
+
+            return isset($this->alive(self::decode($json))['peers'][$peer]);
+        } finally {
+            flock($file, LOCK_UN);
+            fclose($file);
+        }
+    }
+
     public function leave(string $kind, string $name, string $peer): void
     {
         try {
@@ -208,11 +234,12 @@ final readonly class ChatRooms
      */
     private function change(string $kind, string $name, bool $create, Closure $change): mixed
     {
-        $path = $this->dir . '/' . hash('sha256', "$kind\n$name") . '.json';
+        $path = $this->path($kind, $name);
+        $dir = dirname($path);
         if (!$create && !is_file($path)) {
             throw new ChatException(404, 'Room not found');
         }
-        if (!is_dir($this->dir) && !mkdir($this->dir, 0700, true) && !is_dir($this->dir)) {
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
             throw new RuntimeException('Could not create the chat storage directory');
         }
         // c+: create when missing, never truncate before the lock is held.
@@ -234,6 +261,13 @@ final readonly class ChatRooms
             flock($file, LOCK_UN);
             fclose($file);
         }
+    }
+
+    private function path(string $kind, string $name): string
+    {
+        $dir = in_array($kind, self::OWN_FOLDER, true) ? $this->dir . '/' . $kind : $this->dir;
+
+        return $dir . '/' . hash('sha256', "$kind\n$name") . '.json';
     }
 
     /** @return Room */
@@ -274,10 +308,10 @@ final readonly class ChatRooms
         }
     }
 
-    /** Deletes the files of dead rooms and refuses a new room when too many are alive. */
-    private function removeDeadFiles(): void
+    /** Deletes the files of dead rooms of $kind's folder and refuses a new room when too many are alive there. */
+    private function removeDeadFiles(string $kind): void
     {
-        $files = glob($this->dir . '/*.json') ?: [];
+        $files = glob(dirname($this->path($kind, '')) . '/*.json') ?: [];
         $alive = 0;
         foreach ($files as $file) {
             // A room being created right now has a fresh file, so only long-dead rooms are ever unlinked.

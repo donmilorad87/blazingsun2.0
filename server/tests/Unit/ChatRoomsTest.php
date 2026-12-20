@@ -23,9 +23,11 @@ final class ChatRoomsTest extends TestCase
 
     protected function tearDown(): void
     {
-        array_map(unlink(...), glob($this->dir . '/*') ?: []);
-        if (is_dir($this->dir)) {
-            rmdir($this->dir);
+        array_map(unlink(...), [...(glob($this->dir . '/*.json') ?: []), ...(glob($this->dir . '/hall/*.json') ?: [])]);
+        foreach ([$this->dir . '/hall', $this->dir] as $dir) {
+            if (is_dir($dir)) {
+                rmdir($dir);
+            }
         }
     }
 
@@ -211,10 +213,70 @@ final class ChatRoomsTest extends TestCase
         $bob = $this->rooms()->enter('chat', 'Lobby', 'Bob', '', false);
 
         $this->assertFails(410, fn () => $this->rooms()->signal('chat', 'Lobby', 'ffffffffffffffff', $bob, 'spoof'));
-        for ($i = 0; $i < 100; $i++) {
+        for ($i = 0; $i < ChatRooms::MAX_PEERS['chat']; $i++) {
             $this->rooms()->signal('chat', 'Lobby', $ana, $bob, 'x');
         }
         $this->assertFails(429, fn () => $this->rooms()->signal('chat', 'Lobby', $ana, $bob, 'x'));
+        // One peer's flood leaves the queue open to the others.
+        $this->rooms()->signal('chat', 'Lobby', $bob, $ana, 'y');
+        self::assertCount(1, $this->rooms()->poll('chat', 'Lobby', $ana)['signals']);
+        // Taken, the sender's signals no longer count.
+        self::assertCount(ChatRooms::MAX_PEERS['chat'], $this->rooms()->poll('chat', 'Lobby', $bob)['signals']);
+        $this->rooms()->signal('chat', 'Lobby', $ana, $bob, 'x');
+    }
+
+    public function testTheRoomsQueueStillHasACapWhenManyPeersSignal(): void
+    {
+        $peers = [$this->rooms()->enter('chat', 'Lobby', 'P0', '', true)];
+        for ($i = 1; $i < 6; $i++) {
+            $peers[] = $this->rooms()->enter('chat', 'Lobby', "P$i", '', false);
+        }
+        // Five peers fill the room's queue of 100 (20 each) for the sixth.
+        for ($i = 0; $i < 5; $i++) {
+            for ($n = 0; $n < 20; $n++) {
+                $this->rooms()->signal('chat', 'Lobby', $peers[$i], $peers[5], 'x');
+            }
+        }
+        $this->assertFails(429, fn () => $this->rooms()->signal('chat', 'Lobby', $peers[5], $peers[0], 'x'));
+    }
+
+    public function testOneAccountCannotFillTheHallsQueue(): void
+    {
+        $ana = $this->rooms()->enter('hall', 'hall', '7', '', true);
+        $ana2 = $this->rooms()->enter('hall', 'hall', '7', '', false);
+        $bob = $this->rooms()->enter('hall', 'hall', '8', '', false);
+        foreach ([$ana, $ana2] as $page) {
+            for ($i = 0; $i < ChatRooms::MAX_PEERS['hall']; $i++) {
+                $this->rooms()->signal('hall', 'hall', $page, $bob, 'x');
+            }
+            $this->assertFails(429, fn () => $this->rooms()->signal('hall', 'hall', $page, $bob, 'x'));
+        }
+        $this->rooms()->signal('hall', 'hall', $bob, $ana, 'y');
+        self::assertCount(1, $this->rooms()->poll('hall', 'hall', $ana)['signals']);
+    }
+
+    public function testAFloodOfChatRoomsDoesNotStopTheHall(): void
+    {
+        for ($i = 0; $i < 200; $i++) {
+            $this->rooms()->enter('chat', "Room $i", 'Ana', '', true);
+        }
+        $this->assertFails(503, fn () => $this->rooms()->enter('chat', 'One more', 'Ana', '', true));
+        $this->assertFails(503, fn () => $this->rooms()->enter('video', 'One more', 'Ana', '', true));
+
+        $peer = $this->rooms()->enter('hall', 'hall', '7', '', true);
+        self::assertSame([], $this->rooms()->poll('hall', 'hall', $peer)['peers']);
+    }
+
+    public function testPresentTellsWhetherAPeerIsStillInTheRoom(): void
+    {
+        $ana = $this->rooms()->enter('hall', 'hall', '7', '', true);
+
+        self::assertTrue($this->rooms()->present('hall', 'hall', $ana));
+        self::assertFalse($this->rooms()->present('hall', 'hall', 'ffffffffffffffff'));
+        self::assertFalse($this->rooms()->present('hall', 'hall', ''));
+        self::assertFalse($this->rooms()->present('hall', 'Elsewhere', $ana), 'no such room');
+        $this->now += 31;
+        self::assertFalse($this->rooms()->present('hall', 'hall', $ana), 'it stopped polling');
     }
 
     public function testDeadRoomFilesAreRemovedWhenARoomIsCreated(): void

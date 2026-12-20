@@ -4,6 +4,9 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Security
+- Chat and Roulette Room: one page can keep only a fair share of a room's waiting connection requests, so it cannot block the others from connecting.
+- Roulette Room: the hall's peer connections have a room budget of their own, so many open chat rooms no longer keep players from connecting to each other.
 
 ## [1.2.26] - 2026-12-20
 ### Added
