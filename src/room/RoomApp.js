@@ -9,6 +9,7 @@ import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
 import { drawAtlas } from './roomTextures.js';
 import { ENTRIES, ROOMS, TABLE, TABLES, roomIndexAt, roomsSeen } from './roomData.js';
 import { RoomGame } from './RoomGame.js';
+import { RoomMenu } from './RoomMenu.js';
 import { RoomPace } from './roomPace.js';
 import { RoomVisitor } from './RoomVisitor.js';
 import { SPIN_MS } from './roomWheel.js';
@@ -244,6 +245,7 @@ export class RoomApp {
 			// The page becomes a plain one to read, with the description of the hall open.
 			this.root.classList.add( 'roulette-room--flat' );
 			this.root.querySelector( 'details' )?.setAttribute( 'open', '' );
+			this.root.querySelector( '[data-room-menu]' )?.show(); // the menu's words are the page, not over a hall
 			this.onFirstFrame();
 			return false;
 		}
@@ -253,6 +255,7 @@ export class RoomApp {
 		const { canvas, camera, keys } = this;
 		this.listeners = new AbortController();
 		const { signal } = this.listeners;
+		this.menu = new RoomMenu( this.root, canvas, signal ); // Escape: every option of the page, and the mouse let go
 		const press = ( event, down ) => {
 			const key = KEYS[ event.code ];
 			// The browser's own shortcuts; but a player crouches with Ctrl held (crawls with Ctrl and Alt), and walks on
@@ -276,7 +279,8 @@ export class RoomApp {
 		canvas.addEventListener( 'blur', () => Object.assign( keys, { forward: 0, right: 0, up: 0, turn: 0 } ), { signal } );
 		// The mouse looks round as in a first-person game, with no button held: as soon as it moves over the hall, and
 		// without an end once a click has taken it (a browser hands the mouse over only on a click), until Escape lets
-		// it go. Seated, the mouse is for the terminal. A finger looks round by dragging.
+		// it go and opens the menu (RoomMenu; the hall is inert behind it). Seated, the mouse is for the terminal. A
+		// finger looks round by dragging.
 		const taken = () => document.pointerLockElement === canvas;
 		let dragged = null;
 		canvas.addEventListener( 'pointerdown', ( event ) => {
@@ -297,7 +301,7 @@ export class RoomApp {
 				camera.lookBy( -event.movementX * LOOK, event.movementY * LOOK ); // the hall is pulled along (a zoomed one is dragged: RoomGame)
 			}
 		}, { signal } );
-		this.root.addEventListener( 'roulette-room:seated', () => taken() && document.exitPointerLock(), { signal } );
+		this.root.addEventListener( 'roulette-room:seated', () => this.menu.release(), { signal } );
 		document.addEventListener( 'pointerlockchange', () => this.root.toggleAttribute( 'data-mouse-look', taken() ), { signal } );
 		for ( const end of [ 'pointerup', 'pointercancel' ] ) {
 			canvas.addEventListener( end, () => {

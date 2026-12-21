@@ -195,11 +195,6 @@ export class RoomGame {
 		parts.fit.addEventListener( 'click', () => this.app.camera.zoom.reset(), { signal } );
 		parts.board.addEventListener( 'focusout', () => this.roulette?.pointAt( null ), { signal } );
 		this.#listenToPicture( signal );
-		parts.terminal.addEventListener( 'keydown', ( event ) => {
-			if ( event.key === 'Escape' ) {
-				app.player.stand();
-			}
-		}, { signal } );
 	}
 
 	/**

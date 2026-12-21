@@ -1,6 +1,7 @@
 // The hall of roulettes (/games/roulette-room/): a document of its own, like the roulette's tables, so this sheet
-// also brings the tokens and the little of the base it needs. The 3D hall fills the window; the page's few controls
-// are glass over it. The hall is a room at night: always the dark theme.
+// also brings the tokens and the little of the base it needs. The 3D hall fills the window; while one plays only the
+// credits lie over it, and every other control is in the menu Escape opens (a glass panel, RoomMenu.js). The hall is a
+// room at night: always the dark theme.
 @use "tokens" as *;
 @use "glass" as *;
 
@@ -77,15 +78,78 @@ canvas {
 		}
 	}
 
-	&__bar {
-		z-index: 1;
+	// The menu (RoomMenu.js): a modal dialog, glass in the middle of the window, with every option of the page in it.
+	&__menu {
+		@include glass;
+
 		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		box-sizing: border-box;
+		width: min(100% - 24px, 760px);
+		max-width: none;
+		max-height: calc(100% - 24px);
+		margin: auto;
+		padding: clamp(16px, 4vw, 28px);
+		overflow-y: auto;
+		border-radius: 22px;
+
+		// Darker than the glass elsewhere: whole sentences are read here, over a hall that moves.
+		background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+		color: var(--copy);
+		pointer-events: auto;
+		overscroll-behavior: contain;
+
+		&:not([open]) {
+			display: none;
+		}
+
+		&::backdrop {
+			background: color-mix(in srgb, var(--bg) 45%, transparent);
+		}
+	}
+
+	&__bar,
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px 14px;
+		align-items: center;
+	}
+
+	// While one plays: the one hint there is, which fades (a touch screen has its Menu button instead).
+	&__hint {
+		z-index: 1;
 		grid-row: 1;
 		grid-column: 1;
-		flex-wrap: wrap;
-		gap: 14px;
-		align-items: center;
-		padding: 10px clamp(12px, 3vw, 24px);
+		place-self: start center;
+		margin: 10px 12px;
+		padding: 6px 14px;
+		border-radius: 20px;
+		background-color: color-mix(in srgb, var(--bg) 84%, transparent);
+		color: var(--copy);
+		animation: roulette-room-hint 0.6s var(--ease-out) 4s forwards;
+
+		@media (any-pointer: coarse) {
+			display: none;
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			animation-duration: 0.01s;
+		}
+	}
+
+	&__menu-open {
+		z-index: 1;
+		display: none;
+		grid-row: 1;
+		grid-column: 1;
+		place-self: start start;
+		margin: 10px 12px;
+
+		@media (any-pointer: coarse) {
+			display: inline-flex;
+		}
 	}
 
 	&__title {
@@ -159,7 +223,11 @@ canvas {
 
 	// The account's credits, always in sight (a seat's bar shows them too, beside the stake).
 	&__credits {
-		margin: 0;
+		z-index: 1;
+		grid-row: 1;
+		grid-column: 1;
+		place-self: start end;
+		margin: 10px clamp(12px, 3vw, 24px);
 		padding: 6px 14px;
 		border-radius: 20px;
 		background-color: color-mix(in srgb, var(--bg) 84%, transparent);
@@ -304,17 +372,12 @@ canvas {
 	}
 
 	&__views {
-		z-index: 1;
 		display: flex;
 		flex-wrap: wrap;
-		grid-row: 3;
 		gap: 10px;
-		justify-content: center;
-		padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
 	}
 
-	&__status,
-	&__about {
+	&__status {
 		@include glass;
 
 		z-index: 1;
@@ -335,6 +398,10 @@ canvas {
 		place-self: center;
 	}
 
+	&__about {
+		max-width: 70ch;
+	}
+
 	// The frame meter (?fps in the address): for whoever measures the hall; no other page has it.
 	&__meter {
 		z-index: 1;
@@ -351,13 +418,6 @@ canvas {
 		font-variant-numeric: tabular-nums;
 	}
 
-	&__about {
-		place-self: end start;
-		max-height: 100%;
-		overflow-y: auto;
-		box-sizing: border-box;
-	}
-
 	// Without WebGL there is no hall to lie over: a plain page to read, which scrolls.
 	&--flat {
 		display: block;
@@ -366,7 +426,8 @@ canvas {
 	}
 
 	&--flat &__status,
-	&--flat &__about {
+	&--flat &__menu {
+		position: static;
 		max-height: none;
 		margin: 12px;
 	}
@@ -384,12 +445,11 @@ canvas {
 .roulette-room[data-seated] {
 	.roulette-room__views,
 	.roulette-room__stick,
-	.roulette-room__moves,
-	.roulette-room__about {
+	.roulette-room__moves {
 		display: none;
 	}
 
-	// The seat's line and "Stand up" move to the side, off the wheel.
+	// The seat's line moves to the side, off the wheel.
 	.roulette-room__seat {
 		align-items: flex-start;
 		place-self: start start;
@@ -402,26 +462,27 @@ canvas {
 	}
 
 	// An upright screen (a phone) needs its whole height for the betting table, which is looked at from above there
-	// (RoomGame.js): the page's bar keeps the way back as its arrow, with "Stand up" at its other end and the
-	// round's line between them (.room-terminal__round); the rest is read out only (the terminal's bar shows the
-	// coins) or waits until one stands up (the figure).
+	// (RoomGame.js): the seat's line is read out only, and the credits are in the terminal's bar.
 	@media (orientation: portrait) {
-		.roulette-room__title,
-		.roulette-room__back-text,
 		.roulette-room__message {
 			@include unseen;
 		}
 
-		.roulette-room__figure,
 		.roulette-room__credits {
 			display: none;
 		}
+	}
+}
 
-		.roulette-room__seat {
-			grid-row: 1;
-			place-self: center end;
-			margin: 0 clamp(12px, 3vw, 24px) 0 0;
-		}
+// The hint's time starts when the hall is seen, not behind the loading screen.
+.roulette-loading:not(.roulette-loading--done) + .roulette-room .roulette-room__hint {
+	animation-play-state: paused;
+}
+
+@keyframes roulette-room-hint {
+	to {
+		visibility: hidden;
+		opacity: 0;
 	}
 }
 
@@ -560,13 +621,13 @@ canvas {
 		color: var(--win);
 	}
 
-	// On an upright screen the betting table has the view from the page's bar down: the line stands in that bar,
-	// between the way back (72px with its edge) and "Stand up" (132px), on two lines when it is long.
+	// On an upright screen the betting table has the view from the top down: the line stands at the top, clear of
+	// the Menu button of touch screens (108px with its edge), on two lines when it is long.
 	@media (orientation: portrait) {
 		&__round {
 			top: 10px;
-			right: 132px;
-			left: 72px;
+			right: 108px;
+			left: 108px;
 			display: grid;
 			place-items: center;
 			box-sizing: border-box;

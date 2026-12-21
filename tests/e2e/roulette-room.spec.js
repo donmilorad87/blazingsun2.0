@@ -15,6 +15,17 @@ function problems( page ) {
 	return seen;
 }
 
+/**
+ * Opens a page's menu with Escape: while one plays only the credits are on the screen, every other option of the page
+ * is in this dialog. Returns it.
+ */
+async function openMenu( page ) {
+	await page.keyboard.press( 'Escape' );
+	const menu = page.getByRole( 'dialog', { name: 'Roulette Room' } );
+	await expect( menu ).toBeVisible();
+	return menu;
+}
+
 // A trace films the pages, and a filmed page drawn in software answers a click only after many seconds: a round
 // would be over before its bets are placed. A failure still leaves its screenshot and the page's snapshot.
 test.use( { trace: 'off' } );
@@ -22,7 +33,7 @@ test.use( { trace: 'off' } );
 // browser's hidden (.local) ones, and its STUN address does not loop back.
 test.use( { launchOptions: { args: [ '--disable-features=WebRtcHideLocalIpsWithMdns' ] } } );
 
-test( 'the hall opens, draws its picture and is used with the keyboard and the mouse; the Games page leads to it', async ( { page, isMobile } ) => {
+test( 'the hall opens, draws its picture and is used with the keyboard, the mouse and its menu; the Games page leads to it', async ( { page, isMobile }, testInfo ) => {
 	test.setTimeout( 120_000 );
 	const errors = problems( page );
 	// A visitor's page asks the public feed of the rounds (and nothing of an account): its wheels spin with the players'.
@@ -30,11 +41,26 @@ test( 'the hall opens, draws its picture and is used with the keyboard and the m
 	page.on( 'request', ( request ) => request.url().includes( '/api/roulette-room/' ) && asked.push( new URL( request.url() ).pathname ) );
 	const feed = page.waitForResponse( ( response ) => response.url().endsWith( '/api/roulette-room/public' ) );
 	await page.goto( '/games/roulette-room/' );
-	await expect( page.getByRole( 'heading', { level: 1, name: 'Roulette Room' } ) ).toBeVisible();
 	const told = await ( await feed ).json();
 	expect( told.tables.map( ( { key } ) => key ) ).toEqual( [ 'american', 'french', 'triple-zero', 'mini' ] );
 	// The loading screen goes when the first picture is drawn.
 	await expect( page.locator( '.roulette-loading' ) ).toHaveCount( 0 );
+	// While one plays nothing lies over the hall (a visitor has no credits) but a hint that fades: Escape opens the
+	// menu (a touch screen has its Menu button instead).
+	const menu = page.getByRole( 'dialog', { name: 'Roulette Room' } );
+	const hint = page.getByText( 'Esc: menu' );
+	await expect( menu ).toBeHidden();
+	await expect( page.locator( '[data-room-views]' ) ).toBeHidden();
+	await expect( page.getByRole( 'button', { name: 'Menu' } ) ).toBeVisible( { visible: isMobile } );
+	if ( ! isMobile ) {
+		await expect( hint ).toBeVisible();
+		await page.screenshot( { path: testInfo.outputPath( 'visitor-playing.png' ) } );
+		await expect( hint ).toBeHidden( { timeout: 15_000 } );
+	}
+	await openMenu( page );
+	await expect( menu.getByRole( 'heading', { level: 1, name: 'Roulette Room' } ) ).toBeVisible();
+	await expect( menu.getByRole( 'button', { name: 'Resume' } ) ).toBeFocused();
+	await page.screenshot( { path: testInfo.outputPath( 'visitor-menu.png' ) } );
 	// Nothing on the page can be selected: the page and its text refuse a selection (a click on the title would
 	// land on the hall's layer above it).
 	expect( await page.evaluate( () => [ document.body, document.querySelector( 'h1' ) ].map( ( node ) => getComputedStyle( node ).userSelect ) ) ).toEqual( [ 'none', 'none' ] );
@@ -66,24 +92,42 @@ test( 'the hall opens, draws its picture and is used with the keyboard and the m
 	await page.keyboard.press( 'Tab' );
 	await expect( page.getByRole( 'link', { name: 'Log in' } ) ).toBeFocused();
 	await page.keyboard.press( 'Tab' );
-	await expect( canvas ).toBeFocused();
-	await page.keyboard.press( 'ArrowUp' ); // walks; the page does not scroll or break
+	await expect( menu.getByRole( 'button', { name: 'Resume' } ) ).toBeFocused();
 	await page.keyboard.press( 'Tab' );
 	await expect( views.first() ).toBeFocused();
+	// Escape closes the menu: the keyboard is in the hall again.
+	await page.keyboard.press( 'Escape' );
+	await expect( menu ).toBeHidden();
+	await expect( canvas ).toBeFocused();
+	await page.keyboard.press( 'ArrowUp' ); // walks; the page does not scroll or break
+	// A view flies there and closes the menu.
+	await openMenu( page );
 	await views.last().focus();
 	await page.keyboard.press( 'Enter' );
+	await expect( menu ).toBeHidden();
+	await openMenu( page );
 	await expect( views.last() ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( views.first() ).toHaveAttribute( 'aria-pressed', 'false' );
+	await menu.getByRole( 'button', { name: 'Resume' } ).click();
+	await expect( menu ).toBeHidden();
 	// Nothing wider than the window.
 	expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
-	// A click in the hall takes the mouse, which then looks round with no button held, until it is given back.
+	// A click in the hall takes the mouse, which then looks round with no button held, until it is given back: then
+	// the menu opens (the browser ends the lock with its own Escape), and Resume takes the mouse again.
 	if ( ! isMobile ) {
 		const hall = page.locator( '[data-mouse-look]' );
+		await expect( hall ).toHaveCount( 0 );
 		await canvas.click();
 		await expect( hall ).toHaveCount( 1 );
 		expect( await page.evaluate( () => document.pointerLockElement === document.querySelector( '[data-room-canvas]' ) ) ).toBe( true );
 		await page.evaluate( () => document.exitPointerLock() );
 		await expect( hall ).toHaveCount( 0 );
+		await expect( menu ).toBeVisible();
+		await menu.getByRole( 'button', { name: 'Resume' } ).click();
+		await expect( menu ).toBeHidden();
+		await expect( hall ).toHaveCount( 1 );
+		await page.evaluate( () => document.exitPointerLock() );
+		await expect( menu ).toBeVisible();
 	}
 	// The page is the game's own document, at the address with the closing slash; the list of games has it.
 	await expect( page.locator( '.site-header, .site-footer' ) ).toHaveCount( 0 );
@@ -183,12 +227,21 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	// The hall shows the account's credits, the same as everywhere on the site.
 	const { me } = await ( await ana.page.request.get( '/api/roulette-room/state' ) ).json();
 	expect( me.credits ).toBeGreaterThan( 0 );
+	await expect( ana.page.locator( '[data-room-credits]' ) ).toBeVisible();
 	await expect( ana.page.locator( '[data-room-credits]' ) ).toHaveText( String( me.credits ) );
+	await ana.page.screenshot( { path: testInfo.outputPath( 'ana-playing.png' ) } );
+	// The rest of the page's options are in the menu, which Escape opens and closes.
+	await openMenu( bob.page );
 	await expect( bob.page.getByRole( 'navigation', { name: 'Go to' } ).getByRole( 'button' ) ).toHaveText( [ 'Whole hall', 'French', 'American', 'Triple Zero', 'Mini', 'Tombola', 'Sports', 'Cards', 'Lobby', 'Games' ] );
+	await bob.page.keyboard.press( 'Escape' );
+	await expect( bob.page.getByRole( 'dialog' ) ).toBeHidden();
 
 	// Ana wears the woman's figure (remembered for the next visit) and walks: Bob sees her further into the hall.
+	await openMenu( ana.page );
 	await expect( ana.page.getByRole( 'radio', { name: 'Man', exact: true } ) ).toBeChecked();
 	await ana.page.getByLabel( 'Woman' ).check();
+	await ana.page.screenshot( { path: testInfo.outputPath( 'ana-menu.png' ) } );
+	await ana.page.keyboard.press( 'Escape' );
 	const place = async () => ( await seen( bob, 'ana' ).getAttribute( 'data-at' ) ).split( ',' ).map( Number );
 	const [ , startZ ] = await place();
 	await ana.canvas.focus();
@@ -206,10 +259,12 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 		return stoppedZ === before;
 	}, { intervals: [ 5000 ], timeout: 60_000 } ).toBe( true );
 	await ana.page.keyboard.press( 'Alt+ArrowUp' );
+	await openMenu( ana.page );
 	await ana.page.getByLabel( 'Woman' ).focus();
 	await ana.page.keyboard.press( 'KeyW' );
 	await bob.page.waitForTimeout( 1500 );
 	expect( ( await place() )[ 1 ] ).toBe( stoppedZ );
+	await ana.page.keyboard.press( 'Escape' );
 	// The mouse looks round with no button held, as in a first-person game: moved across the hall it turns her, and
 	// she walks on to the side.
 	if ( ! isMobile ) {
@@ -260,6 +315,7 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 			return sent !== null && Math.hypot( sent.x - x, sent.z - z ) < 0.5;
 		};
 		const moved = ana.page.waitForResponse( there, { timeout: 30_000 } );
+		await openMenu( ana.page );
 		await ana.page.getByRole( 'button', { name: room } ).click();
 		expect( ( await moved ).status(), room ).toBe( 200 );
 		await ana.page.screenshot( { path: testInfo.outputPath( `ana-in-${ room.toLowerCase() }.png` ) } );
@@ -269,16 +325,18 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await ana.page.evaluate( () => document.querySelector( '[data-roulette-room]' ).addEventListener( 'roulette-room:seated', ( { detail } ) => {
 		window.seatedAt = detail;
 	} ) );
+	await openMenu( ana.page );
 	await ana.page.getByRole( 'button', { name: 'French' } ).click();
 	await expect( ana.message ).toHaveText( 'Press E to sit at French Roulette, seat 3.' );
 	await ana.canvas.focus();
 	await ana.page.keyboard.press( 'KeyE' );
-	await expect( ana.message ).toHaveText( 'You sit at French Roulette, seat 3. Press Escape to stand up.' );
+	await expect( ana.message ).toHaveText( 'You sit at French Roulette, seat 3. Press E to stand up.' );
 	await expect( ana.hall ).toHaveAttribute( 'data-seated', 'french' );
 	expect( await ana.page.evaluate( () => window.seatedAt ) ).toEqual( { table: 'french', seat: 2 } );
 
 	// Bob sees her seated, and at her stool he is told whose it is: nothing to sit down with, and the server refuses too.
 	await expect( seen( bob, 'ana' ) ).toHaveText( `ana_${ stamp }: sits at French Roulette, seat 3` );
+	await openMenu( bob.page );
 	await bob.page.getByRole( 'button', { name: 'French' } ).click();
 	await expect( bob.message ).toHaveText( `This seat is taken by ana_${ stamp }.` );
 	await expect( bob.page.getByRole( 'button', { name: 'Sit down' } ) ).toBeHidden();
@@ -288,20 +346,22 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	expect( [ refused.status(), ( await refused.json() ).error ] ).toEqual( [ 409, 'This seat is taken.' ] );
 	await expect( bob.hall ).not.toHaveAttribute( 'data-seated' );
 
-	// Reloaded, Ana still sits there (the state says so) as the woman she chose; Escape gives the seat up.
+	// Reloaded, Ana still sits there (the state says so) as the woman she chose; E again gives the seat up.
 	await ana.page.reload();
-	await expect( ana.message ).toHaveText( 'You sit at French Roulette, seat 3. Press Escape to stand up.' );
+	await expect( ana.message ).toHaveText( 'You sit at French Roulette, seat 3. Press E to stand up.' );
 	await expect( ana.page.getByLabel( 'Woman' ) ).toBeChecked();
 	await ana.canvas.focus();
-	await ana.page.keyboard.press( 'Escape' );
+	await ana.page.keyboard.press( 'KeyE' );
 	await expect( ana.hall ).not.toHaveAttribute( 'data-seated' );
 	await expect( ana.page.getByRole( 'button', { name: 'Stand up' } ) ).toBeHidden();
 
-	// Now the stool is Bob's to take, with the button; the keyboard's focus goes on to "Stand up".
+	// Now the stool is Bob's to take, with the menu's button; the menu closes and the keyboard is in the hall again.
 	await expect( bob.message ).toHaveText( 'Press E to sit at French Roulette, seat 3.' );
+	const bobsMenu = await openMenu( bob.page );
 	await bob.page.getByRole( 'button', { name: 'Sit down' } ).click();
-	await expect( bob.message ).toHaveText( 'You sit at French Roulette, seat 3. Press Escape to stand up.' );
-	await expect( bob.page.getByRole( 'button', { name: 'Stand up' } ) ).toBeFocused();
+	await expect( bob.message ).toHaveText( 'You sit at French Roulette, seat 3. Press E to stand up.' );
+	await expect( bobsMenu ).toBeHidden();
+	await expect( bob.canvas ).toBeFocused();
 	await expect( seen( ana, 'bob' ) ).toHaveText( `bob_${ stamp }: sits at French Roulette, seat 3` );
 	// The mouse wheel over the betting table zooms it round the pointer, and the page does not scroll; Fit table
 	// brings the fitted table back.
@@ -349,7 +409,10 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await bob.page.screenshot( { path: testInfo.outputPath( 'bob-seated-over-the-shoulder.png' ) } );
 	await bob.page.keyboard.press( 'KeyV' );
 	await expect( bob.hall ).toHaveAttribute( 'data-view', 'first' );
+	await openMenu( bob.page );
+	await bob.page.screenshot( { path: testInfo.outputPath( 'bob-seated-menu.png' ) } );
 	await bob.page.getByRole( 'button', { name: 'Stand up' } ).click();
+	await expect( bobsMenu ).toBeHidden();
 	await expect( bob.canvas ).toBeFocused();
 	await expect( seen( ana, 'bob' ) ).toHaveText( `bob_${ stamp }: walks in the hall` );
 	// Meanwhile Ana's moves (and her heartbeat every second) reach Bob over a WebRTC data channel between the two pages
@@ -365,6 +428,17 @@ test( 'on a touch screen the stick walks the figure, and a seat\'s betting table
 	const { page, errors } = await player( browser, `dee_${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }` );
 	const stick = page.locator( '[data-room-stick]' );
 	await expect( stick ).toBeVisible();
+	// The touch screen's Menu button opens the menu with every option of the page; Resume closes it.
+	const menu = page.getByRole( 'dialog', { name: 'Roulette Room' } );
+	const menuButton = page.getByRole( 'button', { name: 'Menu' } );
+	await expect( menu ).toBeHidden();
+	await menuButton.tap();
+	await expect( menu ).toBeVisible();
+	await expect( menuButton ).toHaveAttribute( 'aria-expanded', 'true' );
+	await page.screenshot( { path: testInfo.outputPath( 'phone-menu.png' ) } );
+	await menu.getByRole( 'button', { name: 'Resume' } ).tap();
+	await expect( menu ).toBeHidden();
+	await expect( menuButton ).toHaveAttribute( 'aria-expanded', 'false' );
 	const box = await stick.boundingBox();
 	// Where the figure is told to be: the first heartbeat, then, with the stick pushed up, further into the hall.
 	const told = () => page.waitForRequest( ( request ) => request.url().endsWith( '/api/roulette-room/move' ) ).then( ( request ) => request.postDataJSON() );
@@ -723,12 +797,16 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( hers.others( 'color-red' ) ).toBeHidden();
 	await expect( ana.hall ).not.toHaveAttribute( 'data-seat-chips', stacked( 5, 'color-red:\\S+' ) );
 
-	// Bob bets and stands up with Escape from the terminal: it closes, the focus is back in the hall, and he is told his bets stay.
+	// Bob bets and stands up from the menu (Escape at the terminal opens it): the terminal closes, the focus is back in
+	// the hall, and he is told his bets stay.
 	await openFor( his, 50_000 ); // the round lasts until he has bet at another seat too
 	await his.click( 'straight-1' );
 	await expect( his.mine( 'straight-1' ) ).toHaveText( '5' );
 	await his.field( 'straight-1' ).focus();
-	await bob.page.keyboard.press( 'Escape' );
+	const bobsMenu = await openMenu( bob.page );
+	await bob.page.screenshot( { path: testInfo.outputPath( 'max-seated-menu.png' ) } );
+	await bobsMenu.getByRole( 'button', { name: 'Stand up' } ).click();
+	await expect( bobsMenu ).toBeHidden();
 	await expect( his.terminal ).toBeHidden();
 	await expect( bob.canvas ).toBeFocused();
 	await expect( bob.page.locator( '[data-room-note]' ) ).toContainText( 'Your bets stay on the table' );

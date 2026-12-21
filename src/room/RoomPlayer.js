@@ -100,7 +100,7 @@ export class RoomPlayer {
 	}
 
 	/**
-	 * A key of the hall that is the player's own: E sits down, Escape stands up, Shift held runs, Ctrl held crouches,
+	 * A key of the hall that is the player's own: E sits down or stands up (Escape opens the menu: RoomMenu), Shift held runs, Ctrl held crouches,
 	 * Ctrl and Alt held crawl, C crouches or stands up again, Space jumps (held: one jump after another), V looks from one's own eyes or over one's shoulder.
 	 *
 	 * @return {boolean} whether it was one
@@ -121,9 +121,9 @@ export class RoomPlayer {
 			} else if ( down && ! event.repeat ) {
 				( code === 'Space' ? this.jump() : this.#turnView() );
 			}
-		} else if ( code === 'KeyE' || ( code === 'Escape' && this.me.seat ) ) {
+		} else if ( code === 'KeyE' ) {
 			if ( down && ! event.repeat ) {
-				( code === 'KeyE' ? this.sit() : this.stand() );
+				( this.me.seat ? this.stand() : this.sit() );
 			}
 		} else {
 			return false;
@@ -405,9 +405,9 @@ export class RoomPlayer {
 		parts.sit.hidden = true;
 		parts.stand.hidden = false;
 		if ( fromButton ) {
-			parts.stand.focus();
+			app.canvas.focus(); // the button was in the menu, which closed: the keyboard is in the hall again (E stands up)
 		}
-		this.#say( `You sit at ${ tableOf( seat ).name }, seat ${ seat.seat + 1 }. Press Escape to stand up.` );
+		this.#say( `You sit at ${ tableOf( seat ).name }, seat ${ seat.seat + 1 }. Press E to stand up.` );
 		this.throttle.reset(); // the seat's first heartbeat goes at once
 		app.root.dataset.seated = seat.table;
 		app.root.dispatchEvent( new CustomEvent( 'roulette-room:seated', { detail: { table: seat.table, seat: seat.seat } } ) );
