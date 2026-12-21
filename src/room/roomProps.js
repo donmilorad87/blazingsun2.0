@@ -391,6 +391,7 @@ export function sofa() {
 
 const IVORY = made( [ 0.9, 0.86, 0.74 ], KIND.paint );
 const EBONY = made( [ 0.05, 0.04, 0.035 ], KIND.paint );
+export const CHESS_SQUARE_TOP = 0.762; // the top of a chess table's squares, where its pieces stand
 
 /** A square game table at 0.74 m: a mahogany top with a gold edge, four turned legs, as wide as `half` twice. */
 function gameTable( mesh, half ) {
@@ -414,7 +415,7 @@ function chairsRound( mesh, out, four ) {
 /** A piece of chess: a turned body (`tall`: a king or queen, else a pawn or rook) on the board at x, z. */
 function chessPiece( mesh, x, z, paint, tall ) {
 	const top = tall ? 0.1 : 0.05;
-	shaped( mesh, lathe( [ [ 0.018, 0 ], [ 0.016, 0.008 ], [ 0.008, top * 0.6 ], [ 0.012, top ], [ 0, top + 0.006 ] ], null, 8 ), paint, { at: [ x, 0.76, z ] } );
+	shaped( mesh, lathe( [ [ 0.018, 0 ], [ 0.016, 0.008 ], [ 0.008, top * 0.6 ], [ 0.012, top ], [ 0, top + 0.006 ] ], null, 8 ), paint, { at: [ x, CHESS_SQUARE_TOP, z ] } );
 }
 
 /** A chess table: the board of 64 squares inlaid in the top, a game under way, two chairs facing over it. */
@@ -422,11 +423,12 @@ export function chessTable() {
 	const mesh = empty();
 	gameTable( mesh, 0.36 );
 	const square = 0.06;
-	box( mesh, [ 0, 0.7605, 0 ], [ 4 * square + 0.02, 0.0005, 4 * square + 0.02 ], WOOD_DARK );
+	box( mesh, [ 0, 0.7605, 0 ], [ 4 * square + 0.02, 0.0005, 4 * square + 0.02 ], BRASS );
+	// Every square 1 mm over the board with a brass gap round it: no two faces in one plane to flicker.
 	for ( let row = 0; row < 8; row++ ) {
-		for ( let column = row % 2; column < 8; column += 2 ) {
-			const [ x, z ] = [ ( column - 3.5 ) * square, ( row - 3.5 ) * square ];
-			polygon( mesh, [ [ x - square / 2, 0.761, z + square / 2 ], [ x + square / 2, 0.761, z + square / 2 ], [ x + square / 2, 0.761, z - square / 2 ], [ x - square / 2, 0.761, z - square / 2 ] ], IVORY );
+		for ( let column = 0; column < 8; column++ ) {
+			const [ x, z, half ] = [ ( column - 3.5 ) * square, ( row - 3.5 ) * square, square / 2 - 0.001 ];
+			polygon( mesh, [ [ x - half, CHESS_SQUARE_TOP, z + half ], [ x + half, CHESS_SQUARE_TOP, z + half ], [ x + half, CHESS_SQUARE_TOP, z - half ], [ x - half, CHESS_SQUARE_TOP, z - half ] ], ( row + column ) % 2 ? IVORY : EBONY );
 		}
 	}
 	// A game under way: [column, row, tall] of the white pieces (-z, the near player's) and of the black.
