@@ -260,7 +260,9 @@ final class ChessRoomsTest extends TestCase
     {
         self::assertSame('hall:5', ChessRooms::hallRoom(5));
         $this->assertFails(422, fn () => ChessRooms::hallRoom(ChessRooms::HALL_TABLES));
-        self::assertSame(array_fill(0, ChessRooms::HALL_TABLES, null), $this->rooms()->tables());
+        // In a variable: PHPStan would otherwise take every later tables() call to be this all-null list.
+        $empty = $this->rooms()->tables();
+        self::assertSame(array_fill(0, ChessRooms::HALL_TABLES, null), $empty);
 
         $table = ChessRooms::hallRoom(2);
         $this->startOnTheClock(5, 3, $table);
