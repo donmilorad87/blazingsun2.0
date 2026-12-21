@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Changed
+- Roulette Room, card room: the poker tables are for any poker, not Texas Hold'em: nine numbered places at the chairs, the dealer's place and chip tray. The carpet's card suits are sharp, on aubergine and black instead of the roulette room's red.
 
 ## [1.2.29] - 2026-12-21
 ### Added

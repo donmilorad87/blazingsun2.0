@@ -319,13 +319,15 @@ export function blackjackTable() {
 	return centred( mesh, 0.89 );
 }
 
-/** A poker table: an oval of felt, a leather rail, nine chairs round it and the dealer's place at +z. */
+/** A poker table (any poker, not one game's): an oval of felt, a leather rail, nine chairs round it, the dealer's tray at +z. */
 export function pokerTable() {
 	const mesh = empty();
 	const at = ( inset ) => oval( 1.35 - inset, 0.75 - inset );
 	tableRail( mesh, at, [ 0.62, 0.9 ], 0.13 );
 	top( mesh, at( 0.13 ), 0.86, PROP_PICTURES.poker );
 	pedestals( mesh, [ -0.6, 0.6 ], 0, 0.62 );
+	box( mesh, [ 0, 0.868, 0.5 ], [ 0.3, 0.008, 0.06 ], BLACK ); // the dealer's chip tray
+	box( mesh, [ 0, 0.868, 0.44 ], [ 0.31, 0.01, 0.006 ], BRASS );
 	for ( let seat = 0; seat < 9; seat++ ) {
 		const angle = Math.PI / 2 + ( seat + 1 ) * Math.PI / 5;
 		const place = [ Math.cos( angle ) * 1.77, Math.sin( angle ) * 1.17 ];

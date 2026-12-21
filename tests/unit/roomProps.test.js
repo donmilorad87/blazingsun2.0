@@ -95,6 +95,8 @@ test( 'the tables have their chairs: blackjack 7, poker 9, the high table 2 stoo
 	const one = vertices( PROPS.computerDesk() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.6 ).length;
 	assert.equal( count( 'blackjackTable', one ), 7 );
 	assert.equal( count( 'pokerTable', one ), 9 );
+	const tray = vertices( PROPS.pokerTable() ).filter( ( point ) => point.kind === KIND.brass && point.y > 0.86 && Math.abs( point.x ) < 0.5 && Math.abs( point.z ) < 0.58 ); // inside the rail
+	assert.ok( tray.length > 0 && tray.every( ( point ) => point.z > 0.3 ), 'the dealer\'s chip tray lies on the felt at +z, the dealer\'s side' );
 	const stool = vertices( PROPS.highTable() ).filter( ( point ) => point.kind === KIND.leather ).length;
 	assert.ok( stool > 0 && stool % 2 === 0, 'two leather stool seats' );
 } );

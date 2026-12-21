@@ -161,19 +161,35 @@ function drawBlackjack( context, picture ) {
 	}
 }
 
-/** The poker layout: the oval betting line in gold and the casino's name. */
+/**
+ * The poker layout, for any poker (no game's community cards): the betting line, nine numbered places where the
+ * chairs are (roomProps.js pokerTable: the dealer at +z, the picture's top), the dealer's place and the casino's name.
+ */
 function drawPoker( context, picture ) {
 	const [ x, y, width, height ] = picture;
+	const [ cx, cy ] = [ x + width / 2, y + height / 2 ];
 	felt( context, picture );
 	context.strokeStyle = GOLD;
 	context.lineWidth = 3;
 	context.beginPath();
-	context.ellipse( x + width / 2, y + height / 2, width * 0.36, height * 0.34, 0, 0, Math.PI * 2 );
+	context.ellipse( cx, cy, width * 0.3, height * 0.28, 0, 0, Math.PI * 2 );
 	context.stroke();
-	context.fillStyle = GOLD;
-	fitted( context, 'BLAZING SUN', x + width / 2, y + height / 2 - 8, width * 0.4, 26 );
+	context.lineWidth = 2;
+	for ( let seat = 0; seat < 9; seat++ ) {
+		const angle = Math.PI / 2 + ( seat + 1 ) * Math.PI / 5; // as the chairs; the picture's x and y run against x and z
+		const [ px, py ] = [ cx - Math.cos( angle ) * width * 0.4, cy - Math.sin( angle ) * height * 0.37 ];
+		context.beginPath();
+		context.arc( px, py, 14, 0, Math.PI * 2 );
+		context.stroke();
+		context.fillStyle = GOLD;
+		fitted( context, String( seat + 1 ), px, py + 1, 16, 14 );
+	}
 	context.fillStyle = '#e9dfb8';
-	fitted( context, 'TEXAS HOLD\'EM', x + width / 2, y + height / 2 + 18, width * 0.3, 12, 400 );
+	fitted( context, 'DEALER', cx, y + height * 0.13, width * 0.2, 12, 400 );
+	context.fillStyle = GOLD;
+	fitted( context, 'BLAZING SUN', cx, cy - 8, width * 0.36, 26 );
+	context.fillStyle = '#e9dfb8';
+	fitted( context, 'POKER', cx, cy + 18, width * 0.2, 13, 400 );
 }
 
 /** The craps layout: the same at both ends (pass line, come, field), the proposition bets in the middle. */

@@ -175,31 +175,32 @@ vec3 sportsCarpet(vec2 at, float sharp) {
 	float lines = max(mark(0.05 - abs(pitch.x), sharp * 4.0), mark(0.05 - abs(length(pitch) - 1.8), sharp * 4.0));
 	return mix(colour, vec3(0.7, 0.76, 0.88), lines * 0.6);
 }
-// The card room's: burgundy and black squares, each with a gold suit: diamond, heart, spade, club.
+// The card room's: aubergine and black squares, each with a gold suit: diamond, heart, spade, club. Every suit is
+// measured as a distance from its edge (circles, lines), so its edge is as sharp as the others' marks.
+float heartShape(vec2 point) {
+	float lobes = max(0.48 - length(point - vec2(-0.4, 0.3)), 0.48 - length(point - vec2(0.4, 0.3)));
+	float tip = min(0.2 - point.y, ((point.y + 1.0) * 0.85 - abs(point.x) * 1.2) / 1.47);
+	return max(lobes, tip);
+}
 vec3 cardsCarpet(vec2 at, float sharp) {
 	vec2 cell = at / 1.2;
 	vec2 point = (fract(cell) - 0.5) * 4.2;
 	float suit = mod(floor(cell.x) + 2.0 * floor(cell.y), 4.0);
+	float stem = min(0.14 - abs(point.x) + max(0.0, -point.y - 0.9) * 0.6, min(point.y + 1.25, -point.y));
 	float shape;
 	if (suit < 0.5) {
-		shape = 1.0 - abs(point.x) * 1.35 - abs(point.y);
+		shape = (1.0 - abs(point.x) * 1.35 - abs(point.y)) / 1.68;
+	} else if (suit < 1.5) {
+		shape = heartShape(point);
+	} else if (suit < 2.5) {
+		shape = max(heartShape(point * vec2(1.0, -1.0) + vec2(0.0, 0.15)), stem);
 	} else {
-		vec2 heart = suit < 2.5 ? point * vec2(1.0, suit < 1.5 ? 1.0 : -1.0) : point;
-		if (suit < 2.5) {
-			float round = dot(heart, heart) - 1.0; // (x² + y² - 1)³ - x²y³ < 0 inside a heart (no pow: its base may be negative)
-			float bulge = round * round * round - heart.x * heart.x * heart.y * heart.y * heart.y;
-			shape = -bulge * 3.0;
-			if (suit > 1.5) {
-				shape = max(shape, min(0.15 - abs(point.x), min(point.y + 1.3, -point.y)) * 3.0); // the spade's stem
-			}
-		} else {
-			float leaves = min(min(length(point - vec2(0.0, 0.45)), length(point - vec2(-0.5, -0.25))), length(point - vec2(0.5, -0.25)));
-			shape = max(0.5 - leaves, min(0.15 - abs(point.x), min(point.y + 1.2, 0.2 - point.y)));
-		}
+		float leaves = min(min(length(point - vec2(0.0, 0.45)), length(point - vec2(-0.48, -0.22))), length(point - vec2(0.48, -0.22)));
+		shape = max(0.4 - leaves, stem);
 	}
 	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
-	vec3 colour = mix(vec3(0.26, 0.02, 0.06), vec3(0.03, 0.02, 0.025), other);
-	return mix(colour, GOLD, mark(shape, sharp * 6.0));
+	vec3 colour = mix(vec3(0.15, 0.035, 0.19), vec3(0.03, 0.02, 0.035), other);
+	return mix(colour, GOLD, mark(shape, sharp * 3.5));
 }
 // The room's own carpet, with a weave seen close by.
 vec3 carpet(vec2 at, float far) {
