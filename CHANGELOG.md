@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.31] - 2026-12-21
 ### Added
 - Roulette Room: at the figure's eyes the mouse wheel magnifies the view up to 4 times, to watch a board up close; out again it comes back to normal, then behind the figure.
 - Roulette Room, Game Room: the four domino tables are played with our dominoes game. Each has two chairs for its players and two for anybody who sits down to watch. Whoever sits first on a player's chair of a free table sets its password, the set (double-4 to double-16) and the points that lose; the friend on the other player's chair needs that password, and nobody else can play there. Everybody in the room sees the game on the table: the dominoes laid with their pips, each hand as standing tiles whose faces nobody sees. A watcher's chair looks down at the board from close by. A table whose players have both been away for a minute is free again. The others see who sits at which table.
@@ -335,7 +337,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.30...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.31...HEAD
+[1.2.31]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.30...v1.2.31
 [1.2.30]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.29...v1.2.30
 [1.2.29]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.28...v1.2.29
 [1.2.28]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.27...v1.2.28
