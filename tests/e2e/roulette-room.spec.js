@@ -35,9 +35,9 @@ test( 'the hall opens, draws its picture and is used with the keyboard and the m
 	expect( told.tables.map( ( { key } ) => key ) ).toEqual( [ 'american', 'french', 'triple-zero', 'mini' ] );
 	// The loading screen goes when the first picture is drawn.
 	await expect( page.locator( '.roulette-loading' ) ).toHaveCount( 0 );
-	// Nothing on the page can be selected: a triple click on the title selects no text.
-	await page.locator( 'h1' ).first().click( { clickCount: 3 } );
-	expect( await page.evaluate( () => [ getComputedStyle( document.body ).userSelect, String( getSelection() ) ] ) ).toEqual( [ 'none', '' ] );
+	// Nothing on the page can be selected: the page and its text refuse a selection (a click on the title would
+	// land on the hall's layer above it).
+	expect( await page.evaluate( () => [ document.body, document.querySelector( 'h1' ) ].map( ( node ) => getComputedStyle( node ).userSelect ) ) ).toEqual( [ 'none', 'none' ] );
 	const canvas = page.locator( '[data-room-canvas]' );
 	await expect( canvas ).toBeVisible();
 	await expect( canvas ).toHaveAttribute( 'aria-describedby', 'roulette-room-about' );
