@@ -26,6 +26,9 @@ final readonly class RoomRoulette
     /** The most one seat can stake in one round of a table, in credits (one account may play several seats). */
     public const int MAX_ROUND_STAKE = 100_000;
 
+    /** Seats of the hall (of 32) one account may have chips on in rounds that are not settled yet. */
+    public const int MAX_HELD_SEATS = 4;
+
     /** Bets in one request, and bet rows (chips of one worth on one field) of one seat in one round. */
     public const int MAX_REQUEST_BETS = 100;
     public const int MAX_ROUND_BETS = 500;
@@ -208,6 +211,10 @@ final readonly class RoomRoulette
             $this->lockOpenRound($table, $roundNo, $roundId);
             $this->lockSeat($user['id'], $table, $seat);
             $placed = $this->store->bets($roundId, [$user['id'], $seat]);
+            // A seat with chips stays its owner's until the round is settled: one account must not hold the whole hall.
+            if ($placed === [] && $this->store->heldSeats($user['id']) >= self::MAX_HELD_SEATS) {
+                throw new HttpException(400, sprintf('You can have chips on at most %d seats at once.', self::MAX_HELD_SEATS));
+            }
             self::checkLimits($placed, $bets);
             $note = sprintf('Roulette Room: staked %s at %s, round %d', number_format($stake), $table, $roundNo);
             $credits = $this->users->changeCredits($user['id'], self::CREDIT_KIND, $stake, 0, $note, Accounts::CREDIT_CAP) ?? throw new HttpException(400, 'Not enough credits for this bet.');

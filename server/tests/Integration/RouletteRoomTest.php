@@ -759,6 +759,30 @@ final class RouletteRoomTest extends DatabaseTestCase
         self::assertSame([[0, 600]], array_map(static fn (array $row): array => [(int) $row['seat'], (int) $row['stake']], $this->connection->select('SELECT seat, stake FROM room_roulette_bets')));
     }
 
+    public function testOneAccountHoldsChipsOnABoundedNumberOfSeatsSoItCannotKeepTheHallsSeatsFromEverybody(): void
+    {
+        // A seat with chips of an unsettled round is kept for their owner: without a bound, one account would sit,
+        // bet a chip and stand at every seat of the hall, round after round.
+        $tables = array_keys(RouletteGame::TABLES);
+        for ($seat = 0; $seat < RoomRoulette::MAX_HELD_SEATS; $seat++) {
+            $this->seat(1, $tables[$seat % 4], intdiv($seat, 4));
+            $this->bet($tables[$seat % 4], [self::chip('straight', ['1'])]);
+        }
+        $this->seat(1, 'american', 7);
+        $refused = $this->call('POST', 'bets', ['table' => 'american', 'bets' => [self::chip('straight', ['1'])]]);
+        self::assertSame([400, sprintf('You can have chips on at most %d seats at once.', RoomRoulette::MAX_HELD_SEATS)], [$refused->status(), $refused->payload()['error']]);
+        self::assertSame([RoomRoulette::MAX_HELD_SEATS, self::CREDITS - 10 * RoomRoulette::MAX_HELD_SEATS], [$this->rows('room_roulette_bets'), $this->credits(1)]);
+
+        // More chips on a seat that already holds some are fine, and so is a seat again once its round is settled.
+        $this->seat(1, 'american', 0);
+        $this->bet('american', [self::chip('straight', ['2'])]);
+        $this->nowMs = self::at('american', 120);
+        $this->call('GET', 'result?table=american&round=' . self::ROUND);
+        $this->nowMs = self::at('american', 0, self::ROUND + 1);
+        $this->seat(1, 'american', 7);
+        $this->bet('american', [self::chip('straight', ['1'])]);
+    }
+
     public function testABetFromASeatLeftWhileItWaitedForTheRoundIsRefused(): void
     {
         // The seat was checked, then its owner stood up before the bet's transaction locked it.

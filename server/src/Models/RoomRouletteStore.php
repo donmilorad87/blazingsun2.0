@@ -141,6 +141,15 @@ final readonly class RoomRouletteStore
         ) !== null;
     }
 
+    /** On how many seats of the hall an account has chips of rounds that are not settled yet. */
+    public function heldSeats(int $userId): int
+    {
+        return (int) $this->connection->scalar(
+            'SELECT COUNT(DISTINCT r.table_key, b.seat) FROM room_roulette_rounds r JOIN room_roulette_bets b ON b.round_id = r.id WHERE r.settled_at IS NULL AND b.user_id = ?',
+            [$userId],
+        );
+    }
+
     /** Gives up a seat the account has just taken (it was not to be had after all). */
     public function giveBackSeat(string $table, int $seat, int $userId): void
     {

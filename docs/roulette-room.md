@@ -164,7 +164,7 @@ Answer:
 
 | status | when |
 |---|---|
-| 400 | a bet the rules refuse, more than 100 bets in the request or 500 different bets (field and chip worth) of the seat in the round, more than 16 chips on one field of the seat (over all requests and chip worths), more than 100,000 credits staked from the seat in the round, not enough credits (the account's, over all seats) |
+| 400 | a bet the rules refuse, more than 100 bets in the request or 500 different bets (field and chip worth) of the seat in the round, more than 16 chips on one field of the seat (over all requests and chip worths), more than 100,000 credits staked from the seat in the round, chips on a 5th seat while the account has chips on 4 seats of unsettled rounds (`You can have chips on at most 4 seats at once.`), not enough credits (the account's, over all seats) |
 | 403 | the caller has no (unexpired) seat at this table — the seat is always the caller's own, a `seat` in the body is ignored |
 | 404 | no such table |
 | 409 | `Bets are closed for this round.` (`t ≥ 119`) |
