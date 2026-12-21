@@ -6,8 +6,9 @@
 // shaded (the chips on the seats' terminals with the pictures: roomChips.js); then the tables' wheels, which are the roulettes' own and draw themselves into the picture (`wheels`);
 // last the tables' glass domes. Between the draw calls of a material nothing is switched but a table's place and
 // its strip of the atlas of pictures.
-import { ATLAS, CEILING_GRID, KIND, STRIDE, byMaterial, domeMesh, hallMesh, tableMesh } from './roomGeometry.js';
-import { HALL, TABLE, TABLES } from './roomData.js';
+import { ATLAS, KIND, STRIDE, byMaterial, domeMesh, tableMesh } from './roomGeometry.js';
+import { HALL, ROOMS, TABLE, TABLES, roomIndexAt } from './roomData.js';
+import { ROOM_LAMPS, roomMeshes } from './roomRooms.js';
 import { CHIP, CHIP_INDICES, CHIP_VERTICES, chipIndices } from './roomChips.js';
 import { FIGURE_INDICES, FIGURE_MESHES, FIGURE_VERTICES } from './roomFigure.js';
 import { MAX_PEOPLE } from './RoomPeople.js';
@@ -34,7 +35,9 @@ const NEEDS = Object.freeze( {
 // hall's large and far surfaces last (its walls and ceiling are paint, its floor the carpet). The glass comes after.
 const OPAQUE = Object.freeze( [ KIND.picture, KIND.screen, KIND.leather, KIND.brass, KIND.wood, KIND.paint, KIND.light, KIND.carpet ] );
 const ATTRIBUTES = Object.freeze( [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ] ); // name, size, offset
-const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas', 'uFeet', 'uFeetCount', 'uHidden' ] );
+const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas', 'uFeet', 'uFeetCount', 'uHidden', 'uLamps', 'uStyle', 'uRoomBox' ] );
+const LAMPS = ROOM_LAMPS[ 0 ].length / 2; // lamps lighting a room
+const CEILING_GRID = 6; // the brass and the lacquer mirror a lit ceiling of this grid (a hint of its lights, not a picture)
 
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
@@ -70,6 +73,9 @@ ${ NEEDS[ kind ].map( ( need ) => `#define ${ need }` ).join( '\n' ) }
 uniform sampler2D uAtlas;
 uniform vec3 uEye;
 uniform vec2 uTables[${ TABLES.length }]; // the tables' axes on the floor (x, z)
+uniform vec2 uLamps[${ LAMPS }]; // the lamps of the room being drawn, on the floor's plan (x, z)
+uniform vec4 uRoomBox; // its floor: min x, min z, max x, max z
+uniform float uStyle; // its carpet: the room's index
 #if KIND == ${ KIND.picture }
 uniform vec3 uHidden; // a terminal whose picture is not shown (where on the floor, how far round it): one's own seat's
 #endif
@@ -96,25 +102,80 @@ float ceilingLight(vec3 from, vec3 ray) {
 		return 0.0;
 	}
 	vec2 hit = from.xz + ray.xz * (${ number( HALL.height ) } - from.y) / ray.y;
-	if (abs(hit.x) > ${ number( HALL.maxX - 2 ) } || abs(hit.y) > ${ number( HALL.maxZ - 2 ) }) {
+	if (any(lessThan(hit, uRoomBox.xy + 2.0)) || any(greaterThan(hit, uRoomBox.zw - 2.0))) {
 		return 0.0;
 	}
 	vec2 off = abs(fract(hit / ${ number( CEILING_GRID ) } + 0.5) - 0.5) * ${ number( CEILING_GRID ) };
 	return 1.0 - smoothstep(0.7, 0.9, max(off.x, off.y));
 }
-// The casino's carpet: a lattice of gold diamonds on two reds, a blue medallion in each.
-vec3 carpet(vec2 at, float far) {
+#if KIND == ${ KIND.carpet }
+const vec3 GOLD = vec3(0.62, 0.43, 0.16);
+// How much of a mark a point is in, from how far inside its edge it is (an edge softer far away, where it would flicker).
+float mark(float inside, float sharp) {
+	return smoothstep(-sharp, sharp, inside);
+}
+// The roulette room's carpet: a lattice of gold diamonds on two reds, a blue medallion in each.
+vec3 rouletteCarpet(vec2 at, float sharp) {
 	vec2 cell = at / 1.25;
 	vec2 inCell = abs(fract(cell) - 0.5);
-	float sharp = 0.012 + far * 0.004; // softer far away, where its lines would flicker
 	float line = 1.0 - smoothstep(0.0, sharp + 0.012, abs(inCell.x + inCell.y - 0.36));
 	float medallion = 1.0 - smoothstep(0.08, 0.1 + sharp, length(inCell));
 	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
 	vec3 colour = mix(vec3(0.34, 0.035, 0.07), vec3(0.23, 0.02, 0.09), other);
-	colour = mix(colour, vec3(0.62, 0.43, 0.16), line * 0.7);
-	colour = mix(colour, vec3(0.1, 0.09, 0.27), medallion);
+	colour = mix(colour, GOLD, line * 0.7);
+	return mix(colour, vec3(0.1, 0.09, 0.27), medallion);
+}
+// The tombola room's: deep green, a gold ring in every square and a gold diamond where four squares meet.
+vec3 tombolaCarpet(vec2 at, float sharp) {
+	vec2 cell = at / 1.5;
+	vec2 inCell = fract(cell) - 0.5;
+	vec2 corner = abs(fract(cell + 0.5) - 0.5);
+	float ring = mark(0.025 - abs(length(inCell) - 0.3), sharp);
+	float diamond = mark(0.13 - corner.x - corner.y, sharp);
+	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
+	vec3 colour = mix(vec3(0.02, 0.15, 0.07), vec3(0.015, 0.11, 0.06), other);
+	return mix(colour, GOLD, max(ring * 0.85, diamond));
+}
+// The sports room's: dark blue in mown stripes, with the white lines of a pitch: halfway lines and centre circles.
+vec3 sportsCarpet(vec2 at, float sharp) {
+	vec3 colour = mix(vec3(0.025, 0.05, 0.17), vec3(0.035, 0.075, 0.24), step(0.5, fract(at.x / 2.0)));
+	vec2 pitch = (fract(at / vec2(12.0, 9.0)) - 0.5) * vec2(12.0, 9.0);
+	float lines = max(mark(0.05 - abs(pitch.x), sharp * 4.0), mark(0.05 - abs(length(pitch) - 1.8), sharp * 4.0));
+	return mix(colour, vec3(0.7, 0.76, 0.88), lines * 0.6);
+}
+// The card room's: burgundy and black squares, each with a gold suit: diamond, heart, spade, club.
+vec3 cardsCarpet(vec2 at, float sharp) {
+	vec2 cell = at / 1.2;
+	vec2 point = (fract(cell) - 0.5) * 4.2;
+	float suit = mod(floor(cell.x) + 2.0 * floor(cell.y), 4.0);
+	float shape;
+	if (suit < 0.5) {
+		shape = 1.0 - abs(point.x) * 1.35 - abs(point.y);
+	} else {
+		vec2 heart = suit < 2.5 ? point * vec2(1.0, suit < 1.5 ? 1.0 : -1.0) : point;
+		if (suit < 2.5) {
+			float round = dot(heart, heart) - 1.0; // (x² + y² - 1)³ - x²y³ < 0 inside a heart (no pow: its base may be negative)
+			float bulge = round * round * round - heart.x * heart.x * heart.y * heart.y * heart.y;
+			shape = -bulge * 3.0;
+			if (suit > 1.5) {
+				shape = max(shape, min(0.15 - abs(point.x), min(point.y + 1.3, -point.y)) * 3.0); // the spade's stem
+			}
+		} else {
+			float leaves = min(min(length(point - vec2(0.0, 0.45)), length(point - vec2(-0.5, -0.25))), length(point - vec2(0.5, -0.25)));
+			shape = max(0.5 - leaves, min(0.15 - abs(point.x), min(point.y + 1.2, 0.2 - point.y)));
+		}
+	}
+	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
+	vec3 colour = mix(vec3(0.26, 0.02, 0.06), vec3(0.03, 0.02, 0.025), other);
+	return mix(colour, GOLD, mark(shape, sharp * 6.0));
+}
+// The room's own carpet, with a weave seen close by.
+vec3 carpet(vec2 at, float far) {
+	float sharp = 0.012 + far * 0.004;
+	vec3 colour = uStyle < 0.5 ? rouletteCarpet(at, sharp) : (uStyle < 1.5 ? tombolaCarpet(at, sharp) : (uStyle < 2.5 ? sportsCarpet(at, sharp) : cardsCarpet(at, sharp)));
 	return colour * (0.82 + 0.36 * noise(at * 90.0) * exp(-far * 0.15));
 }
+#endif
 void main() {
 	vec3 toEye = uEye - vPosition;
 	float far = length(toEye);
@@ -143,8 +204,8 @@ void main() {
 	float shine = 0.0;
 	float gleam = 0.0;
 	float shade = 1.0;
-	for (int table = 0; table < ${ TABLES.length }; table++) {
-		vec3 toLamp = vec3(uTables[table].x, ${ number( TABLE.signY ) }, uTables[table].y) - vPosition;
+	for (int lamp = 0; lamp < ${ LAMPS }; lamp++) {
+		vec3 toLamp = vec3(uLamps[lamp].x, ${ number( TABLE.signY ) }, uLamps[lamp].y) - vPosition;
 		float apart = dot(toLamp, toLamp);
 		toLamp *= inversesqrt(apart);
 		float reach = 1.0 / (1.0 + apart * 0.08);
@@ -158,12 +219,12 @@ void main() {
 #ifdef GLEAM
 		gleam += pow(towards, 900.0) * reach; // the lamp itself, small, in clear glass
 #endif
-#ifdef SHADE
-		// The floor is darker under a table and its stools.
-		shade *= mix(0.4, 1.0, smoothstep(1.2, 2.9, distance(vPosition.xz, uTables[table])));
-#endif
 	}
 #ifdef SHADE
+	// The floor is darker under a table and its stools.
+	for (int table = 0; table < ${ TABLES.length }; table++) {
+		shade *= mix(0.4, 1.0, smoothstep(1.2, 2.9, distance(vPosition.xz, uTables[table])));
+	}
 	// The light comes from the ceiling: everybody has a soft shadow at their feet, and so stands on the carpet.
 	for (int person = 0; person < ${ CROWD }; person++) {
 		if (float(person) >= uFeetCount) {
@@ -227,7 +288,11 @@ export class RoomRenderer {
 		this.uniforms = null; // of the program in use
 		this.bound = null; // the shape whose buffers are bound
 		this.draws = 0; // how many draw calls the last picture took (the frame meter shows it)
-		this.shapes = { hall: this.#shape( hallMesh() ), table: this.#shape( tableMesh() ), dome: this.#shape( domeMesh() ) };
+		this.wide = gl instanceof ( globalThis.WebGL2RenderingContext ?? class {} ) || Boolean( gl.getExtension( 'OES_element_index_uint' ) );
+		this.shapes = { table: this.#shape( tableMesh() ), dome: this.#shape( domeMesh() ) };
+		this.rooms = roomMeshes().map( ( mesh ) => this.#shape( mesh ) ); // each room's static shapes, merged: by ROOMS' order
+		this.seen = ROOMS.map( () => true ); // the rooms this picture shows (render)
+		this.order = new Int8Array( ROOMS.length ); // in the order they are drawn: the eye's room first
 		// Everybody's vertices: whoever places the people writes them here (roomFigure's poseFigure) before a picture.
 		this.crowd = new Float32Array( CROWD * FIGURE_VERTICES * STRIDE );
 		this.feet = new Float32Array( CROWD * 2 ); // and where each of them stands (x, z), for the shadow on the carpet
@@ -254,9 +319,16 @@ export class RoomRenderer {
 	 * @param {number} [people] how many people are written into `crowd`
 	 * @param {{draw: function(Float32Array, number[]): void}[]} [wheels] the tables' wheels: each draws itself into the
 	 *   picture with this context (its own program, buffers and textures; the hall's are bound again after it)
+	 * @param {boolean[]} [seen] which rooms (by ROOMS' order) the picture shows (roomData's roomsSeen); all by default
 	 */
-	render( viewProjection, eye, people = 0, wheels = [] ) {
-		const { gl, canvas } = this;
+	render( viewProjection, eye, people = 0, wheels = [], seen = null ) {
+		const { gl, canvas, order } = this;
+		this.seen = seen ?? this.seen;
+		// The eye's room first: what is near hides what is far, and the far is not shaded then.
+		const here = Math.max( 0, roomIndexAt( eye[ 0 ], eye[ 2 ] ) );
+		for ( let index = 0; index < ROOMS.length; index++ ) {
+			order[ index ] = index === 0 ? here : ( index <= here ? index - 1 : index );
+		}
 		this.#own(); // a wheel may have used the context since the last picture (its board, its chips)
 		gl.viewport( 0, 0, canvas.width, canvas.height );
 		gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
@@ -382,16 +454,37 @@ export class RoomRenderer {
 		} else if ( kind === KIND.picture ) {
 			gl.uniform3fv( this.uniforms.uHidden, this.hidden );
 		}
-		// Shape by shape, not table by table: a shape's buffers are bound once for its four places.
-		for ( let index = 0; index < TABLES.length; index++ ) {
-			this.#draw( shapes.table, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+		// Room by room, the eye's first; everybody (wherever they are) after the eye's room, lit as it is.
+		for ( let place = 0; place < ROOMS.length; place++ ) {
+			const room = this.order[ place ];
+			if ( ! this.seen[ room ] ) {
+				continue;
+			}
+			this.#light( room );
+			if ( room === 0 ) {
+				// Shape by shape, not table by table: a shape's buffers are bound once for its four places.
+				for ( let index = 0; index < TABLES.length; index++ ) {
+					this.#draw( shapes.table, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+				}
+				for ( let index = 0; index < TABLES.length; index++ ) {
+					this.#draw( shapes.dome, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+				}
+				this.#draw( shapes.chips, kind, 0, 0, 0, 0 );
+			}
+			if ( place === 0 ) {
+				this.#draw( shapes.crowd, kind, 0, 0, 0, 0 );
+			}
+			this.#draw( this.rooms[ room ], kind, 0, 0, 0, 0 );
 		}
-		for ( let index = 0; index < TABLES.length; index++ ) {
-			this.#draw( shapes.dome, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
-		}
-		this.#draw( shapes.crowd, kind, 0, 0, 0, 0 );
-		this.#draw( shapes.chips, kind, 0, 0, 0, 0 );
-		this.#draw( shapes.hall, kind, 0, 0, 0, 0 );
+	}
+
+	/** The lamps, floor and carpet of a room, for the program in use. */
+	#light( room ) {
+		const { gl, uniforms } = this;
+		const { minX, minZ, maxX, maxZ } = ROOMS[ room ];
+		gl.uniform2fv( uniforms.uLamps, ROOM_LAMPS[ room ] );
+		gl.uniform4f( uniforms.uRoomBox, minX, minZ, maxX, maxZ );
+		gl.uniform1f( uniforms.uStyle, room );
 	}
 
 	/** What a shape has of a material (nothing, for most), at its place, with the program in use. */
@@ -412,7 +505,7 @@ export class RoomRenderer {
 				gl.vertexAttribPointer( location, ATTRIBUTES[ location ][ 1 ], gl.FLOAT, false, STRIDE * 4, ATTRIBUTES[ location ][ 2 ] * 4 );
 			}
 		}
-		gl.drawElements( gl.TRIANGLES, run[ 1 ], gl.UNSIGNED_SHORT, run[ 0 ] * 2 );
+		gl.drawElements( gl.TRIANGLES, run[ 1 ], shape.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, run[ 0 ] * ( shape.wide ? 4 : 2 ) );
 		this.draws++;
 	}
 
@@ -462,15 +555,17 @@ export class RoomRenderer {
 	#shape( mesh ) {
 		const { gl } = this;
 		const { vertices } = mesh;
-		if ( vertices.length / STRIDE > 65536 ) {
+		// A room with all its furniture may need more than 16-bit indices reach: 32-bit ones, where there are.
+		const wide = vertices.length / STRIDE > 65536;
+		if ( wide && ! this.wide ) {
 			throw new Error( 'a shape of the hall has more vertices than 16-bit indices reach' );
 		}
 		const { indices, runs } = byMaterial( mesh );
-		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), runs };
+		const buffers = { vertices: gl.createBuffer(), indices: gl.createBuffer(), runs, wide };
 		gl.bindBuffer( gl.ARRAY_BUFFER, buffers.vertices );
 		gl.bufferData( gl.ARRAY_BUFFER, new Float32Array( vertices ), gl.STATIC_DRAW );
 		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, buffers.indices );
-		gl.bufferData( gl.ELEMENT_ARRAY_BUFFER, new Uint16Array( indices ), gl.STATIC_DRAW );
+		gl.bufferData( gl.ELEMENT_ARRAY_BUFFER, wide ? new Uint32Array( indices ) : new Uint16Array( indices ), gl.STATIC_DRAW );
 		return buffers;
 	}
 

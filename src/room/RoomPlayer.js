@@ -6,7 +6,7 @@
 //   'roulette-room:seated'  detail: { table, seat }  (the table's key as the API names it, the seat 0–7)
 //   'roulette-room:stood'
 // and carries data-seated="<table key>" meanwhile; `link` (RoomLink) passes on the state and every event of the hall.
-import { SEATS, TABLES } from './roomData.js';
+import { ENTRIES, SEATS, TABLES, WALLS } from './roomData.js';
 import { FIGURES, FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { MoveThrottle, RoomLink } from './RoomLink.js';
 import { RoomMesh } from './RoomMesh.js';
@@ -26,6 +26,8 @@ const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
 const tableOf = ( seat ) => TABLES.find( ( { key } ) => key === seat.table );
 const STEP = new Float32Array( 2 );
 const PLACE = new Float64Array( 2 );
+const BEHIND = new Float64Array( 2 ); // where the camera behind the figure is let stand
+const CAMERA_RADIUS = 0.25; // kept from the walls, so that the picture never shows behind one
 
 /** The view V chose in this visit: true first person, false over the shoulder, null not chosen. */
 function rememberedView() {
@@ -138,9 +140,10 @@ export class RoomPlayer {
 			return false;
 		}
 		const table = TABLES.find( ( { key } ) => key === name );
-		me.x = table ? table.x : ENTRANCE.x;
-		me.z = table ? table.z + FRONT : ENTRANCE.z;
-		app.camera.yaw = 0;
+		const entry = ENTRIES[ name ] ?? ENTRIES.roulette; // a room's button: where one comes into it
+		me.x = table ? table.x : entry.x;
+		me.z = table ? table.z + FRONT : entry.z;
+		app.camera.yaw = table ? 0 : entry.yaw;
 		app.camera.pitch = FOLLOW.pitch;
 		return true;
 	}
@@ -280,6 +283,10 @@ export class RoomPlayer {
 		me.pace += ( ( walked > 0 ? 1 : 0 ) - me.pace ) * Math.min( 1, seconds * 10 );
 		// The camera stays behind the figure, looking where it looks.
 		walkerView( view.position, me, camera.yaw, this.firstPerson(), FIGURE_MESHES[ me.figure ].eyes );
+		// Behind the figure, but never behind a wall: as far as one walks from the figure towards there.
+		walk( BEHIND, me.x, me.z, view.position[ 0 ] - me.x, view.position[ 2 ] - me.z, CAMERA_RADIUS, WALLS );
+		view.position[ 0 ] = BEHIND[ 0 ];
+		view.position[ 2 ] = BEHIND[ 1 ];
 		view.yaw = camera.yaw;
 		view.pitch = camera.pitch;
 		camera.place( view );

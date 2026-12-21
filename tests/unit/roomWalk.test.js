@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLLIDERS, HALL, SEATS, TABLES, isFree } from '../../src/room/roomData.js';
+import { COLLIDERS, HALL, SEATS, TABLES, WALL, WALLS, isFree, roomIndexAt } from '../../src/room/roomData.js';
 import { JUMP, POSES, WALKER, jumpLift, nearestSeat, seatView, stepGait, stride, walk, walkerView, wrapAngle } from '../../src/room/roomWalk.js';
 
 const near = ( a, b, epsilon = 1e-9 ) => Math.abs( a - b ) < epsilon;
@@ -35,8 +35,9 @@ test( 'a free step is taken whole; a wall is slid along', () => {
 	const out = [ 0, 0 ];
 	walk( out, 0, 12, 0.2, -0.1 );
 	assert.ok( near( out[ 0 ], 0.2 ) && near( out[ 1 ], 11.9 ) );
-	walk( out, HALL.maxX - WALKER.radius - 0.01, 0, 0.3, -0.3 );
-	assert.ok( out[ 0 ] <= HALL.maxX - WALKER.radius && near( out[ 1 ], -0.3 ), 'stopped by the wall, still walking along it' );
+	const wall = HALL.maxX - WALL.half; // its face
+	walk( out, wall - WALKER.radius - 0.01, 10, 0.3, -0.3 );
+	assert.ok( out[ 0 ] <= wall - WALKER.radius && near( out[ 1 ], 9.7 ), 'stopped by the wall, still walking along it' );
 	assert.ok( isFree( out[ 0 ], out[ 1 ], WALKER.radius ) );
 	assert.deepEqual( walk( out, 1, 2, 0, 0 ), [ 1, 2 ] );
 	assert.deepEqual( walk( out, 1, 2, NaN, 0 ), [ 1, 2 ] );
@@ -200,6 +201,28 @@ test( 'seated, the camera is at the eyes over the stool, or (V) behind and over 
 			assert.ok( isFree( over.position[ 0 ], over.position[ 2 ], 0.05 ), 'not inside a stool or a table' );
 		}
 	}
+} );
+
+test( 'from room to room a walker goes only through the doors, and never through a wall however fast', () => {
+	const at = [ 0, 0 ];
+	const go = ( x, z, dx, dz, steps ) => {
+		at[ 0 ] = x;
+		at[ 1 ] = z;
+		for ( let step = 0; step < steps; step++ ) {
+			walk( at, at[ 0 ], at[ 1 ], dx, dz );
+			assert.ok( isFree( at[ 0 ], at[ 1 ], WALKER.radius ), `stands in something at ${ at }` );
+		}
+		return roomIndexAt( at[ 0 ], at[ 1 ] );
+	};
+	assert.equal( go( 0, 10, 0, -0.64, 80 ), 1, 'straight north through the door into the tombola room' );
+	assert.equal( go( 0, 10, 0, 0.64, 80 ), 3, 'and south into the card room' );
+	assert.equal( go( 12, 10, 0, -0.64, 80 ), 0, 'beside the door the wall stops it' );
+	assert.ok( at[ 1 ] >= -16 + WALL.half + WALKER.radius - 1e-6 );
+	assert.equal( go( 10, -42, 0.64, 0, 80 ), 2, 'east from the tombola room through its door into sports' );
+	assert.equal( go( 10, -30, 0.64, 0, 80 ), 1, 'but not through the wall beside it' );
+	// A camera kept out of the walls only flies over the tables.
+	walk( at, 0, -2, 0, -0.4, 0.4, WALLS );
+	assert.ok( Math.abs( at[ 1 ] + 2.4 ) < 1e-9, 'nothing but walls in its way' );
 } );
 
 test( 'a pose is one of the four the server takes', () => {

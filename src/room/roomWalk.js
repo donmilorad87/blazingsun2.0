@@ -1,6 +1,6 @@
 // Walking in the hall of roulettes, as plain arithmetic: where a step leads (the walls, the tables and the stools
 // are slid along, never walked through) and which stool is within reach. Nothing here allocates: it runs every frame.
-import { COLLIDERS, HALL, SEATS, isFree } from './roomData.js';
+import { COLLIDERS, SEATS, intoRooms, isFree } from './roomData.js';
 
 /**
  * A walker: the circle it is on the floor, its pace, how fast it turns, from how far it reaches a stool, its gait,
@@ -15,7 +15,6 @@ const SETTLE = 8; // running and crouching come and go: this part of the way to 
 
 const GAP = 1e-6; // kept from what is touched, so that rounding never puts the walker inside it
 const PASSES = 3; // pushed out of one circle, the walker may touch the next
-const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
 
 /** An angle brought between -π and π (what the server takes as a direction). */
 export function wrapAngle( angle ) {
@@ -47,48 +46,92 @@ export function stride( out, forward, right, yaw, distance ) {
 	return out;
 }
 
-/** Where a walker who wants to be at x, z ends: inside the walls and pushed out of every circle it would stand in. */
-function settle( out, x, z, radius ) {
-	let nx = x;
-	let nz = z;
+/** Pushes the point in `at` out of a box (x, z, half sizes hx, hz) grown by `least`, the shortest way. */
+function outOfBox( at, box, least ) {
+	const [ dx, dz ] = [ at[ 0 ] - box.x, at[ 1 ] - box.z ];
+	const [ overX, overZ ] = [ Math.abs( dx ) - box.hx, Math.abs( dz ) - box.hz ];
+	if ( overX >= least || overZ >= least ) {
+		return;
+	}
+	if ( overX > 0 && overZ > 0 ) { // beside a corner: out of the rounded corner
+		const apart = Math.hypot( overX, overZ );
+		if ( apart < least ) {
+			at[ 0 ] = box.x + Math.sign( dx ) * ( box.hx + overX / apart * least );
+			at[ 1 ] = box.z + Math.sign( dz ) * ( box.hz + overZ / apart * least );
+		}
+	} else if ( overX > overZ ) {
+		at[ 0 ] = box.x + ( dx < 0 ? -1 : 1 ) * ( box.hx + least );
+	} else {
+		at[ 1 ] = box.z + ( dz < 0 ? -1 : 1 ) * ( box.hz + least );
+	}
+}
+
+const AT = [ 0, 0 ];
+
+/** Where a walker who wants to be at x, z ends: in the rooms and pushed out of everything it would stand in. */
+function settle( out, x, z, radius, colliders ) {
+	intoRooms( AT, x, z ); // onto the floor; the walls (colliders) keep it off their lines but at the doors
 	for ( let pass = 0; pass < PASSES; pass++ ) {
-		nx = clamp( nx, HALL.minX + radius + GAP, HALL.maxX - radius - GAP );
-		nz = clamp( nz, HALL.minZ + radius + GAP, HALL.maxZ - radius - GAP );
-		for ( let index = 0; index < COLLIDERS.length; index++ ) {
-			const collider = COLLIDERS[ index ];
-			const apart = Math.hypot( nx - collider.x, nz - collider.z );
-			const least = collider.radius + radius + GAP;
+		for ( let index = 0; index < colliders.length; index++ ) {
+			const collider = colliders[ index ];
+			const least = ( collider.radius ?? 0 ) + radius + GAP;
+			if ( collider.radius === undefined ) {
+				outOfBox( AT, collider, least );
+				continue;
+			}
+			const apart = Math.hypot( AT[ 0 ] - collider.x, AT[ 1 ] - collider.z );
 			if ( apart < least && apart > 0 ) {
-				nx = collider.x + ( nx - collider.x ) / apart * least;
-				nz = collider.z + ( nz - collider.z ) / apart * least;
+				AT[ 0 ] = collider.x + ( AT[ 0 ] - collider.x ) / apart * least;
+				AT[ 1 ] = collider.z + ( AT[ 1 ] - collider.z ) / apart * least;
 			}
 		}
 	}
-	out[ 0 ] = nx;
-	out[ 1 ] = nz;
-	return isFree( nx, nz, radius );
+	out[ 0 ] = AT[ 0 ];
+	out[ 1 ] = AT[ 1 ];
+	return isFree( AT[ 0 ], AT[ 1 ], radius, colliders );
 }
 
-/**
- * One step of a walker from x, z by dx, dz: out = [x, z] where it stands afterwards. What is in the way is slid
- * along; met head-on, it is passed on one side; where nothing helps (a corner), the walker stays where it was.
- */
-export function walk( out, x, z, dx, dz, radius = WALKER.radius ) {
+/** One short step (no longer than a wall is thick, grown by the walker): slid along, or passed on one side. */
+function stepOnce( out, x, z, dx, dz, radius, colliders ) {
 	const length = Math.hypot( dx, dz );
-	if ( ! Number.isFinite( x + z + length ) || length === 0 ) {
-		out[ 0 ] = x;
-		out[ 1 ] = z;
-		return out;
-	}
-	if ( settle( out, x + dx, z + dz, radius ) && Math.hypot( out[ 0 ] - x, out[ 1 ] - z ) > length * 0.1 ) {
-		return out;
+	if ( settle( out, x + dx, z + dz, radius, colliders ) && Math.hypot( out[ 0 ] - x, out[ 1 ] - z ) > length * 0.1 ) {
+		return true;
 	}
 	// Straight against it: a step to one side instead (the next steps slide round).
-	if ( settle( out, x - dz, z + dx, radius ) && Math.hypot( out[ 0 ] - x, out[ 1 ] - z ) > length * 0.1 ) {
-		return out;
+	if ( settle( out, x - dz, z + dx, radius, colliders ) && Math.hypot( out[ 0 ] - x, out[ 1 ] - z ) > length * 0.1 ) {
+		return true;
 	}
 	out[ 0 ] = x;
 	out[ 1 ] = z;
+	return false;
+}
+
+/** The longest piece a step is taken in: shorter than a wall is thick, so that no step passes through one. */
+export const PIECE = 0.1;
+const MAX_PIECES = 16; // a tenth of a second running is 0.64 m: 7 pieces
+
+/**
+ * One step of a walker from x, z by dx, dz: out = [x, z] where it stands afterwards. What is in the way is slid
+ * along; met head-on, it is passed on one side; where nothing helps (a corner), the walker stays where it was. From
+ * room to room it goes only through the doors.
+ *
+ * @param {number[]} out
+ * @param {number} radius the walker's circle
+ * @param {Object[]} [colliders] what it may not walk into (roomData's COLLIDERS, or WALLS alone for a camera)
+ */
+export function walk( out, x, z, dx, dz, radius = WALKER.radius, colliders = COLLIDERS ) {
+	const length = Math.hypot( dx, dz );
+	out[ 0 ] = x;
+	out[ 1 ] = z;
+	if ( ! Number.isFinite( x + z + length ) || length === 0 ) {
+		return out;
+	}
+	const pieces = Math.min( MAX_PIECES, Math.ceil( length / PIECE ) );
+	for ( let piece = 0; piece < pieces; piece++ ) {
+		if ( ! stepOnce( out, out[ 0 ], out[ 1 ], dx / pieces, dz / pieces, radius, colliders ) ) {
+			break;
+		}
+	}
 	return out;
 }
 

@@ -1,7 +1,8 @@
 // The free camera of the hall of roulettes: it walks level with the floor where it looks, rises and sinks, turns,
 // and flies to a view (a table, the whole hall). Yaw 0 looks along -z, a quarter turn right along +x; pitch up is positive.
-import { HALL } from './roomData.js';
+import { HALL, WALLS, intoRooms } from './roomData.js';
 import { PictureZoom } from './roomZoom.js';
+import { walk } from './roomWalk.js';
 
 const WALK_SPEED = 5; // metres a second
 const TURN_SPEED = 1.6; // radians a second
@@ -11,6 +12,7 @@ const FLIGHT = 4; // how fast a flight closes in: this part of what is left, eve
 const ARRIVED = 1e-4;
 const BREADTH = 0.96; // of the picture's width a table looked down on may take (over)
 const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
+const PLACE = [ 0, 0 ]; // where a step leads on the floor (written anew, nothing allocated)
 
 export class FreeCamera {
 	static FOV = 1.0;
@@ -88,7 +90,9 @@ export class FreeCamera {
 		const sin = Math.sin( this.yaw );
 		const cos = Math.cos( this.yaw );
 		const step = WALK_SPEED * seconds;
-		this.#stand( this.position[ 0 ] + ( sin * forward + cos * right ) * step, this.position[ 1 ] + up * step, this.position[ 2 ] + ( sin * right - cos * forward ) * step );
+		// Level with the floor it goes round the walls, from room to room through the doors (over the tables).
+		walk( PLACE, this.position[ 0 ], this.position[ 2 ], ( sin * forward + cos * right ) * step, ( sin * right - cos * forward ) * step, MARGIN, WALLS );
+		this.#stand( PLACE[ 0 ], this.position[ 1 ] + up * step, PLACE[ 1 ] );
 	}
 
 	/** One step of a flight, if it is on one. */
@@ -109,10 +113,12 @@ export class FreeCamera {
 		}
 	}
 
+	/** Stands there, on the floor of the rooms (the nearest point of it) and under the ceiling. */
 	#stand( x, y, z ) {
-		this.position[ 0 ] = clamp( x, HALL.minX + MARGIN, HALL.maxX - MARGIN );
+		intoRooms( PLACE, x, z );
+		this.position[ 0 ] = PLACE[ 0 ];
 		this.position[ 1 ] = clamp( y, MARGIN, HALL.height - MARGIN );
-		this.position[ 2 ] = clamp( z, HALL.minZ + MARGIN, HALL.maxZ - MARGIN );
+		this.position[ 2 ] = PLACE[ 1 ];
 	}
 
 	/** The matrix that brings the hall onto the screen (column-major, as WebGL wants it). */

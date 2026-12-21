@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLLIDERS, HALL, SEATS, SEATS_PER_TABLE, STOOL, TABLE, TABLES, isFree, seatOf } from '../../src/room/roomData.js';
+import { COLLIDERS, COUNTERS, DOOR, DOORS, HALL, ROOMS, SEATS, SEATS_PER_TABLE, STOOL, TABLE, TABLES, WALL, WALLS, intoRooms, isFree, roomIndexAt, roomsSeen, seatOf, workersOf } from '../../src/room/roomData.js';
 
 test( 'the hall has the four tables of the contract, in its order, well apart and away from the walls', () => {
 	assert.deepEqual( TABLES.map( ( table ) => [ table.key, table.wheel ] ), [ [ 'french', 'french' ], [ 'american', 'american' ], [ 'triple-zero', 'triple' ], [ 'mini', 'mini' ] ] );
@@ -44,10 +44,12 @@ test( 'every table has eight seats round it, each facing the wheel', () => {
 } );
 
 test( 'the colliders are a circle for every table and stool; a walker is free between them and inside the walls only', () => {
-	assert.equal( COLLIDERS.length, TABLES.length * ( 1 + SEATS_PER_TABLE ) );
+	const circles = COLLIDERS.filter( ( collider ) => collider.radius !== undefined );
+	assert.equal( circles.length, TABLES.length * ( 1 + SEATS_PER_TABLE ) );
 	assert.equal( COLLIDERS.filter( ( collider ) => collider.kind === 'table' ).length, TABLES.length );
 	for ( const collider of COLLIDERS ) {
-		assert.ok( collider.radius > 0 && Number.isFinite( collider.x ) && Number.isFinite( collider.z ) );
+		const sized = collider.radius !== undefined ? collider.radius > 0 : collider.hx > 0 && collider.hz > 0;
+		assert.ok( sized && Number.isFinite( collider.x ) && Number.isFinite( collider.z ), collider.kind );
 	}
 	const french = TABLES[ 0 ];
 	// The whole cabinet, to the corners of its top and its footrest, is inside the table's circle.
@@ -63,9 +65,74 @@ test( 'the colliders are a circle for every table and stool; a walker is free be
 	assert.equal( isFree( seat.x, seat.z, 0.3 ), false, 'on a stool' );
 	// Just outside the ring of stools one walks freely.
 	assert.equal( isFree( french.x + STOOL.distance + STOOL.radius + 0.31, french.z, 0.3 ), true );
-	assert.equal( isFree( HALL.minX + 0.29, 0, 0.3 ), false, 'in the wall' );
-	assert.equal( isFree( HALL.minX + 0.31, 0, 0.3 ), true );
-	assert.equal( isFree( 0, HALL.maxZ + 1, 0.3 ), false, 'outside' );
+	assert.equal( isFree( HALL.minX + WALL.half + 0.29, 0, 0.3 ), false, 'in the wall' );
+	assert.equal( isFree( HALL.minX + WALL.half + 0.31, 0, 0.3 ), true );
+	assert.equal( isFree( HALL.maxX + 8, 0, 0.3 ), false, 'outside' );
 	assert.equal( isFree( Number.NaN, 0, 0.3 ), false );
 	assert.equal( isFree( 0, 0, -1 ), false );
+} );
+
+test( 'the rooms of the casino floor and their doors, as the contract lays them out', () => {
+	assert.deepEqual( ROOMS.map( ( { key, minX, maxX, minZ, maxZ } ) => [ key, minX, maxX, minZ, maxZ ] ), [
+		[ 'roulette', -22, 22, -16, 16 ], [ 'tombola', -22, 22, -56, -16 ], [ 'sports', 22, 46, -56, -28 ], [ 'cards', -22, 22, 16, 46 ],
+	] );
+	assert.equal( HALL, ROOMS[ 0 ], 'the hall is the roulette room' );
+	assert.deepEqual( DOORS.map( ( door ) => door.between ), [ [ 'roulette', 'tombola' ], [ 'roulette', 'cards' ], [ 'tombola', 'sports' ] ] );
+	for ( const door of DOORS ) {
+		const [ x, , z ] = door.middle;
+		// A door's middle lies on the shared line of both its rooms.
+		for ( const index of door.rooms ) {
+			const room = ROOMS[ index ];
+			assert.ok( x >= room.minX && x <= room.maxX && z >= room.minZ && z <= room.maxZ, `${ door.between } in ${ room.key }` );
+		}
+		assert.equal( isFree( x, z, 0.3 ), true, `the way through ${ door.between } is free` );
+	}
+	assert.deepEqual( [ DOOR.width, DOOR.height ], [ 3, 2.8 ] );
+} );
+
+test( 'a room is found by its floor; outside them a point is brought into the nearest', () => {
+	assert.deepEqual( [ [ 0, 0 ], [ 0, -40 ], [ 30, -40 ], [ 0, 40 ], [ 30, 0 ], [ 0, 60 ] ].map( ( [ x, z ] ) => roomIndexAt( x, z ) ), [ 0, 1, 2, 3, -1, -1 ] );
+	assert.deepEqual( intoRooms( [ 0, 0 ], 30, 0 ), [ 22, 0 ] );
+	assert.deepEqual( intoRooms( [ 0, 0 ], 30, -25, 1 ), [ 30, -29 ] );
+	assert.deepEqual( intoRooms( [ 0, 0 ], 5, 5 ), [ 5, 5 ] );
+} );
+
+test( 'the walls close every room but at its doors; counters are walled off with their workers', () => {
+	assert.equal( isFree( 2, -16, 0.3 ), false, 'the wall beside the tombola door' );
+	assert.equal( isFree( 0, -16, 0.3 ), true );
+	assert.equal( isFree( 22, -30, 0.3 ), false, 'tombola and sports have no door there' );
+	assert.equal( isFree( 22, -42, 0.3 ), true, 'the sports door' );
+	assert.equal( isFree( 22, 10, 0.3 ), false, 'the roulette room has no door to the east' );
+	assert.ok( WALLS.length > 12 && WALLS.every( ( wall ) => wall.kind === 'wall' ) );
+	assert.deepEqual( COUNTERS.map( ( counter ) => counter.workers ), [ [ 'male' ], [ 'female', 'female', 'female' ], [ 'female', 'female' ], [ 'male' ] ] );
+	for ( const counter of COUNTERS ) {
+		assert.equal( isFree( counter.x, counter.z, 0 ), false, `the ${ counter.room } counter` );
+		for ( const worker of workersOf( counter ) ) {
+			assert.equal( isFree( worker.x, worker.z, 0 ), false, 'nobody walks to a worker' );
+			assert.equal( ROOMS[ roomIndexAt( worker.x, worker.z ) ].key, counter.room );
+		}
+	}
+	// Every stool can still be reached: a walker stands free just behind it.
+	for ( const seat of SEATS ) {
+		assert.ok( isFree( seat.x - seat.facing[ 0 ] * 0.6, seat.z - seat.facing[ 1 ] * 0.6, 0.3 ), `${ seat.table } ${ seat.seat }` );
+	}
+} );
+
+test( 'a picture shows the room of the eye and the rooms behind the doors it sees, through the doors before them', () => {
+	const out = ROOMS.map( () => false );
+	const keys = () => ROOMS.filter( ( _, index ) => out[ index ] ).map( ( room ) => room.key );
+	const all = () => true;
+	const none = () => false;
+	roomsSeen( out, [ 0, 2, 0 ], none );
+	assert.deepEqual( keys(), [ 'roulette' ], 'no door in the picture: only its own room' );
+	roomsSeen( out, [ 0, 2, 0 ], all );
+	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'cards' ], 'the sports door is not seen through the tombola door from there' );
+	roomsSeen( out, [ -1.2, 2, -14 ], all );
+	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'sports', 'cards' ], 'close to the tombola door, at a slant, the sports door shows through it' );
+	roomsSeen( out, [ 30, 2, -40 ], all );
+	assert.deepEqual( keys(), [ 'tombola', 'sports' ], 'from the sports room the roulette door is not seen through its own' );
+	roomsSeen( out, [ 0, 2, -30 ], ( [ x, , z ] ) => z === -16 && x === 0 );
+	assert.deepEqual( keys(), [ 'roulette', 'tombola' ], 'only the door to the roulette room is in the picture' );
+	roomsSeen( out, [ 30, 2, 0 ], none );
+	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'sports', 'cards' ], 'outside every room: all of them' );
 } );

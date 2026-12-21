@@ -8,7 +8,7 @@
 // Events: 'pos' detail: { e: 'pos', id, x, z, dir, figure, pose }, as the hub's events, for RoomPeople.hear().
 import { PeerMesh } from '../chat/PeerMesh.js';
 import { Signaling } from '../chat/Signaling.js';
-import { HALL } from './roomData.js';
+import { intoRooms } from './roomData.js';
 import { FIGURES } from './roomFigure.js';
 import { POSES } from './roomWalk.js';
 
@@ -46,7 +46,8 @@ export function decodeMove( text ) {
 	if ( ! Number.isSafeInteger( seq ) || seq < 0 || ! [ x, z, dir ].every( Number.isFinite ) || ! Number.isInteger( figure ) || ! FIGURES[ figure ] || ! Number.isInteger( pose ) || ! POSES[ pose ] ) {
 		return null;
 	}
-	return { seq, x: clamp( x, HALL.minX, HALL.maxX ), z: clamp( z, HALL.minZ, HALL.maxZ ), dir: clamp( dir, -MAX_DIR, MAX_DIR ), figure: FIGURES[ figure ], pose: POSES[ pose ] };
+	const [ inX, inZ ] = intoRooms( [ 0, 0 ], x, z );
+	return { seq, x: inX, z: inZ, dir: clamp( dir, -MAX_DIR, MAX_DIR ), figure: FIGURES[ figure ], pose: POSES[ pose ] };
 }
 
 /** How many moves a peer may still send: `rate` a second, at most `rate` at once (a token bucket). */

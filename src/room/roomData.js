@@ -1,8 +1,76 @@
-// The hall of roulettes as plain data, in metres: x to the right, y up, z towards the viewer who comes in; the middle
-// of the floor is 0, 0, 0. What is drawn (roomGeometry.js) and what walks here (the avatars) both read it.
+// The casino floor as plain data, in metres: x to the right, y up, z towards the viewer who comes in; the middle of
+// the roulette room's floor is 0, 0, 0. What is drawn (roomGeometry.js) and what walks here (the avatars) both read it.
 
-/** The room inside its walls. */
-export const HALL = Object.freeze( { minX: -22, maxX: 22, minZ: -16, maxZ: 16, height: 6.5 } );
+/**
+ * The rooms (docs/roulette-room.md, "The rooms"): each a rectangle between the middles of its walls, all as high.
+ * The first is the roulette room, the hall the casino began with.
+ */
+export const ROOMS = Object.freeze( [
+	[ 'roulette', 'Roulette Room', -22, 22, -16, 16 ],
+	[ 'tombola', 'Tombola & Computers', -22, 22, -56, -16 ],
+	[ 'sports', 'Sports Betting', 22, 46, -56, -28 ],
+	[ 'cards', 'Card Games', -22, 22, 16, 46 ],
+].map( ( [ key, name, minX, maxX, minZ, maxZ ], index ) => Object.freeze( { index, key, name, minX, maxX, minZ, maxZ, height: 6.5 } ) ) );
+
+/** The roulette room, as the hall was before there were more rooms. */
+export const HALL = ROOMS[ 0 ];
+
+/** Half a wall's thickness round the rooms' lines; a door: its opening (frame included), its height, its frame's width. */
+export const WALL = Object.freeze( { half: 0.1 } );
+export const DOOR = Object.freeze( { width: 3, height: 2.8, frame: 0.14 } );
+
+/**
+ * The doors: the rooms they join (keys and indices), their wall's line (`along` x: the wall lies at z = `at`; along
+ * z: at x = `at`), the middle of the opening along it, and `middle`: that point at half the door's height (x, y, z).
+ */
+export const DOORS = Object.freeze( [
+	[ 'roulette', 'tombola', 'x', -16, 0 ],
+	[ 'roulette', 'cards', 'x', 16, 0 ],
+	[ 'tombola', 'sports', 'z', 22, -42 ],
+].map( ( [ one, other, along, at, centre ] ) => Object.freeze( {
+	between: Object.freeze( [ one, other ] ),
+	rooms: Object.freeze( [ one, other ].map( ( key ) => ROOMS.findIndex( ( room ) => room.key === key ) ) ),
+	along,
+	at,
+	centre,
+	middle: Object.freeze( along === 'x' ? [ centre, DOOR.height / 2, at ] : [ at, DOOR.height / 2, centre ] ),
+} ) ) );
+
+/** Where one comes into each room (the view buttons put one there): a spot of free floor and the yaw looking in. */
+export const ENTRIES = Object.freeze( {
+	roulette: Object.freeze( { x: 0, z: 13, yaw: 0 } ),
+	tombola: Object.freeze( { x: 0, z: -19, yaw: 0 } ),
+	sports: Object.freeze( { x: 25, z: -42, yaw: Math.PI / 2 } ),
+	cards: Object.freeze( { x: 0, z: 19, yaw: Math.PI } ),
+} );
+
+/** The room a point of the floor is in (on a shared wall's line: the first of them), or -1 outside them all. */
+export function roomIndexAt( x, z ) {
+	for ( let index = 0; index < ROOMS.length; index++ ) {
+		const room = ROOMS[ index ];
+		if ( x >= room.minX && x <= room.maxX && z >= room.minZ && z <= room.maxZ ) {
+			return index;
+		}
+	}
+	return -1;
+}
+
+/** The point of the rooms nearest to x, z, kept `inset` from their lines: out = [x, z] (x, z itself inside one). */
+export function intoRooms( out, x, z, inset = 0 ) {
+	let least = Infinity;
+	for ( let index = 0; index < ROOMS.length; index++ ) {
+		const { minX, maxX, minZ, maxZ } = ROOMS[ index ];
+		const nx = Math.min( maxX - inset, Math.max( minX + inset, x ) );
+		const nz = Math.min( maxZ - inset, Math.max( minZ + inset, z ) );
+		const apart = Math.hypot( nx - x, nz - z );
+		if ( apart < least ) {
+			least = apart;
+			out[ 0 ] = nx;
+			out[ 1 ] = nz;
+		}
+	}
+	return out;
+}
 
 export const SEATS_PER_TABLE = 8;
 
@@ -56,22 +124,163 @@ export function seatOf( tableKey, seat ) {
 	return SEATS[ table.index * SEATS_PER_TABLE + seat ];
 }
 
+/**
+ * The counters, each against a wall: its room, the middle of its top on the floor, its length, where its front looks
+ * (a yaw: 0 along -z, a quarter turn along +x) and who works behind it (roomFigure's figures). Models only: nothing is
+ * sold yet.
+ */
+export const COUNTER = Object.freeze( { depth: 0.8, height: 1.1, behind: 0.8, back: 1.6 } );
+export const COUNTERS = Object.freeze( [
+	[ 'roulette', 22 - WALL.half - COUNTER.back, 0, 5, -Math.PI / 2, [ 'male' ] ],
+	[ 'tombola', -22 + WALL.half + COUNTER.back, -36, 9, Math.PI / 2, [ 'female', 'female', 'female' ] ],
+	[ 'sports', 36, -28 - WALL.half - COUNTER.back, 7, 0, [ 'female', 'female' ] ],
+	[ 'cards', 0, 46 - WALL.half - COUNTER.back, 5, 0, [ 'male' ] ],
+].map( ( [ room, x, z, length, yaw, workers ] ) => Object.freeze( { room, x, z, length, yaw, workers: Object.freeze( workers ) } ) ) );
+
+/**
+ * Where a counter's workers stand: [x, z] of each, spread along it behind its top, and the yaw they look along (its
+ * front's).
+ */
+export function workersOf( counter ) {
+	const [ forwardX, forwardZ ] = [ Math.sin( counter.yaw ), -Math.cos( counter.yaw ) ];
+	const [ rightX, rightZ ] = [ Math.cos( counter.yaw ), Math.sin( counter.yaw ) ];
+	const count = counter.workers.length;
+	return counter.workers.map( ( figure, index ) => {
+		const along = ( ( index + 0.5 ) / count - 0.5 ) * counter.length;
+		return { figure, x: counter.x - forwardX * COUNTER.behind + rightX * along, z: counter.z - forwardZ * COUNTER.behind + rightZ * along, yaw: counter.yaw };
+	} );
+}
+
+/**
+ * The tables of the card room (models only, no games yet): where each stands on the floor and what it is. They lie
+ * in the middles of the cells of the room's ceiling (roomRooms.js), each under its ring of light; the way from the
+ * door to the counter runs between the two middle columns.
+ */
+export const CARD_TABLES = Object.freeze( [
+	[ 'blackjack', -16.5, 23.5 ], [ 'blackjack', -5.5, 23.5 ], [ 'blackjack', 5.5, 23.5 ], [ 'craps', 16.5, 23.5 ],
+	[ 'poker', -16.5, 38.5 ], [ 'poker', -5.5, 38.5 ], [ 'poker', 5.5, 38.5 ],
+].map( ( [ kind, x, z ] ) => Object.freeze( { kind, x, z } ) ) );
+
+/** A rectangle along the axes round a turned one: its middle, how long it is (across the turn) and how deep. */
+function boxOf( kind, x, z, yaw, length, depth ) {
+	const across = Math.abs( Math.cos( yaw ) ) > 0.5;
+	return Object.freeze( { kind, x, z, hx: ( across ? length : depth ) / 2, hz: ( across ? depth : length ) / 2 } );
+}
+
+// A counter's box reaches from its front back to the wall: nobody walks behind it to the workers.
+const counterBox = ( counter ) => {
+	const [ forwardX, forwardZ ] = [ Math.sin( counter.yaw ), -Math.cos( counter.yaw ) ];
+	const shift = ( COUNTER.depth / 2 - COUNTER.back ) / 2; // from the top's middle towards the wall
+	return boxOf( 'counter', counter.x + forwardX * shift, counter.z + forwardZ * shift, counter.yaw, counter.length + 0.1, COUNTER.depth / 2 + COUNTER.back );
+};
+
+/** The wall boxes of the rooms (each wall once), with the openings of the doors left out of them. */
+function wallBoxes() {
+	const boxes = new Map();
+	const jamb = DOOR.width / 2 - DOOR.frame; // a door's frame is in its wall: the way through is this wide either side
+	for ( const room of ROOMS ) {
+		const sides = [ [ 'x', room.minZ, room.minX, room.maxX ], [ 'x', room.maxZ, room.minX, room.maxX ], [ 'z', room.minX, room.minZ, room.maxZ ], [ 'z', room.maxX, room.minZ, room.maxZ ] ];
+		for ( const [ along, at, from, to ] of sides ) {
+			const gaps = DOORS.filter( ( door ) => door.along === along && door.at === at && door.centre > from && door.centre < to ).map( ( door ) => door.centre ).sort( ( a, b ) => a - b );
+			const stops = [ from - WALL.half, ...gaps.flatMap( ( centre ) => [ centre - jamb, centre + jamb ] ), to + WALL.half ];
+			for ( let index = 0; index < stops.length; index += 2 ) {
+				const [ low, high ] = [ stops[ index ], stops[ index + 1 ] ];
+				const middle = ( low + high ) / 2;
+				const box = along === 'x' ? { kind: 'wall', x: middle, z: at, hx: ( high - low ) / 2, hz: WALL.half } : { kind: 'wall', x: at, z: middle, hx: WALL.half, hz: ( high - low ) / 2 };
+				boxes.set( `${ box.x },${ box.z },${ box.hx },${ box.hz }`, Object.freeze( box ) );
+			}
+		}
+	}
+	return [ ...boxes.values() ];
+}
+
+/** The walls alone: what a camera flying through the rooms is kept out of. */
+export const WALLS = Object.freeze( wallBoxes() );
+
 // A table's circle holds the corners of its top and the footrest in front of every side.
 const TABLE_RADIUS = TABLE.rimApothem / Math.cos( Math.PI / SEATS_PER_TABLE ) + 0.03;
 
-/** What stands on the floor, each as a circle: the tables first (in their order), then the stools (as SEATS). */
+/**
+ * What stands on the floor: the tables (in their order) and the stools (as SEATS) as circles (x, z, radius), then the
+ * walls and the counters as boxes along the axes (x, z, half sizes hx, hz).
+ */
 export const COLLIDERS = Object.freeze( [
 	...TABLES.map( ( { key, x, z } ) => Object.freeze( { kind: 'table', table: key, x, z, radius: TABLE_RADIUS } ) ),
 	...SEATS.map( ( { table, seat, x, z } ) => Object.freeze( { kind: 'stool', table, seat, x, z, radius: STOOL.radius } ) ),
+	...WALLS,
+	...COUNTERS.map( counterBox ),
 ] );
 
-/** Whether a walker (a circle on the floor) is inside the walls and touches no table or stool. */
-export function isFree( x, z, radius ) {
-	if ( ! Number.isFinite( x ) || ! Number.isFinite( z ) || ! ( radius >= 0 ) ) {
+/** How far a circle at x, z is from a collider's edge (negative inside it). */
+export function clearance( collider, x, z ) {
+	if ( collider.radius !== undefined ) {
+		return Math.hypot( collider.x - x, collider.z - z ) - collider.radius;
+	}
+	const [ dx, dz ] = [ Math.abs( x - collider.x ) - collider.hx, Math.abs( z - collider.z ) - collider.hz ];
+	return dx > 0 || dz > 0 ? Math.hypot( Math.max( dx, 0 ), Math.max( dz, 0 ) ) : Math.max( dx, dz );
+}
+
+/** Whether a walker (a circle on the floor) is in the rooms and touches no wall, table, stool or counter. */
+export function isFree( x, z, radius, colliders = COLLIDERS ) {
+	if ( ! Number.isFinite( x ) || ! Number.isFinite( z ) || ! ( radius >= 0 ) || roomIndexAt( x, z ) < 0 ) {
 		return false;
 	}
-	if ( x - radius < HALL.minX || x + radius > HALL.maxX || z - radius < HALL.minZ || z + radius > HALL.maxZ ) {
-		return false;
+	return colliders.every( ( collider ) => clearance( collider, x, z ) >= radius );
+}
+
+// The rooms seen through a door are found from the door that showed them (roomsSeen): none yet = -1.
+const SEEN_THROUGH = new Int8Array( ROOMS.length );
+const DOOR_REACH = Math.hypot( DOOR.width / 2, DOOR.height / 2 ); // a ball round a door's middle holds its opening
+
+/** Whether the way from the eye (x, z) to a door's opening (its middle or either end) passes through another door. */
+function through( eye, door, entry ) {
+	const [ ex, ez ] = [ eye[ 0 ], eye[ 2 ] ];
+	for ( let end = -1; end <= 1; end++ ) {
+		const along = door.centre + end * DOOR.width / 2;
+		const [ px, pz ] = door.along === 'x' ? [ along, door.at ] : [ door.at, along ];
+		const [ from, to, side, ahead ] = entry.along === 'x' ? [ ez, pz, ex, px ] : [ ex, px, ez, pz ];
+		const part = ( entry.at - from ) / ( to - from );
+		if ( part > 0 && part < 1 && Math.abs( side + ( ahead - side ) * part - entry.centre ) <= DOOR.width / 2 ) {
+			return true;
+		}
 	}
-	return COLLIDERS.every( ( collider ) => Math.hypot( collider.x - x, collider.z - z ) >= collider.radius + radius );
+	return false;
+}
+
+/**
+ * Which rooms a picture shows: out[i] for ROOMS[i]. The room of the eye, and every room behind a door the picture shows
+ * (`sees`, the camera's test) that is seen from the eye's room or through the doors that lead there. Outside every
+ * room, all are drawn. Allocates nothing: it runs every frame.
+ *
+ * @param {boolean[]} out
+ * @param {number[]} eye the camera's [x, y, z]
+ * @param {function(number[], number): boolean} sees whether a ball (middle, radius) may be in the picture
+ */
+export function roomsSeen( out, eye, sees ) {
+	const here = roomIndexAt( eye[ 0 ], eye[ 2 ] );
+	out.fill( here < 0 );
+	if ( here < 0 ) {
+		return out;
+	}
+	out[ here ] = true;
+	SEEN_THROUGH.fill( -1 );
+	for ( let depth = 1; depth < ROOMS.length; depth++ ) {
+		let more = false;
+		for ( let index = 0; index < DOORS.length; index++ ) {
+			const door = DOORS[ index ];
+			const [ one, other ] = door.rooms;
+			const from = out[ one ] && ! out[ other ] ? one : ( out[ other ] && ! out[ one ] ? other : -1 );
+			if ( from < 0 || ! sees( door.middle, DOOR_REACH ) || ( SEEN_THROUGH[ from ] >= 0 && ! through( eye, door, DOORS[ SEEN_THROUGH[ from ] ] ) ) ) {
+				continue;
+			}
+			const beyond = from === one ? other : one;
+			out[ beyond ] = true;
+			SEEN_THROUGH[ beyond ] = index;
+			more = true;
+		}
+		if ( ! more ) {
+			break;
+		}
+	}
+	return out;
 }

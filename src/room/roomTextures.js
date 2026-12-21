@@ -288,8 +288,25 @@ function drawProps( context ) {
 	drawLeaf( context, PROP_PICTURES.frond, true );
 }
 
+/** The recesses of the ceilings: a dark night with small stars, the same every time (a seeded draw). */
+function drawStars( context, [ x, y, width, height ] ) {
+	context.fillStyle = '#07040a';
+	context.fillRect( x, y, width, height );
+	let seed = 11;
+	const random = () => ( seed = ( seed * 16807 ) % 2147483647 ) / 2147483647;
+	for ( let star = 0; star < 420; star++ ) {
+		const [ sx, sy, size ] = [ x + 6 + random() * ( width - 12 ), y + 6 + random() * ( height - 12 ), 0.8 + random() * random() * 2.2 ];
+		const glow = context.createRadialGradient( sx, sy, 0, sx, sy, size * 2.2 );
+		glow.addColorStop( 0, '#fff8e8' );
+		glow.addColorStop( 0.35, 'rgba(255, 226, 160, 0.75)' );
+		glow.addColorStop( 1, 'rgba(255, 200, 120, 0)' );
+		context.fillStyle = glow;
+		context.fillRect( sx - size * 2.2, sy - size * 2.2, size * 4.4, size * 4.4 );
+	}
+}
+
 /**
- * The atlas: a canvas with the pictures of all four tables and of the props.
+ * The atlas: a canvas with the pictures of all four tables, of the props and the stars of the ceilings.
  *
  * @param {Object<string, string[]>} wheels wheel name (french, american, triple, mini) => its pockets in order
  * @return {HTMLCanvasElement}
@@ -311,5 +328,6 @@ export function drawAtlas( wheels ) {
 		drawSign( context, table.name, moved( ATLAS.sign ) );
 	}
 	drawProps( context );
+	drawStars( context, ATLAS.stars );
 	return canvas;
 }

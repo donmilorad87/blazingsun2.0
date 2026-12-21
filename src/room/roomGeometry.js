@@ -13,9 +13,10 @@ export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, pic
  * The atlas of pictures (roomTextures.js draws it): a square of `size` pixels, a strip `strip` high for every table,
  * and in each strip the layout of a terminal and the sign: [x, y, width, height]. In the first
  * strip only, the chips the seats' terminals stack (roomChips.js): [x, y, a chip's square, chips in a row]. The
- * column left of the layouts (x 0 to 512, all strips) holds the props' pictures (roomProps.js PROP_PICTURES).
+ * column left of the layouts (x 0 to 512, all strips) holds the props' pictures (roomProps.js PROP_PICTURES); under the
+ * second strip's sign, the stars of the ceilings' recesses (roomRooms.js).
  */
-export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 836, 512 ], sign: [ 1536, 0, 512, 128 ], chips: [ 1536, 128, 96, 5 ] } );
+export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 836, 512 ], sign: [ 1536, 0, 512, 128 ], chips: [ 1536, 128, 96, 5 ], stars: [ 1536, 640, 512, 384 ] } );
 
 const HALF_SIDE = Math.PI / SEATS_PER_TABLE; // from the middle of a side of the octagon to its corner
 const NO_PICTURE = [ -1, -1 ];
@@ -30,8 +31,6 @@ export const BLACK = made( [ 0.03, 0.03, 0.035 ], KIND.paint );
 export const GLASS_BLACK = made( [ 0.012, 0.012, 0.016 ], KIND.screen );
 export const LEATHER = made( [ 0.3, 0.035, 0.05 ], KIND.leather );
 export const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
-const WALL = made( [ 0.4, 0.1, 0.11 ], KIND.paint );
-const CEILING = made( [ 0.075, 0.05, 0.05 ], KIND.paint );
 
 // The terminals slope up from the rim towards the wheel: [apothem, height] at their outer and inner edge.
 export const PANEL = { outer: [ 1.385, TABLE.rimY + 0.003 ], inner: [ 0.68, 1.09 ] };
@@ -291,63 +290,4 @@ export function byMaterial( { vertices, indices } ) {
 		runs[ kindOf( at ) ][ 1 ] += 3;
 	} );
 	return { indices: order.flatMap( ( at ) => [ indices[ at ], indices[ at + 1 ], indices[ at + 2 ] ] ), runs };
-}
-
-/** How far apart the lit panels of the ceiling are: one over every crossing of this grid (the brass mirrors them). */
-export const CEILING_GRID = 6;
-
-/** The lit panels of the ceiling and the beams between them. */
-function ceiling( mesh ) {
-	const { minX, maxX, minZ, maxZ, height } = HALL;
-	polygon( mesh, [ [ minX, height, minZ ], [ maxX, height, minZ ], [ maxX, height, maxZ ], [ minX, height, maxZ ] ], CEILING );
-	for ( let x = Math.ceil( ( minX + 2 ) / CEILING_GRID ) * CEILING_GRID; x <= maxX - 2; x += CEILING_GRID ) {
-		for ( let z = Math.ceil( ( minZ + 2 ) / CEILING_GRID ) * CEILING_GRID; z <= maxZ - 2; z += CEILING_GRID ) {
-			polygon( mesh, [ [ x - 0.8, height - 0.02, z - 0.8 ], [ x + 0.8, height - 0.02, z - 0.8 ], [ x + 0.8, height - 0.02, z + 0.8 ], [ x - 0.8, height - 0.02, z + 0.8 ] ], LAMP );
-		}
-	}
-	const half = CEILING_GRID / 2;
-	for ( let x = Math.ceil( minX / CEILING_GRID ) * CEILING_GRID + half; x < maxX; x += CEILING_GRID ) {
-		box( mesh, [ x, height - 0.15, ( minZ + maxZ ) / 2 ], [ 0.16, 0.15, ( maxZ - minZ ) / 2 ], WOOD_DARK );
-	}
-	for ( let z = Math.ceil( minZ / CEILING_GRID ) * CEILING_GRID + half; z < maxZ; z += CEILING_GRID ) {
-		box( mesh, [ ( minX + maxX ) / 2, height - 0.15, z ], [ ( maxX - minX ) / 2, 0.15, 0.16 ], WOOD_DARK );
-	}
-}
-
-/** One wall, built along x at z = 0 facing +z: panelling below with a brass rail, pilasters with lamps. */
-function wall( length ) {
-	const mesh = empty();
-	const half = length / 2;
-	polygon( mesh, [ [ -half, 0, 0 ], [ half, 0, 0 ], [ half, HALL.height, 0 ], [ -half, HALL.height, 0 ] ], WALL );
-	box( mesh, [ 0, 0.55, 0.03 ], [ half, 0.55, 0.03 ], WOOD_DARK );
-	box( mesh, [ 0, 1.12, 0.04 ], [ half, 0.02, 0.04 ], BRASS );
-	box( mesh, [ 0, HALL.height - 0.2, 0.06 ], [ half, 0.2, 0.06 ], WOOD_DARK );
-	const pilasters = Math.round( length / 5.5 );
-	for ( let index = 1; index < pilasters; index++ ) { // none in the corners of the hall
-		const x = -half + index * length / pilasters;
-		box( mesh, [ x, HALL.height / 2, 0.06 ], [ 0.28, HALL.height / 2, 0.06 ], WOOD_RED );
-		box( mesh, [ x, 3.3, 0.16 ], [ 0.1, 0.24, 0.05 ], LAMP );
-		box( mesh, [ x, 3.02, 0.15 ], [ 0.13, 0.04, 0.07 ], BRASS );
-	}
-	return mesh;
-}
-
-/** The hall: carpet, four walls, the ceiling with its lights. */
-export function hallMesh() {
-	const { minX, maxX, minZ, maxZ } = HALL;
-	const mesh = empty();
-	polygon( mesh, [ [ minX, 0, maxZ ], [ maxX, 0, maxZ ], [ maxX, 0, minZ ], [ minX, 0, minZ ] ], made( [ 1, 1, 1 ], KIND.carpet ) );
-	ceiling( mesh );
-	// Each wall is turned to face the room and moved to its side of it.
-	const walls = [ [ maxX - minX, 0, [ 0, minZ ] ], [ maxX - minX, Math.PI, [ 0, maxZ ] ], [ maxZ - minZ, -Math.PI / 2, [ minX, 0 ] ], [ maxZ - minZ, Math.PI / 2, [ maxX, 0 ] ] ];
-	for ( const [ length, angle, [ x, z ] ] of walls ) {
-		const turnedWall = empty();
-		add( turnedWall, wall( length ), angle );
-		for ( let index = 0; index < turnedWall.vertices.length; index += STRIDE ) {
-			turnedWall.vertices[ index ] += x;
-			turnedWall.vertices[ index + 2 ] += z;
-		}
-		add( mesh, turnedWall );
-	}
-	return mesh;
 }

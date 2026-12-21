@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, KIND, PANEL, STRIDE, TERMINAL_BOARD, byMaterial, domeMesh, hallMesh, tableMesh } from '../../src/room/roomGeometry.js';
-import { COLLIDERS, HALL, SEATS_PER_TABLE, STOOL, TABLE } from '../../src/room/roomData.js';
+import { ATLAS, KIND, PANEL, STRIDE, TERMINAL_BOARD, byMaterial, domeMesh, tableMesh } from '../../src/room/roomGeometry.js';
+import { CEILINGS, CEILING_DROP, roomMesh } from '../../src/room/roomRooms.js';
+import { COLLIDERS, COUNTERS, DOOR, HALL, ROOMS, SEATS_PER_TABLE, STOOL, TABLE, WALL } from '../../src/room/roomData.js';
+const hallMesh = () => roomMesh( HALL );
 // The game's table canvas (src/space/tableBoard.js's TABLE, which needs a browser to load): 2000 wide, its board from 148 to 1372.
 const CANVAS = { width: 2000, board: [ 148, 1372 ] };
 
@@ -32,15 +34,36 @@ test( 'every mesh is whole: full vertices, unit normals, indices that fit 16 bit
 	}
 } );
 
-test( 'the hall is exactly as large as its data says', () => {
-	const points = vertices( hallMesh() );
-	// To a rounding: the walls are turned into their places.
-	const same = ( axis, expected ) => bounds( points, axis ).forEach( ( value, index ) => assert.ok( Math.abs( value - expected[ index ] ) < 1e-9, `${ axis }: ${ value }` ) );
-	same( 'x', [ HALL.minX, HALL.maxX ] );
-	same( 'z', [ HALL.minZ, HALL.maxZ ] );
-	same( 'y', [ 0, HALL.height ] );
-	assert.equal( points.filter( ( point ) => point.kind === KIND.carpet ).length, 4, 'one carpet' );
-	assert.ok( points.filter( ( point ) => point.kind === KIND.light ).length >= 4 * 20, 'lights on the ceiling and the walls' );
+test( 'every room is as large as its data says: carpet, walls of mahogany with gold, a ceiling in tiers, its counter', () => {
+	for ( const room of ROOMS ) {
+		const mesh = roomMesh( room );
+		const points = vertices( mesh );
+		// The carpet is the room's floor; only a door's frame reaches through the wall into the next room.
+		const carpet = points.filter( ( point ) => point.kind === KIND.carpet );
+		assert.deepEqual( [ bounds( carpet, 'x' ), bounds( carpet, 'z' ), bounds( carpet, 'y' ) ], [ [ room.minX, room.maxX ], [ room.minZ, room.maxZ ], [ 0, 0 ] ], room.key );
+		const reach = 2 * WALL.half + 0.1;
+		const [ [ lowX, highX ], [ lowZ, highZ ] ] = [ bounds( points, 'x' ), bounds( points, 'z' ) ];
+		assert.ok( lowX >= room.minX - reach && highX <= room.maxX + reach && lowZ >= room.minZ - reach && highZ <= room.maxZ + reach, room.key );
+		assert.deepEqual( bounds( points, 'y' ), [ 0, room.height ], `${ room.key }: from the floor to the recesses of the ceiling` );
+		// Mahogany walls (wood) with gold (brass), the light of the steps and the stars.
+		const kinds = new Set( points.map( ( point ) => point.kind ) );
+		assert.ok( [ KIND.wood, KIND.brass, KIND.light, KIND.carpet, KIND.paint ].every( ( kind ) => kinds.has( kind ) ), `${ room.key }: ${ [ ...kinds ] }` );
+		// Every coffer rises in its steps: a gold lip at each of their heights.
+		for ( const coffer of CEILINGS[ room.index ] ) {
+			for ( let step = 0; step < coffer.steps; step++ ) {
+				const y = room.height - CEILING_DROP + step * CEILING_DROP / coffer.steps;
+				assert.ok( points.some( ( point ) => point.kind === KIND.brass && Math.abs( point.y - y ) < 1e-9 && Math.abs( point.x - coffer.centre[ 0 ] ) <= coffer.radii[ 0 ] ), `${ room.key }: step ${ step }` );
+			}
+		}
+		// The stars of the recesses come from their picture in the atlas.
+		assert.ok( points.filter( ( point ) => point.kind === KIND.light && point.u >= 0 ).every( ( point ) => within( point, ATLAS.stars ) ), room.key );
+		assert.ok( points.some( ( point ) => point.kind === KIND.light && point.u >= 0 ), `${ room.key }: stars` );
+		// A door's opening is left in the wall: nothing of the wall stands in its middle under the lintel.
+		assert.ok( points.filter( ( point ) => point.y > 0.1 && point.y < DOOR.height - 0.1 && ( Math.abs( point.x ) < 1 && ( Math.abs( point.z + 16 ) < 0.2 || Math.abs( point.z - 16 ) < 0.2 ) ) ).length === 0, room.key );
+		// The people at the counter are in the room's own mesh (one paint: their clothes and hair).
+		const workers = COUNTERS.filter( ( counter ) => counter.room === room.key ).reduce( ( sum, counter ) => sum + counter.workers.length, 0 );
+		assert.ok( workers > 0 && points.filter( ( point ) => point.kind === KIND.paint ).length > 0, room.key );
+	}
 } );
 
 test( 'a roulette stands on the floor inside its collider, its eight stools inside theirs, its sign hangs from the ceiling', () => {

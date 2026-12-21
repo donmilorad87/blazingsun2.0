@@ -7,7 +7,7 @@ import { FreeCamera } from './FreeCamera.js';
 import { RoomPlayer } from './RoomPlayer.js';
 import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
 import { drawAtlas } from './roomTextures.js';
-import { TABLE, TABLES } from './roomData.js';
+import { ENTRIES, ROOMS, TABLE, TABLES, roomIndexAt, roomsSeen } from './roomData.js';
 import { RoomGame } from './RoomGame.js';
 import { RoomPace } from './roomPace.js';
 import { RoomVisitor } from './RoomVisitor.js';
@@ -25,8 +25,17 @@ const KEYS = {
 	PageUp: [ 'up', 1 ], KeyR: [ 'up', 1 ], PageDown: [ 'up', -1 ], KeyF: [ 'up', -1 ],
 };
 
-/** The views one can fly to: the whole hall, and each table from in front of it. */
-export const VIEWS = Object.freeze( [ HALL_VIEW, ...TABLES.map( ( { key, name, x, z } ) => ( { name: key, label: name.replace( ' Roulette', '' ), position: [ x, 2.5, z + 4.3 ], yaw: 0, pitch: -0.42 } ) ) ] );
+const ROOM_LABELS = { tombola: 'Tombola', sports: 'Sports', cards: 'Cards' };
+
+/** The views one can fly to: the whole hall, each table from in front of it, and each other room from its door. */
+export const VIEWS = Object.freeze( [
+	HALL_VIEW,
+	...TABLES.map( ( { key, name, x, z } ) => ( { name: key, label: name.replace( ' Roulette', '' ), position: [ x, 2.5, z + 4.3 ], yaw: 0, pitch: -0.42 } ) ),
+	...Object.entries( ROOM_LABELS ).map( ( [ key, label ] ) => {
+		const { x, z, yaw } = ENTRIES[ key ];
+		return { name: key, label, position: [ x - Math.sin( yaw ) * 2, 4.4, z + Math.cos( yaw ) * 2 ], yaw, pitch: -0.3 };
+	} ),
+] );
 
 export class RoomApp {
 	/**
@@ -50,6 +59,8 @@ export class RoomApp {
 		this.calm = window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
 		this.camera = new FreeCamera();
 		this.camera.place( HALL_VIEW );
+		this.seen = ROOMS.map( () => true ); // which rooms the next picture shows (roomsSeen)
+		this.sees = ( middle, radius ) => this.camera.sees( middle, radius );
 		this.keys = { forward: 0, right: 0, up: 0, turn: 0 };
 		this.spins = TABLES.map( () => null ); // each table's last known number and its throw
 		this.beats = TABLES.map( () => null ); // and the beat of its rounds: [a throw's moment, a round's length]
@@ -175,8 +186,9 @@ export class RoomApp {
 		if ( ! view || ( this.player && ! this.player.goTo( name ) ) ) {
 			return;
 		}
-		// A player's camera follows the figure by itself.
-		if ( ! this.player && this.calm ) {
+		// A player's camera follows the figure by itself; a flight to another room would pass through its walls: a cut.
+		const elsewhere = roomIndexAt( view.position[ 0 ], view.position[ 2 ] ) !== roomIndexAt( this.camera.position[ 0 ], this.camera.position[ 2 ] );
+		if ( ! this.player && ( this.calm || elsewhere ) ) {
 			this.camera.place( view );
 		} else if ( ! this.player ) {
 			this.camera.flyTo( view );
@@ -343,9 +355,10 @@ export class RoomApp {
 		camera.step( seconds );
 		const now = this.now();
 		const matrix = camera.viewProjection( canvas.width / canvas.height );
+		roomsSeen( this.seen, camera.position, this.sees ); // a room is drawn only when it can be in the picture
 		wheels.length = 0;
 		for ( let index = 0; index < roulettes.length; index++ ) {
-			if ( roulettes[ index ].ready ) {
+			if ( roulettes[ index ].ready && this.seen[ 0 ] ) {
 				roulettes[ index ].step( now );
 				// A wheel is many small shapes: one the camera does not look at is not drawn.
 				const { x, z } = roulettes[ index ].hall.table;
@@ -355,7 +368,7 @@ export class RoomApp {
 			}
 		}
 		this.player?.names( matrix, this.width, this.height );
-		this.renderer.render( matrix, camera.position, this.player ? this.player.count : 0, wheels );
+		this.renderer.render( matrix, camera.position, this.player ? this.player.count : 0, wheels, this.seen );
 		if ( ! this.drawn ) {
 			this.drawn = true;
 			this.onFirstFrame();
