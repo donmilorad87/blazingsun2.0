@@ -177,10 +177,13 @@ function placed( mesh, part, yaw, x, z ) {
  */
 /** A gold frame of four thin bars on a wall (facing +z, standing out `out`): left, right, bottom, top. */
 function goldFrame( mesh, [ left, right, bottom, top ], out ) {
-	box( mesh, [ ( left + right ) / 2, bottom, out ], [ ( right - left ) / 2, 0.018, 0.012 ], GOLD );
-	box( mesh, [ ( left + right ) / 2, top, out ], [ ( right - left ) / 2, 0.018, 0.012 ], GOLD );
-	box( mesh, [ left, ( bottom + top ) / 2, out ], [ 0.018, ( top - bottom ) / 2, 0.012 ], GOLD );
-	box( mesh, [ right, ( bottom + top ) / 2, out ], [ 0.018, ( top - bottom ) / 2, 0.012 ], GOLD );
+	// Only the bars' fronts: seen from the room their sides are a few millimetres, and every face is a thin sliver to draw.
+	const bar = ( [ fromX, toX ], [ fromY, toY ] ) => polygon( mesh, [ [ fromX, fromY, out ], [ toX, fromY, out ], [ toX, toY, out ], [ fromX, toY, out ] ], GOLD );
+	const half = 0.018;
+	bar( [ left - half, right + half ], [ bottom - half, bottom + half ] );
+	bar( [ left - half, right + half ], [ top - half, top + half ] );
+	bar( [ left - half, left + half ], [ bottom + half, top - half ] );
+	bar( [ right - half, right + half ], [ bottom + half, top - half ] );
 }
 
 /** How bright the wall is at x, y from its sconces' light (1 far from them): baked into the face's corners. */

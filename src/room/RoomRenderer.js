@@ -9,6 +9,7 @@
 import { ATLAS, KIND, STRIDE, byMaterial, domeMesh, tableMesh } from './roomGeometry.js';
 import { HALL, ROOMS, TABLE, TABLES, roomIndexAt } from './roomData.js';
 import { ROOM_LAMPS, roomMeshes } from './roomRooms.js';
+import { GpuTimer } from './roomGpuTimer.js';
 import { CHIP, CHIP_INDICES, CHIP_VERTICES, chipIndices } from './roomChips.js';
 import { FIGURE_INDICES, FIGURE_MESHES, FIGURE_VERTICES } from './roomFigure.js';
 import { MAX_PEOPLE } from './RoomPeople.js';
@@ -37,6 +38,7 @@ const OPAQUE = Object.freeze( [ KIND.picture, KIND.screen, KIND.leather, KIND.br
 const ATTRIBUTES = Object.freeze( [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ] ); // name, size, offset
 const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas', 'uFeet', 'uFeetCount', 'uHidden', 'uLamps', 'uStyle', 'uRoomBox' ] );
 const LAMPS = ROOM_LAMPS[ 0 ].length / 2; // lamps lighting a room
+const KIND_NAMES = Object.fromEntries( Object.entries( KIND ).map( ( [ name, kind ] ) => [ kind, name ] ) ); // for the meter
 const CEILING_GRID = 6; // the brass and the lacquer mirror a lit ceiling of this grid (a hint of its lights, not a picture)
 
 const VERTEX_SHADER = `
@@ -323,6 +325,9 @@ export class RoomRenderer {
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 		// Drawn in software (no graphics card, as in the tests), the corners cost more than the pixels: no depth pass.
 		this.software = /swiftshader|llvmpipe|software/i.test( gl.getParameter( gl.getExtension( 'WEBGL_debug_renderer_info' )?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER ) );
+		// How many rooms a picture may draw, the eye's first: drawn in software only the eye's own (through a door the
+		// next room stays dark), so that the weakest machines, and the tests' browsers, keep their pace.
+		this.roomsDrawn = this.software ? 1 : ROOMS.length;
 		this.off = new Set(); // what is left out of every picture (switchOff): the meter's ?off=, to find what costs
 		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
 		this.atlas = this.#texture( atlas );
@@ -370,29 +375,54 @@ export class RoomRenderer {
 		this.#people( this.feetCount );
 		// The depth of everything opaque first, with no colour: then each pixel is shaded once, by what is seen there
 		// (the rooms are filled with large surfaces that hide each other: ceilings in tiers, walls, the room behind a door).
+		const { timer } = this; // the card's time of each part, for the meter (?fps), where it can be read
 		if ( ! this.software && ! this.off.has( 'depth' ) ) {
+			timer?.begin( 'depth' );
 			gl.colorMask( false, false, false, false );
 			this.#depths( viewProjection );
 			gl.colorMask( true, true, true, true );
 			gl.depthFunc( gl.LEQUAL );
+			timer?.end();
 		}
 		for ( let index = 0; index < OPAQUE.length; index++ ) {
 			if ( ! this.off.has( OPAQUE[ index ] ) ) {
+				timer?.begin( KIND_NAMES[ OPAQUE[ index ] ] );
 				this.#material( OPAQUE[ index ], viewProjection, eye );
+				timer?.end();
 			}
 		}
 		gl.depthFunc( gl.LESS );
 		gl.enable( gl.BLEND ); // a wheel's colours come faded too, where it is seen through
+		timer?.begin( 'wheels' );
 		for ( let index = 0; index < wheels.length; index++ ) {
 			wheels[ index ].draw( viewProjection, eye );
 		}
+		timer?.end();
 		this.#own();
 		gl.depthMask( false );
 		if ( ! this.off.has( KIND.glass ) ) {
+			timer?.begin( 'glass' );
 			this.#material( KIND.glass, viewProjection, eye );
+			timer?.end();
 		}
 		gl.depthMask( true );
 		gl.disable( gl.BLEND );
+		timer?.finish();
+	}
+
+	/**
+	 * Times every part of the pictures on the graphics card from now on (the meter's line: gpuLine()).
+	 *
+	 * @return {boolean} whether this card's time can be read
+	 */
+	timeParts() {
+		this.timer = GpuTimer.create( this.gl );
+		return this.timer !== null;
+	}
+
+	/** The card's time of the last window of pictures, by part ('' before one is measured or without timeParts()). */
+	gpuLine() {
+		return this.timer?.reading ?? '';
 	}
 
 	/**
@@ -501,7 +531,7 @@ export class RoomRenderer {
 			gl.uniform3fv( this.uniforms.uHidden, this.hidden );
 		}
 		// Room by room, the eye's first; everybody (wherever they are) after the eye's room, lit as it is.
-		for ( let place = 0; place < ROOMS.length; place++ ) {
+		for ( let place = 0; place < this.roomsDrawn; place++ ) {
 			const room = this.order[ place ];
 			if ( ! this.seen[ room ] ) {
 				continue;
@@ -530,7 +560,7 @@ export class RoomRenderer {
 		gl.useProgram( this.programs.depth.program );
 		this.uniforms = this.programs.depth.uniforms;
 		gl.uniformMatrix4fv( this.uniforms.uViewProjection, false, viewProjection );
-		for ( let place = 0; place < ROOMS.length; place++ ) {
+		for ( let place = 0; place < this.roomsDrawn; place++ ) {
 			const room = this.order[ place ];
 			if ( ! this.seen[ room ] ) {
 				continue;

@@ -94,6 +94,9 @@ export class RoomApp {
 				}
 				// &off=glass,light,depth… leaves those materials (or the depth pass) out, to find what a picture costs.
 				this.off = this.renderer.switchOff( ( asked.get( 'off' ) ?? '' ).split( ',' ) );
+				if ( ! this.renderer.timeParts() ) {
+					console.warn( '[Roulette room] this browser cannot tell the graphics card\'s time (no EXT_disjoint_timer_query_webgl2)' );
+				}
 			}
 			this.#listen();
 			this.#resize();
@@ -342,7 +345,7 @@ export class RoomApp {
 		const { pace, canvas, meter } = this;
 		this.#resize();
 		if ( meter ) {
-			meter.textContent = `${ pace.averageMs.toFixed( 1 ) } ms a frame (worst ${ pace.worstMs.toFixed( 0 ) }) · ${ Math.round( 1000 / pace.averageMs ) } frames/s · ${ this.renderer.draws } draw calls · ${ canvas.width }×${ canvas.height } (scale ${ pace.scale })${ this.off?.length ? ` · off ${ this.off.join( ',' ) }` : '' }${ this.player ? ` · ${ this.player.meshLine() }` : '' }`;
+			meter.textContent = `${ pace.averageMs.toFixed( 1 ) } ms a frame (worst ${ pace.worstMs.toFixed( 0 ) }) · ${ Math.round( 1000 / pace.averageMs ) } frames/s · ${ this.renderer.draws } draw calls · ${ canvas.width }×${ canvas.height } (scale ${ pace.scale })${ this.off?.length ? ` · off ${ this.off.join( ',' ) }` : '' }${ this.renderer.gpuLine() ? ` · ${ this.renderer.gpuLine() }` : '' }${ this.player ? ` · ${ this.player.meshLine() }` : '' }`;
 		}
 	}
 
