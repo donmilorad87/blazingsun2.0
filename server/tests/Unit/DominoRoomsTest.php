@@ -223,4 +223,70 @@ final class DominoRoomsTest extends TestCase
         $this->now += 86_401;
         self::assertNull($this->rooms()->enter('Table', 'new', 4, self::EVE, 'Eve')['round']);
     }
+
+    public function testAHallTableIsOneOfFourFixedRoomsNeverAFreeName(): void
+    {
+        self::assertSame('hall:0', DominoRooms::hallRoom(0));
+        self::assertSame('hall:3', DominoRooms::hallRoom(3));
+        $this->assertFails(422, fn () => DominoRooms::hallRoom(4));
+        $this->assertFails(422, fn () => DominoRooms::hallRoom(-1));
+        self::assertCount(DominoRooms::HALL_TABLES, $this->rooms()->tables());
+    }
+
+    public function testTheFirstAtAHallTableSetsThePasswordAndTheSetTheSecondNeedsThePasswordAThirdIsRefused(): void
+    {
+        $table = DominoRooms::hallRoom(1);
+        self::assertNull($this->rooms()->tables()[1]);
+        $ana = $this->rooms()->enter($table, 'secret', 9, self::ANA, 'Ana', 150);
+        self::assertSame(9, $ana['size']);
+        // A taken table is not created again over its players' heads.
+        $this->assertFails(409, fn () => $this->rooms()->enter($table, 'mine', 6, self::BOB, 'Bob'));
+        $this->assertFails(403, fn () => $this->rooms()->enter($table, 'wrong', null, self::BOB, 'Bob'));
+        $this->rooms()->enter($table, 'secret', null, self::BOB, 'Bob');
+        $this->assertFails(403, fn () => $this->rooms()->enter($table, 'secret', null, self::EVE, 'Eve'));
+        $this->assertFails(422, fn () => $this->rooms()->enter(DominoRooms::hallRoom(2), 'secret', 17, self::EVE, 'Eve'));
+        $this->assertFails(422, fn () => $this->rooms()->enter(DominoRooms::hallRoom(2), 'secret', 3, self::EVE, 'Eve'));
+    }
+
+    public function testEverybodyInTheHallSeesTheTablesGameButNoHand(): void
+    {
+        $table = DominoRooms::hallRoom(2);
+        $this->rooms()->enter($table, 'secret', 6, self::ANA, 'Ana');
+        $waiting = $this->rooms()->tables()[2];
+        self::assertSame(['size' => 6, 'players' => ['Ana'], 'points' => [0, 0], 'target' => 101, 'round' => null], $waiting);
+        $this->rooms()->enter($table, 'secret', null, self::BOB, 'Bob');
+
+        $seen = $this->rooms()->tables()[2];
+        self::assertNotNull($seen);
+        self::assertSame(['Ana', 'Bob'], $seen['players']);
+        self::assertSame([10, 10], $seen['round']['hands']);
+        self::assertSame(8, $seen['round']['pile']);
+        self::assertSame([], $seen['round']['table']);
+        self::assertArrayNotHasKey('hand', $seen['round']);
+        self::assertStringNotContainsString('password', json_encode($seen, JSON_THROW_ON_ERROR));
+        self::assertNull($this->rooms()->tables()[0]);
+    }
+
+    public function testAHallTableWhoseGameNobodyLookedAtForAMinuteIsFreeForANewGame(): void
+    {
+        $table = DominoRooms::hallRoom(0);
+        $this->rooms()->enter($table, 'secret', 6, self::ANA, 'Ana');
+        $this->rooms()->enter($table, 'secret', null, self::BOB, 'Bob');
+        $this->now += 30;
+        $this->rooms()->state($table, self::ANA);
+        $this->now += 31; // Ana looked 31 s ago: still at the table
+        $this->assertFails(409, fn () => $this->rooms()->enter($table, 'new', 8, self::EVE, 'Eve'));
+        self::assertNotNull($this->rooms()->tables()[0]);
+
+        $this->now += 30; // both away for over a minute
+        self::assertNull($this->rooms()->tables()[0]);
+        $eve = $this->rooms()->enter($table, 'new', 8, self::EVE, 'Eve');
+        self::assertSame(0, $eve['you']);
+        self::assertSame(8, $eve['size']);
+        $this->assertFails(403, fn () => $this->rooms()->state($table, self::ANA));
+        // A room with a free name is not taken over that way.
+        $this->rooms()->enter('Table', 'secret', 6, self::ANA, 'Ana');
+        $this->now += 3600;
+        $this->assertFails(409, fn () => $this->rooms()->enter('Table', 'new', 6, self::EVE, 'Eve'));
+    }
 }

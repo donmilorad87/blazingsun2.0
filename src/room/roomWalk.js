@@ -14,7 +14,7 @@ export const WALKER = Object.freeze( { radius: 0.3, speed: 3.2, turn: 1.8, reach
  */
 export const JUMP = Object.freeze( { height: 0.5, seconds: 0.6, rest: 0.1, buffer: 0.3 } );
 /** What a walker does, as the moves tell it (the server takes these). */
-export const POSES = Object.freeze( [ 'stand', 'run', 'crouch', 'jump', 'crawl' ] );
+export const POSES = Object.freeze( [ 'stand', 'run', 'crouch', 'jump', 'crawl', 'sit' ] ); // sit: on a chair of the game room (a stool is a seat of the server's)
 const SETTLE = 8; // running, crouching and crawling come and go: this part of the way to them every second
 
 const GAP = 1e-6; // kept from what is touched, so that rounding never puts the walker inside it

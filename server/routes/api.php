@@ -275,6 +275,7 @@ return static function (Router $router, Config $config, string $root): void {
     $dominoes = new DominoesController($accounts, new DominoRooms($config->path('dominoes', $root . '/storage/dominoes'), static fn (): int => time(), random_int(...)), $hub);
     $router->add('POST', '/dominoes/enter', [$dominoes, 'enter']);
     $router->add('GET', '/dominoes/state', [$dominoes, 'state']);
+    $router->add('GET', '/dominoes/tables', [$dominoes, 'tables']);
     $router->add('GET', '/dominoes/events', [$dominoes, 'events']);
     $router->add('POST', '/dominoes/act', [$dominoes, 'act']);
 

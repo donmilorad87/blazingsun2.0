@@ -21,7 +21,7 @@ final readonly class RoomHall
     public const int SEATS = 8;
     public const array FIGURES = ['male', 'female'];
     /** What a figure does, as src/room/roomWalk.js (POSES) has it; the first when none is sent. */
-    public const array POSES = ['stand', 'run', 'crouch', 'jump', 'crawl'];
+    public const array POSES = ['stand', 'run', 'crouch', 'jump', 'crawl', 'sit'];
     /** Metres a second no move is faster than (a run is 6.4), and the metres it may be off by (requests that bunch up). */
     public const float MAX_PACE = 7.0;
     public const float PACE_SLACK = 1.5;

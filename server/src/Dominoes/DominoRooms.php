@@ -38,6 +38,14 @@ final readonly class DominoRooms
     /** Raised whenever the shape of a room file changes: a file of an older format is a room that is over. */
     private const int FORMAT = 4;
 
+    /**
+     * The domino tables of the Roulette Room's game room: one fixed room each, 'hall:<index>' (a free name never has
+     * a colon). Whoever sits down first sets its password and set; a game whose players were both silent for
+     * HALL_FREE_SEC leaves the table free for a new one.
+     */
+    public const int HALL_TABLES = 4;
+    private const int HALL_FREE_SEC = 60;
+
     public const int DEFAULT_TARGET = 101;
     private const int MIN_TARGET = 20;
     private const int MAX_TARGET = 1000;
@@ -68,11 +76,11 @@ final readonly class DominoRooms
             $this->removeDeadFiles();
         }
 
-        [$room, $error] = $this->change($name, $size !== null, function (?array $room) use ($password, $size, $userId, $username, $target): array {
+        [$room, $error] = $this->change($name, $size !== null, function (?array $room) use ($name, $password, $size, $userId, $username, $target): array {
             $now = ($this->now)();
             $player = ['id' => $userId, 'name' => $username, 'seen' => $now];
             if ($size !== null) {
-                if ($room !== null) {
+                if ($room !== null && !($this->isHall($name) && $this->idle($room))) {
                     throw new HttpException(409, 'A room with this name already exists');
                 }
 
@@ -180,6 +188,90 @@ final readonly class DominoRooms
         $this->mark($name);
 
         return $this->view($room, $userId);
+    }
+
+    /** The room of the hall's domino table $index (0 to HALL_TABLES - 1). */
+    public static function hallRoom(int $index): string
+    {
+        if ($index < 0 || $index >= self::HALL_TABLES) {
+            throw new HttpException(422, 'There is no such table');
+        }
+
+        return "hall:$index";
+    }
+
+    /**
+     * What everybody in the hall sees of each domino table: null while it is free, else its players' names, the
+     * score and the dominoes on the table, but of the hands and the pile only how many (nobody watching sees a hand).
+     *
+     * @return list<?array<string, mixed>>
+     */
+    public function tables(): array
+    {
+        $tables = [];
+        for ($index = 0; $index < self::HALL_TABLES; $index++) {
+            $room = $this->read(self::hallRoom($index));
+            $round = $room['round'] ?? null;
+            $tables[] = $room === null || $this->idle($room) ? null : [
+                'size' => $room['size'],
+                'players' => array_column($room['players'], 'name'),
+                'points' => $room['points'],
+                'target' => $room['target'],
+                'round' => $round === null ? null : [
+                    'table' => $round['table'],
+                    'hands' => [count($round['hands'][0]), count($round['hands'][1])],
+                    'pile' => count($round['pile']),
+                    'turn' => $round['turn'],
+                    'winner' => $round['winner'],
+                ],
+            ];
+        }
+
+        return $tables;
+    }
+
+    private function isHall(string $name): bool
+    {
+        return str_starts_with($name, 'hall:');
+    }
+
+    /**
+     * Whether none of a room's players was heard of for HALL_FREE_SEC (a hall table is free then).
+     *
+     * @param Room $room
+     */
+    private function idle(array $room): bool
+    {
+        $last = max(array_column($room['players'], 'seen') ?: [0]);
+
+        return ($this->now)() - $last > self::HALL_FREE_SEC;
+    }
+
+    /**
+     * The room as it is now, read under a shared lock and not written (null: none, or of an older format).
+     *
+     * @return ?Room
+     */
+    private function read(string $name): ?array
+    {
+        $path = $this->path($name);
+        $file = is_file($path) ? fopen($path, 'r') : false;
+        if ($file === false) {
+            return null;
+        }
+        try {
+            if (!flock($file, LOCK_SH)) {
+                throw new RuntimeException('Could not lock the dominoes room file for reading');
+            }
+            $json = (string) stream_get_contents($file);
+        } finally {
+            flock($file, LOCK_UN);
+            fclose($file);
+        }
+        $room = $json === '' ? null : json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+
+        /** @var ?Room written by change() */
+        return is_array($room) && ($room['format'] ?? 0) === self::FORMAT ? $room : null;
     }
 
     /**

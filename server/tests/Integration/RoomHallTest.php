@@ -340,7 +340,8 @@ final class RoomHallTest extends DatabaseTestCase
             self::assertSame(200, $this->call('POST', 'move', ['x' => RoomHall::MAX_X, 'z' => RoomHall::MIN_Z, 'dir' => 0, 'pose' => $pose])->status());
             self::assertSame($pose, $this->told($index + 1)['pose']);
         }
-        self::assertSame(['stand', 'run', 'crouch', 'jump', 'crawl'], RoomHall::POSES, 'as src/room/roomWalk.js (POSES) has them');
+        // 'sit': on a chair of the game room's tables (the stools' seats are the server's own).
+        self::assertSame(['stand', 'run', 'crouch', 'jump', 'crawl', 'sit'], RoomHall::POSES, 'as src/room/roomWalk.js (POSES) has them');
     }
 
     public function testAPositionIsOnTheFloorOfOneOfTheRooms(): void

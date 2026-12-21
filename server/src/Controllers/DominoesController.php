@@ -63,6 +63,14 @@ final readonly class DominoesController
         return new JsonResponse(200, $this->rooms->state(self::room($request->query('room')), $user['id']));
     }
 
+    /** GET /api/dominoes/tables — the hall's domino tables as everybody may see them (no hands); the hall asks while one is in its game room. */
+    public function tables(): JsonResponse
+    {
+        $this->accounts->require();
+
+        return new JsonResponse(200, ['tables' => $this->rooms->tables()]);
+    }
+
     /** POST /api/dominoes/act {room, action: play|draw|next, tile: [low, high], place: [x, y, direction]} */
     public function act(Request $request): JsonResponse
     {
@@ -162,8 +170,12 @@ final readonly class DominoesController
         return $value;
     }
 
+    /** A free name, or one of the hall's tables 'hall:<index>' (DominoRooms::hallRoom refuses any other index). */
     private static function room(mixed $name): string
     {
+        if (is_string($name) && preg_match('/^hall:(\d)$/', $name, $table) === 1) {
+            return DominoRooms::hallRoom((int) $table[1]);
+        }
         if (!is_string($name) || preg_match('/^[\p{L}\p{N} _-]{1,40}$/u', $name) !== 1) {
             throw new HttpException(422, 'The room name has 1 to 40 letters, digits, spaces, _ or -');
         }

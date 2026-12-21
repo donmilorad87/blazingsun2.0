@@ -68,7 +68,7 @@ test( 'a picture from the card room shows the duct through its grille, and the s
 } );
 
 test( 'Ctrl+Alt crawls: slowly, low, no jumping; it comes and goes smoothly', () => {
-	assert.deepEqual( POSES, [ 'stand', 'run', 'crouch', 'jump', 'crawl' ] );
+	assert.deepEqual( POSES, [ 'stand', 'run', 'crouch', 'jump', 'crawl', 'sit' ] );
 	const me = { crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
 	const wants = { run: true, crouch: false, crawl: true, jump: true, moving: true };
 	for ( let frame = 0; frame < 90; frame++ ) {
