@@ -355,7 +355,11 @@ export class RoomApp {
 		camera.step( seconds );
 		const now = this.now();
 		const matrix = camera.viewProjection( canvas.width / canvas.height );
-		roomsSeen( this.seen, camera.position, this.sees ); // a room is drawn only when it can be in the picture
+		// A room is drawn only when it can be in the picture; the first picture draws all of them, so that the driver
+		// readies every program and buffer at once and no room's first sight is a stuck frame.
+		if ( this.drawn ) {
+			roomsSeen( this.seen, camera.position, this.sees );
+		}
 		wheels.length = 0;
 		for ( let index = 0; index < roulettes.length; index++ ) {
 			if ( roulettes[ index ].ready && this.seen[ 0 ] ) {

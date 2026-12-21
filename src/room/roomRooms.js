@@ -13,11 +13,14 @@ import { FURNITURE } from './roomFurniture.js';
 import { PROPS, counter } from './roomProps.js';
 import { ballMesh, lathe } from '../space/shapes3d.js';
 
-const MAHOGANY = made( [ 0.23, 0.065, 0.04 ], KIND.wood );
+// The large surfaces (the walls' faces, the ceilings' tiers) fill most of a picture: they are painted mahogany, the
+// cheapest material to shade (lamps only, no grain, gleam or mirrored ceiling); the trim, rails, pilasters and steps
+// on them are lacquered wood and gold.
+const MAHOGANY = made( [ 0.23, 0.065, 0.04 ], KIND.paint );
 const MAHOGANY_DARK = made( [ 0.12, 0.032, 0.022 ], KIND.wood );
 const MAHOGANY_RED = made( [ 0.34, 0.09, 0.048 ], KIND.wood );
 // The ceiling is seen from below, lit by lamps far under it: a lighter, warmer mahogany there.
-const CEILING_WOOD = made( [ 0.5, 0.16, 0.075 ], KIND.wood );
+const CEILING_WOOD = made( [ 0.5, 0.16, 0.075 ], KIND.paint );
 const GOLD = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
 const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
 const STARS = made( [ 1, 1, 1 ], KIND.light );

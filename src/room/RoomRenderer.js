@@ -40,6 +40,7 @@ const LAMPS = ROOM_LAMPS[ 0 ].length / 2; // lamps lighting a room
 const CEILING_GRID = 6; // the brass and the lacquer mirror a lit ceiling of this grid (a hint of its lights, not a picture)
 
 const VERTEX_SHADER = `
+invariant gl_Position; // the depth pass and the materials' passes put every corner on the same depth
 attribute vec3 aPosition;
 attribute vec3 aNormal;
 attribute vec2 aUv;
@@ -268,6 +269,22 @@ void main() {
 	gl_FragColor = vec4(colour * alpha, alpha);
 }`;
 
+const SOLID = [ 0, 0 ]; // a shape's opaque indices: written anew by solid(), nothing allocated while drawing
+
+/**
+ * All of a shape's indices but its glass: its runs are sorted by KIND and the glass is the last, so they are the
+ * indices from the first up to where the glass begins.
+ */
+function solid( { runs } ) {
+	SOLID[ 1 ] = 0;
+	for ( const kind in runs ) {
+		if ( Number( kind ) !== KIND.glass ) {
+			SOLID[ 1 ] += runs[ kind ][ 1 ];
+		}
+	}
+	return SOLID;
+}
+
 /** No WebGL in this browser (or it is switched off): the page says so instead of drawing. */
 export class NoWebGLError extends Error {}
 
@@ -335,9 +352,16 @@ export class RoomRenderer {
 		this.draws = 0;
 		this.feetCount = Math.min( people, CROWD );
 		this.#people( this.feetCount );
+		// The depth of everything opaque first, with no colour: then each pixel is shaded once, by what is seen there
+		// (the rooms are filled with large surfaces that hide each other: ceilings in tiers, walls, the room behind a door).
+		gl.colorMask( false, false, false, false );
+		this.#depths( viewProjection );
+		gl.colorMask( true, true, true, true );
+		gl.depthFunc( gl.LEQUAL );
 		for ( let index = 0; index < OPAQUE.length; index++ ) {
 			this.#material( OPAQUE[ index ], viewProjection, eye );
 		}
+		gl.depthFunc( gl.LESS );
 		gl.enable( gl.BLEND ); // a wheel's colours come faded too, where it is seen through
 		for ( let index = 0; index < wheels.length; index++ ) {
 			wheels[ index ].draw( viewProjection, eye );
@@ -464,17 +488,41 @@ export class RoomRenderer {
 			if ( room === 0 ) {
 				// Shape by shape, not table by table: a shape's buffers are bound once for its four places.
 				for ( let index = 0; index < TABLES.length; index++ ) {
-					this.#draw( shapes.table, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+					this.#draw( shapes.table, shapes.table.runs[ kind ], TABLES[ index ].x, TABLES[ index ].z, 0, index );
 				}
 				for ( let index = 0; index < TABLES.length; index++ ) {
-					this.#draw( shapes.dome, kind, TABLES[ index ].x, TABLES[ index ].z, 0, index );
+					this.#draw( shapes.dome, shapes.dome.runs[ kind ], TABLES[ index ].x, TABLES[ index ].z, 0, index );
 				}
-				this.#draw( shapes.chips, kind, 0, 0, 0, 0 );
+				this.#draw( shapes.chips, shapes.chips.runs[ kind ], 0, 0, 0, 0 );
 			}
 			if ( place === 0 ) {
-				this.#draw( shapes.crowd, kind, 0, 0, 0, 0 );
+				this.#draw( shapes.crowd, shapes.crowd.runs[ kind ], 0, 0, 0, 0 );
 			}
-			this.#draw( this.rooms[ room ], kind, 0, 0, 0, 0 );
+			this.#draw( this.rooms[ room ], this.rooms[ room ].runs[ kind ], 0, 0, 0, 0 );
+		}
+	}
+
+	/** The depth pass: every opaque shape the picture shows, each in one call (all its materials but the glass). */
+	#depths( viewProjection ) {
+		const { gl, shapes } = this;
+		gl.useProgram( this.programs.depth.program );
+		this.uniforms = this.programs.depth.uniforms;
+		gl.uniformMatrix4fv( this.uniforms.uViewProjection, false, viewProjection );
+		for ( let place = 0; place < ROOMS.length; place++ ) {
+			const room = this.order[ place ];
+			if ( ! this.seen[ room ] ) {
+				continue;
+			}
+			if ( room === 0 ) {
+				for ( let index = 0; index < TABLES.length; index++ ) {
+					this.#draw( shapes.table, solid( shapes.table ), TABLES[ index ].x, TABLES[ index ].z, 0, index );
+				}
+				this.#draw( shapes.chips, solid( shapes.chips ), 0, 0, 0, 0 );
+			}
+			if ( place === 0 ) {
+				this.#draw( shapes.crowd, solid( shapes.crowd ), 0, 0, 0, 0 );
+			}
+			this.#draw( this.rooms[ room ], solid( this.rooms[ room ] ), 0, 0, 0, 0 );
 		}
 	}
 
@@ -487,9 +535,8 @@ export class RoomRenderer {
 		gl.uniform1f( uniforms.uStyle, room );
 	}
 
-	/** What a shape has of a material (nothing, for most), at its place, with the program in use. */
-	#draw( shape, kind, x, z, turn, strip ) {
-		const run = shape.runs[ kind ];
+	/** A run of a shape's indices ([first, how many]: a material's, or none), at its place, with the program in use. */
+	#draw( shape, run, x, z, turn, strip ) {
 		if ( ! run || run[ 1 ] === 0 ) {
 			return;
 		}
@@ -609,7 +656,22 @@ export class RoomRenderer {
 			gl.uniform2fv( uniforms.uTables, tables );
 			programs[ kind ] = { program, uniforms };
 		}
+		programs.depth = this.#depthProgram( vertex );
 		return programs;
+	}
+
+	/** The program of the depth pass: the same corners, no colour. */
+	#depthProgram( vertex ) {
+		const { gl } = this;
+		const program = gl.createProgram();
+		gl.attachShader( program, vertex );
+		gl.attachShader( program, this.#shader( gl.FRAGMENT_SHADER, 'precision mediump float;\nvoid main() {\n\tgl_FragColor = vec4(0.0);\n}' ) );
+		ATTRIBUTES.forEach( ( [ name ], location ) => gl.bindAttribLocation( program, location, name ) );
+		gl.linkProgram( program );
+		if ( ! gl.getProgramParameter( program, gl.LINK_STATUS ) ) {
+			throw new Error( `Room depth program: ${ gl.getProgramInfoLog( program ) }` );
+		}
+		return { program, uniforms: Object.fromEntries( UNIFORMS.map( ( name ) => [ name, gl.getUniformLocation( program, name ) ] ) ) };
 	}
 
 	#shader( type, source ) {
