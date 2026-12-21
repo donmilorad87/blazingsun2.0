@@ -91,14 +91,16 @@ test( 'every room has its own tone of dark wood on its walls and its own ceiling
 	}
 } );
 
-test( 'the dark beam along the top of every wall stands 15 cm out from it, a box with a front and a bottom', () => {
+test( 'the dark beam along the top of every wall stands 15 cm out from it, a box with a front and a bottom; the crown steps out over it', () => {
 	for ( const room of ROOMS.filter( ( { crawl } ) => ! crawl ) ) {
 		const high = room.height - CEILING_DROP;
 		const face = room.minZ + WALL.half; // the north wall's face, towards the room
-		const beam = vertices( roomMesh( room ) ).filter( ( point ) => point.kind === KIND.wood && point.y >= high - 0.4 - 1e-9 && point.y <= high + 1e-9 && Math.abs( point.z - face ) < 0.5 ); // a box has its corners at the wall's ends only
-		const out = Math.max( ...beam.map( ( point ) => point.z - face ) );
-		assert.ok( Math.abs( out - 0.15 ) < 1e-6, `${ room.key }: ${ out } m out` );
-		assert.ok( beam.some( ( point ) => Math.abs( point.y - ( high - 0.4 ) ) < 1e-9 && Math.abs( point.z - face - 0.15 ) < 1e-6 ), `${ room.key }: its bottom edge in front` );
+		const crown = vertices( roomMesh( room ) ).filter( ( point ) => point.kind === KIND.wood && point.y >= high - 0.4 - 1e-9 && point.y <= high + 1e-9 && Math.abs( point.z - face ) < 0.5 ); // a box has its corners at the wall's ends only
+		const out = ( points ) => Math.max( ...points.map( ( point ) => point.z - face ) );
+		const bottom = crown.filter( ( point ) => Math.abs( point.y - ( high - 0.4 ) ) < 1e-9 );
+		assert.ok( Math.abs( out( bottom ) - 0.15 ) < 1e-6, `${ room.key }: ${ out( bottom ) } m out` );
+		const top = crown.filter( ( point ) => point.y > high - 0.13 && point.z - face > 0.15 + 1e-6 );
+		assert.ok( top.length > 0 && Math.abs( out( top ) - 0.23 ) < 1e-6, `${ room.key }: a tier of the crown steps out over the beam` );
 	}
 } );
 

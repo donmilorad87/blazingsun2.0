@@ -127,7 +127,7 @@ const UPHOLSTERY = Object.freeze( {
 	cards: upholstered( [ 0.42, 0.03, 0.06 ] ),
 	secret: upholstered( [ 0.21, 0.05, 0.3 ] ),
 	games: upholstered( [ 0.33, 0.045, 0.04 ] ),
-	lobby: upholstered( [ 0.55, 0.26, 0.1 ] ),
+	lobby: upholstered( [ 0.46, 0.2, 0.075 ] ),
 	bar: upholstered( [ 0.07, 0.26, 0.08 ] ),
 } );
 const TAPESTRY = made( [ 0.55, 0.42, 0.3 ], KIND.leather );
@@ -569,16 +569,17 @@ export function wingChair() {
 export function barStool() {
 	const { cover } = UPHOLSTERY.bar;
 	const mesh = empty();
-	const leg = lathe( [ [ 0.02, 0 ], [ 0.026, 0.07 ], [ 0.017, 0.2 ], [ 0.03, 0.36 ], [ 0.018, 0.5 ], [ 0.022, 0.66 ] ], null, 6 );
+	// Kept cheap (25 stand in the roulette room): five-sided turnings, a flat band for the foot ring.
+	const leg = lathe( [ [ 0.02, 0 ], [ 0.026, 0.07 ], [ 0.017, 0.22 ], [ 0.03, 0.38 ], [ 0.02, 0.66 ] ], null, 5 );
 	for ( const x of [ -0.14, 0.14 ] ) {
 		for ( const z of [ -0.14, 0.14 ] ) {
 			shaped( mesh, leg, WOOD_RED, { at: [ x, 0, z ] } );
 		}
 	}
-	shaped( mesh, hoop( 0.2, 0.012, 0.24, 12 ), WOOD_RED );
-	shaped( mesh, lathe( [ [ 0.19, 0.64 ], [ 0.21, 0.67 ], [ 0.2, 0.7 ] ], null, 14 ), WOOD_RED );
-	shaped( mesh, lathe( [ [ 0.205, 0.7 ], [ 0.2, 0.745 ], [ 0.15, 0.77 ], [ 0, 0.775 ] ], null, 14 ), cover );
-	shaped( mesh, lathe( [ [ 0.207, 0.703 ], [ 0.207, 0.712 ] ], null, 14 ), BRASS );
+	shaped( mesh, lathe( [ [ 0.2, 0.23 ], [ 0.2, 0.26 ] ], null, 10 ), WOOD_RED );
+	shaped( mesh, lathe( [ [ 0.19, 0.64 ], [ 0.21, 0.7 ] ], null, 12 ), WOOD_RED );
+	shaped( mesh, lathe( [ [ 0.205, 0.7 ], [ 0.19, 0.76 ], [ 0, 0.775 ] ], null, 12 ), cover );
+	shaped( mesh, lathe( [ [ 0.207, 0.703 ], [ 0.207, 0.712 ] ], null, 12 ), BRASS );
 	// The back: three pieces round the seat's rear (+z), walnut outside, leather in front of it, on two posts.
 	const arc = ( angle, radius, y ) => [ Math.cos( angle ) * radius, y, Math.sin( angle ) * radius ];
 	for ( let piece = 0; piece < 3; piece++ ) {

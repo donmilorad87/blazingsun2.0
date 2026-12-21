@@ -265,7 +265,33 @@ function dado( mesh, [ from, to ], [ low, high ], tone ) {
 	const panels = Math.max( 1, Math.round( ( to - from ) / 2.2 ) );
 	for ( let panel = 0; panel < panels; panel++ ) {
 		const left = from + ( to - from ) * panel / panels;
-		goldFrame( mesh, [ left + 0.12, left + ( to - from ) / panels - 0.12, 0.2, 0.9 ], 0.065 );
+		const right = left + ( to - from ) / panels;
+		goldFrame( mesh, [ left + 0.12, right - 0.12, 0.2, 0.9 ], 0.065 );
+		raisedPanel( mesh, [ left + 0.2, right - 0.2, 0.28, 0.82 ], 0.06, tone.red );
+	}
+}
+
+/** A raised panel on a wall (facing +z, its back at `out`): a slab of lacquered wood, gilded round its face. */
+function raisedPanel( mesh, [ left, right, bottom, top ], out, paint ) {
+	box( mesh, [ ( left + right ) / 2, ( bottom + top ) / 2, out + 0.012 ], [ ( right - left ) / 2, ( top - bottom ) / 2, 0.012 ], paint );
+	goldFrame( mesh, [ left + 0.04, right - 0.04, bottom + 0.04, top - 0.04 ], out + 0.025 );
+}
+
+/**
+ * The crown under the ceiling, `length` long with its top at `high`: a cornice beam stepping out in two tiers, a row
+ * of carved dentils on its face and gilded mouldings along both tiers' feet.
+ */
+function crown( mesh, length, high, tone ) {
+	const half = length / 2;
+	box( mesh, [ 0, high - 0.2, CORNICE / 2 ], [ half, 0.2, CORNICE / 2 ], tone.dark );
+	box( mesh, [ 0, high - 0.06, CORNICE + 0.04 ], [ half, 0.06, 0.04 ], tone.red );
+	box( mesh, [ 0, high - 0.13, CORNICE + 0.06 ], [ half, 0.012, 0.02 ], GOLD );
+	box( mesh, [ 0, high - 0.42, CORNICE - 0.03 ], [ half, 0.02, 0.03 ], GOLD );
+	// The dentils: small blocks' faces on the beam's front, as one draws them from below (fronts only: cheap).
+	const dentils = Math.floor( length / 0.24 );
+	for ( let dentil = 0; dentil < dentils; dentil++ ) {
+		const x = -half + ( dentil + 0.5 ) * length / dentils;
+		polygon( mesh, [ [ x - 0.06, high - 0.33, CORNICE + 0.002 ], [ x + 0.06, high - 0.33, CORNICE + 0.002 ], [ x + 0.06, high - 0.2, CORNICE + 0.002 ], [ x - 0.06, high - 0.2, CORNICE + 0.002 ] ], tone.red );
 	}
 }
 
@@ -294,19 +320,24 @@ function wall( length, high, openings, tone ) {
 	for ( const [ from, to, up ] of tall ) {
 		glowingFace( mesh, [ from, to ], [ up, high ], sconces, tone.wall );
 	}
-	// The cornice: a dark beam 15 cm out from the wall under the ceiling, a gold edge along its foot.
-	box( mesh, [ 0, high - 0.2, CORNICE / 2 ], [ half, 0.2, CORNICE / 2 ], tone.dark );
-	box( mesh, [ 0, high - 0.42, CORNICE - 0.03 ], [ half, 0.02, 0.03 ], GOLD );
+	crown( mesh, length, high, tone );
 	for ( const x of sconces ) {
+		// A pilaster: a plinth, a fluted shaft (gilded lines on it), a gilded capital under the cornice.
 		box( mesh, [ x, high / 2, 0.06 ], [ 0.28, high / 2, 0.06 ], tone.red );
+		box( mesh, [ x, 0.25, 0.065 ], [ 0.32, 0.25, 0.065 ], tone.dark ); // no deeper than the slot machines stand off the wall
+		box( mesh, [ x, high - 0.5, 0.09 ], [ 0.33, 0.06, 0.09 ], GOLD );
+		for ( const flute of [ -0.14, 0.14 ] ) {
+			polygon( mesh, [ [ x + flute - 0.012, 0.6, 0.121 ], [ x + flute + 0.012, 0.6, 0.121 ], [ x + flute + 0.012, high - 0.6, 0.121 ], [ x + flute - 0.012, high - 0.6, 0.121 ] ], GOLD );
+		}
 		sconce( mesh, x );
 	}
 	for ( let index = 0; index < pilasters; index++ ) {
 		const x = -half + index * bay;
-		// A gold frame on the panel of the bay, where no door is.
+		// A gold frame on the panel of the bay, a raised panel inside it, where no door is.
 		const [ left, right, bottom, top ] = [ x + 0.6, x + bay - 0.6, 1.5, high - 0.8 ];
 		if ( ! near( ( left + right ) / 2, ( right - left ) / 2 + 0.2 ) ) {
 			goldFrame( mesh, [ left, right, bottom, top ], 0.02 );
+			raisedPanel( mesh, [ left + 0.18, right - 0.18, bottom + 0.18, top - 0.18 ], 0, tone.red );
 		}
 	}
 	return mesh;

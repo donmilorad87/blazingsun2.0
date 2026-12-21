@@ -155,7 +155,10 @@ vec3 rouletteCarpet(vec2 at, float sharp) {
 	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
 	vec3 colour = mix(vec3(0.34, 0.035, 0.07), vec3(0.23, 0.02, 0.09), other);
 	colour = mix(colour, GOLD, line * 0.7);
-	return mix(colour, vec3(0.1, 0.09, 0.27), medallion);
+	colour = mix(colour, vec3(0.1, 0.09, 0.27), medallion);
+	// A gold ring round each medallion and a gold star of four points round it.
+	float star = mark(0.035 - min(abs(inCell.x), abs(inCell.y)) - length(inCell) * 0.18, sharp) * (1.0 - medallion) * step(length(inCell), 0.2);
+	return mix(colour, GOLD, max(mark(0.012 - abs(length(inCell) - 0.1), sharp), star * 0.8));
 }
 // The tombola room's: deep green, a gold ring in every square and a gold diamond where four squares meet.
 vec3 tombolaCarpet(vec2 at, float sharp) {
@@ -166,7 +169,11 @@ vec3 tombolaCarpet(vec2 at, float sharp) {
 	float diamond = mark(0.13 - corner.x - corner.y, sharp);
 	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
 	vec3 colour = mix(vec3(0.02, 0.15, 0.07), vec3(0.015, 0.11, 0.06), other);
-	return mix(colour, GOLD, max(ring * 0.85, diamond));
+	// Inside each ring a rosette of four ivory petals round a gold heart.
+	vec2 petal = abs(inCell);
+	float rosette = mark(0.04 - min(length(petal - vec2(0.1, 0.0)), length(petal - vec2(0.0, 0.1))), sharp);
+	colour = mix(colour, vec3(0.55, 0.5, 0.36), rosette);
+	return mix(colour, GOLD, max(max(ring * 0.85, diamond), mark(0.03 - length(inCell), sharp)));
 }
 // The sports room's: dark blue in mown stripes, with the white lines of a pitch: halfway lines and centre circles.
 vec3 sportsCarpet(vec2 at, float sharp) {
@@ -200,7 +207,10 @@ vec3 cardsCarpet(vec2 at, float sharp) {
 	}
 	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
 	vec3 colour = mix(vec3(0.15, 0.035, 0.19), vec3(0.03, 0.02, 0.035), other);
-	return mix(colour, GOLD, mark(shape, sharp * 3.5));
+	// A fine gold line round every square, a gold dot at each corner.
+	vec2 edge = abs(fract(cell) - 0.5);
+	float frame = max(mark(0.008 - abs(max(edge.x, edge.y) - 0.5), sharp * 0.3), mark(0.05 - length(0.5 - edge), sharp * 0.3));
+	return mix(colour, GOLD, max(mark(shape, sharp * 3.5), frame));
 }
 // The lobby's: art deco fans in rows, each shifted by half, in deep teal on black, ringed in gold.
 vec3 lobbyCarpet(vec2 at, float sharp) {
@@ -219,7 +229,10 @@ vec3 secretCarpet(vec2 at, float sharp) {
 	float lattice = mark(0.025 - abs(cell.x + cell.y - 0.5), sharp);
 	float diamond = mark(0.09 - cell.x - cell.y, sharp);
 	vec3 colour = mix(vec3(0.025, 0.02, 0.03), vec3(0.2, 0.06, 0.3), diamond);
-	return mix(colour, GOLD, lattice);
+	// A gold fleur in each black lozenge: a small diamond in its middle, on its own lines.
+	vec2 middle = abs(fract(at / 0.9 + 0.5) - 0.5);
+	float fleur = max(mark(0.05 - middle.x * 1.6 - middle.y, sharp), mark(0.05 - middle.x - middle.y * 1.6, sharp));
+	return mix(colour, GOLD, max(lattice, fleur));
 }
 // The game room's: large squares of cream and charcoal, as on a chessboard, each bordered by a thin gold line.
 vec3 gamesCarpet(vec2 at, float sharp) {
@@ -228,12 +241,54 @@ vec3 gamesCarpet(vec2 at, float sharp) {
 	float line = mark(0.012 - abs(max(edge.x, edge.y) - 0.47), sharp);
 	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
 	vec3 colour = mix(vec3(0.42, 0.36, 0.26), vec3(0.06, 0.055, 0.05), other);
-	return mix(colour, GOLD, line);
+	// An oxblood lozenge with a gold edge in the middle of every square.
+	float lozenge = 0.16 - edge.x - edge.y;
+	colour = mix(colour, vec3(0.3, 0.05, 0.04), mark(lozenge, sharp));
+	return mix(colour, GOLD, max(line, mark(0.012 - abs(lozenge), sharp)));
 }
-// The room's own carpet, with a weave seen close by.
+// The border round every room, inside its walls: a band of the room's dark ground between two gold lines,
+// a chain of lozenges in its accent colour along it, each with a gold edge and a gold heart; its weight how
+// much of the border a point is.
+vec3 border(vec2 at, float sharp, vec3 ground, vec3 accent, out float weight) {
+	vec2 fromWall = min(at - uRoomBox.xy, uRoomBox.zw - at);
+	float across = min(fromWall.x, fromWall.y) - 0.85; // from the band's middle: 0.35 to 1.35 m from the room's edge
+	float along = fromWall.x < fromWall.y ? at.y : at.x;
+	weight = mark(0.5 - abs(across), sharp);
+	float step_ = abs(fract(along / 0.9) - 0.5) * 0.9;
+	float lozenge = 0.3 - step_ - abs(across) * 0.9;
+	vec3 colour = mix(ground, accent, mark(lozenge, sharp));
+	float gold = max(max(mark(0.02 - abs(abs(across) - 0.44), sharp), mark(0.012 - abs(lozenge), sharp)), mark(0.04 - length(vec2(step_, across)), sharp));
+	return mix(colour, GOLD, gold);
+}
+// The room's own carpet, with its border and a weave seen close by.
 vec3 carpet(vec2 at, float far) {
 	float sharp = 0.012 + far * 0.004;
-	vec3 colour = uStyle < 0.5 ? rouletteCarpet(at, sharp) : (uStyle < 1.5 ? tombolaCarpet(at, sharp) : (uStyle < 2.5 ? sportsCarpet(at, sharp) : (uStyle < 3.5 ? cardsCarpet(at, sharp) : (uStyle < 4.5 ? lobbyCarpet(at, sharp) : (uStyle < 6.5 ? secretCarpet(at, sharp) : gamesCarpet(at, sharp))))));
+	vec3 colour;
+	float weight;
+	vec3 edge;
+	if (uStyle < 0.5) {
+		colour = rouletteCarpet(at, sharp);
+		edge = border(at, sharp, vec3(0.06, 0.012, 0.03), vec3(0.1, 0.09, 0.27), weight);
+	} else if (uStyle < 1.5) {
+		colour = tombolaCarpet(at, sharp);
+		edge = border(at, sharp, vec3(0.012, 0.05, 0.025), vec3(0.35, 0.03, 0.05), weight);
+	} else if (uStyle < 2.5) {
+		colour = sportsCarpet(at, sharp);
+		edge = border(at, sharp, vec3(0.01, 0.015, 0.06), vec3(0.45, 0.48, 0.55), weight);
+	} else if (uStyle < 3.5) {
+		colour = cardsCarpet(at, sharp);
+		edge = border(at, sharp, vec3(0.02, 0.01, 0.02), vec3(0.32, 0.03, 0.06), weight);
+	} else if (uStyle < 4.5) {
+		colour = lobbyCarpet(at, sharp);
+		edge = border(at, sharp, vec3(0.015, 0.06, 0.065), vec3(0.03, 0.025, 0.03), weight);
+	} else if (uStyle < 6.5) {
+		colour = secretCarpet(at, sharp);
+		edge = border(at, sharp, vec3(0.1, 0.025, 0.14), vec3(0.02, 0.015, 0.02), weight);
+	} else {
+		colour = gamesCarpet(at, sharp);
+		edge = border(at, sharp, vec3(0.04, 0.035, 0.03), vec3(0.3, 0.05, 0.04), weight);
+	}
+	colour = mix(colour, edge, weight);
 	return colour * (0.82 + 0.36 * noise(at * 90.0) * exp(-far * 0.15));
 }
 #endif
