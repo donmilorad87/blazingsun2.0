@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ATLAS, KIND, PANEL, STRIDE, TERMINAL_BOARD, byMaterial, domeMesh, tableMesh } from '../../src/room/roomGeometry.js';
-import { CEILINGS, CEILING_DROP, roomMesh } from '../../src/room/roomRooms.js';
-import { COLLIDERS, COUNTERS, DOOR, HALL, ROOMS, SEATS_PER_TABLE, STOOL, TABLE, WALL } from '../../src/room/roomData.js';
+import { CEILINGS, roomMesh } from '../../src/room/roomRooms.js';
+import { CEILING_DROP, COLLIDERS, COUNTERS, DOOR, HALL, ROOMS, SEATS_PER_TABLE, STOOL, TABLE, WALL } from '../../src/room/roomData.js';
 const hallMesh = () => roomMesh( HALL );
 // The game's table canvas (src/space/tableBoard.js's TABLE, which needs a browser to load): 2000 wide, its board from 148 to 1372.
 const CANVAS = { width: 2000, board: [ 148, 1372 ] };

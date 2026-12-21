@@ -15,6 +15,9 @@ export const ROOMS = Object.freeze( [
 /** The roulette room, as the hall was before there were more rooms. */
 export const HALL = ROOMS[ 0 ];
 
+/** How far the lowest tier of every ceiling hangs under its recesses (at the room's height): the walls end there. */
+export const CEILING_DROP = 1.2;
+
 /** Half a wall's thickness round the rooms' lines; a door: its opening (frame included), its height, its frame's width. */
 export const WALL = Object.freeze( { half: 0.1 } );
 export const DOOR = Object.freeze( { width: 3, height: 2.8, frame: 0.14 } );

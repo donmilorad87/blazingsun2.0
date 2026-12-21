@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FreeCamera } from '../../src/room/FreeCamera.js';
-import { HALL } from '../../src/room/roomData.js';
+import { CEILING_DROP, HALL } from '../../src/room/roomData.js';
 import { lookAt, multiply, perspective } from '../../src/space/shapes3d.js';
 
 const near = ( a, b, epsilon = 1e-6 ) => Math.abs( a - b ) < epsilon;
@@ -26,7 +26,7 @@ test( 'it stays inside the hall, above the floor and under the ceiling, and cann
 	}
 	assert.ok( camera.position[ 0 ] < HALL.maxX && camera.position[ 0 ] > HALL.maxX - 1 );
 	assert.ok( camera.position[ 2 ] < HALL.maxZ && camera.position[ 2 ] > HALL.maxZ - 1 );
-	assert.ok( camera.position[ 1 ] < HALL.height && camera.position[ 1 ] > HALL.height - 1 );
+	assert.ok( camera.position[ 1 ] < HALL.height - CEILING_DROP && camera.position[ 1 ] > HALL.height - CEILING_DROP - 1 );
 	camera.move( { forward: 0, right: 0, up: -1, turn: 0 }, 100 );
 	assert.ok( camera.position[ 1 ] > 0 && camera.position[ 1 ] < 1 );
 	camera.lookBy( 0, 10 );

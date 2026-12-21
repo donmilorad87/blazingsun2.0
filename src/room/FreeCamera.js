@@ -1,6 +1,6 @@
 // The free camera of the hall of roulettes: it walks level with the floor where it looks, rises and sinks, turns,
 // and flies to a view (a table, the whole hall). Yaw 0 looks along -z, a quarter turn right along +x; pitch up is positive.
-import { HALL, WALLS, intoRooms } from './roomData.js';
+import { CEILING_DROP, HALL, WALLS, intoRooms } from './roomData.js';
 import { PictureZoom } from './roomZoom.js';
 import { walk } from './roomWalk.js';
 
@@ -117,7 +117,7 @@ export class FreeCamera {
 	#stand( x, y, z ) {
 		intoRooms( PLACE, x, z );
 		this.position[ 0 ] = PLACE[ 0 ];
-		this.position[ 1 ] = clamp( y, MARGIN, HALL.height - MARGIN );
+		this.position[ 1 ] = clamp( y, MARGIN, HALL.height - CEILING_DROP - MARGIN ); // under the ceiling's lowest tier
 		this.position[ 2 ] = PLACE[ 1 ];
 	}
 

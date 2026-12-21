@@ -17,7 +17,7 @@ import { restorePhysics } from '../space/PhysicsSettings.js';
 const MAX_PIXEL_RATIO = 1.5; // sharper costs more than it shows
 const LOOK = 0.004; // radians a dragged pixel
 const WHEEL_REACH = 0.7; // metres round a table's middle its wheel and bowl stay in
-const HALL_VIEW = { name: 'hall', label: 'Whole hall', position: [ 0, 4.6, 15.2 ], yaw: 0, pitch: -0.3 };
+const HALL_VIEW = { name: 'hall', label: 'Whole hall', position: [ 0, 3.9, 15.2 ], yaw: 0, pitch: -0.2 };
 // What a key does: which way of FreeCamera.move() it pushes, and how.
 const KEYS = {
 	KeyW: [ 'forward', 1 ], ArrowUp: [ 'forward', 1 ], KeyS: [ 'forward', -1 ], ArrowDown: [ 'forward', -1 ],
@@ -33,7 +33,7 @@ export const VIEWS = Object.freeze( [
 	...TABLES.map( ( { key, name, x, z } ) => ( { name: key, label: name.replace( ' Roulette', '' ), position: [ x, 2.5, z + 4.3 ], yaw: 0, pitch: -0.42 } ) ),
 	...Object.entries( ROOM_LABELS ).map( ( [ key, label ] ) => {
 		const { x, z, yaw } = ENTRIES[ key ];
-		return { name: key, label, position: [ x - Math.sin( yaw ) * 2, 4.4, z + Math.cos( yaw ) * 2 ], yaw, pitch: -0.3 };
+		return { name: key, label, position: [ x - Math.sin( yaw ) * 2, 3.6, z + Math.cos( yaw ) * 2 ], yaw, pitch: -0.12 };
 	} ),
 ] );
 

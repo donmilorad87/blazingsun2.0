@@ -7,13 +7,15 @@
 // step and a strip of light along it in the room's own colour. Their shapes differ: ovals over the roulettes, one
 // large dome-like coffer over the tombola's drum, long bands along the sports room's screens, rings over the card tables.
 import { ATLAS, KIND, STRIDE, add, box, empty, made, polygon, shaped, tube } from './roomGeometry.js';
-import { CARD_TABLES, COUNTER, COUNTERS, DOOR, DOORS, ROOMS, WALL, workersOf } from './roomData.js';
+import { CARD_TABLES, CEILING_DROP, COUNTER, COUNTERS, DOOR, DOORS, ROOMS, WALL, workersOf } from './roomData.js';
 import { FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { ballMesh, lathe } from '../space/shapes3d.js';
 
 const MAHOGANY = made( [ 0.23, 0.065, 0.04 ], KIND.wood );
 const MAHOGANY_DARK = made( [ 0.12, 0.032, 0.022 ], KIND.wood );
 const MAHOGANY_RED = made( [ 0.34, 0.09, 0.048 ], KIND.wood );
+// The ceiling is seen from below, lit by lamps far under it: a lighter, warmer mahogany there.
+const CEILING_WOOD = made( [ 0.5, 0.16, 0.075 ], KIND.wood );
 const GOLD = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
 const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
 const STARS = made( [ 1, 1, 1 ], KIND.light );
@@ -24,8 +26,6 @@ const UNIFORMS = Object.freeze( { male: [ 0.07, 0.07, 0.09 ], female: [ 0.5, 0.0
 /** The light along the steps of a room's ceiling: gold, emerald, sapphire, ruby (by ROOMS' order). */
 export const COVES = Object.freeze( [ [ 1, 0.78, 0.36 ], [ 0.25, 1, 0.55 ], [ 0.3, 0.55, 1 ], [ 1, 0.22, 0.3 ] ] );
 
-/** How far the lowest tier of a ceiling hangs under its recesses (at the room's height). */
-export const CEILING_DROP = 1.2;
 const ROUND = 40; // corners of an oval
 
 /**
@@ -85,10 +85,10 @@ function lowestTier( mesh, coffer, y ) {
 	for ( let at = 0; at < ROUND; at++ ) {
 		const [ inner, next ] = [ ovalPoint( coffer, at, 1 ), ovalPoint( coffer, at + 1, 1 ) ];
 		const [ outer, outerNext ] = [ toCell( coffer, inner ), toCell( coffer, next ) ];
-		polygon( mesh, [ [ ...outer ], [ ...outerNext ], [ ...next ], [ ...inner ] ].map( ( [ x, z ] ) => [ x, y, z ] ), MAHOGANY );
+		polygon( mesh, [ [ ...outer ], [ ...outerNext ], [ ...next ], [ ...inner ] ].map( ( [ x, z ] ) => [ x, y, z ] ), CEILING_WOOD );
 		for ( const corner of corners ) {
 			if ( turnsFrom( inner, corner ) > 0 && turnsFrom( corner, next ) > 0 ) {
-				polygon( mesh, [ outer, corner, outerNext ].map( ( [ x, z ] ) => [ x, y, z ] ), MAHOGANY );
+				polygon( mesh, [ outer, corner, outerNext ].map( ( [ x, z ] ) => [ x, y, z ] ), CEILING_WOOD );
 			}
 		}
 	}
@@ -111,13 +111,13 @@ function coffer( mesh, spec, height, cove ) {
 	for ( let step = 0; step < spec.steps; step++ ) {
 		const [ scale, y ] = [ 1 - step * shrink, low + step * rise ];
 		stepBand( mesh, spec, scale, [ y, y + 0.05 ], GOLD );
-		stepBand( mesh, spec, scale, [ y + 0.05, y + rise - 0.09 ], MAHOGANY_DARK );
+		stepBand( mesh, spec, scale, [ y + 0.05, y + rise - 0.09 ], MAHOGANY_RED );
 		stepBand( mesh, spec, scale, [ y + rise - 0.09, y + rise ], cove );
 		const inner = 1 - ( step + 1 ) * shrink;
 		if ( step + 1 < spec.steps ) {
 			for ( let at = 0; at < ROUND; at++ ) {
 				const corners = [ ovalPoint( spec, at, scale ), ovalPoint( spec, at + 1, scale ), ovalPoint( spec, at + 1, inner ), ovalPoint( spec, at, inner ) ];
-				polygon( mesh, corners.map( ( [ x, z ] ) => [ x, y + rise, z ] ), MAHOGANY );
+				polygon( mesh, corners.map( ( [ x, z ] ) => [ x, y + rise, z ] ), CEILING_WOOD );
 			}
 		}
 	}
