@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.28] - 2026-12-21
 ### Added
 - Roulette Room: the casino floor has three more rooms, reached through framed doors: Tombola & Computers behind the roulette room, Sports Betting beside it, and Card Games in front. Every room has dark mahogany walls with gold rails, framed panels and lamps (the roulette room's walls too), its own carpet (the roulette room keeps its red and gold; deep green with gold rings, dark blue with pitch lines, burgundy and black with card suits) and a ceiling in tiers of mahogany with gold on every step, a band of light along each step (gold, emerald, sapphire, ruby) and small stars in its recesses; gold chandeliers hang in the card room. Each room has a counter with its staff (one man, three women, two women, one man); nothing is sold there yet. One walks between the rooms only through the doors, the view buttons have Tombola, Sports and Cards, and the server takes positions in all of the rooms.
 - Roulette Room: the rooms are furnished: 25 slot machines along the roulette room's walls, 30 computer desks, the tombola drum and its board of numbers in the tombola room, 8 televisions and high tables in the sports room, 3 blackjack, 3 poker and a craps table in the card room, palms by every door and in the corners and smaller plants along the walls. One walks round all of it; each room is still drawn with one call for each of its materials.
@@ -295,7 +297,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.27...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.28...HEAD
+[1.2.28]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.27...v1.2.28
 [1.2.27]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.26...v1.2.27
 [1.2.26]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.25...v1.2.26
 [1.2.25]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.24...v1.2.25
