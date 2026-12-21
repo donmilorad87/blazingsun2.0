@@ -1,6 +1,7 @@
 // Walking in the hall of roulettes, as plain arithmetic: where a step leads (the walls, the tables and the stools
 // are slid along, never walked through) and which stool is within reach. Nothing here allocates: it runs every frame.
-import { COLLIDERS, SEATS, intoRooms, isFree } from './roomData.js';
+import { SEATS, intoRooms, isFree } from './roomData.js';
+import { FLOOR } from './roomFurniture.js';
 
 /**
  * A walker: the circle it is on the floor, its pace, how fast it turns, from how far it reaches a stool, its gait,
@@ -117,9 +118,9 @@ const MAX_PIECES = 16; // a tenth of a second running is 0.64 m: 7 pieces
  *
  * @param {number[]} out
  * @param {number} radius the walker's circle
- * @param {Object[]} [colliders] what it may not walk into (roomData's COLLIDERS, or WALLS alone for a camera)
+ * @param {Object[]} [colliders] what it may not walk into (roomFurniture's FLOOR, or roomData's WALLS alone for a camera)
  */
-export function walk( out, x, z, dx, dz, radius = WALKER.radius, colliders = COLLIDERS ) {
+export function walk( out, x, z, dx, dz, radius = WALKER.radius, colliders = FLOOR ) {
 	const length = Math.hypot( dx, dz );
 	out[ 0 ] = x;
 	out[ 1 ] = z;

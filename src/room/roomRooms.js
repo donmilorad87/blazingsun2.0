@@ -7,8 +7,10 @@
 // step and a strip of light along it in the room's own colour. Their shapes differ: ovals over the roulettes, one
 // large dome-like coffer over the tombola's drum, long bands along the sports room's screens, rings over the card tables.
 import { ATLAS, KIND, STRIDE, add, box, empty, made, polygon, shaped, tube } from './roomGeometry.js';
-import { CARD_TABLES, CEILING_DROP, COUNTER, COUNTERS, DOOR, DOORS, ROOMS, WALL, workersOf } from './roomData.js';
+import { CARD_TABLES, CEILING_DROP, COUNTERS, DOOR, DOORS, ROOMS, WALL, workersOf } from './roomData.js';
 import { FIGURE_MESHES, poseFigure } from './roomFigure.js';
+import { FURNITURE } from './roomFurniture.js';
+import { PROPS, counter } from './roomProps.js';
 import { ballMesh, lathe } from '../space/shapes3d.js';
 
 const MAHOGANY = made( [ 0.23, 0.065, 0.04 ], KIND.wood );
@@ -199,45 +201,6 @@ function wall( length, high, openings ) {
 	return mesh;
 }
 
-/** A door's frame in a wall's own place (as wall() builds it: the wall's line at z = -WALL.half): jambs, lintel, gold. */
-function doorFrame( middle ) {
-	const mesh = empty();
-	const { width, height, frame } = DOOR;
-	const deep = WALL.half + 0.05;
-	for ( const side of [ -1, 1 ] ) {
-		const x = middle + side * ( width / 2 - frame / 2 );
-		box( mesh, [ x, height / 2, -WALL.half ], [ frame / 2, height / 2, deep ], MAHOGANY_RED );
-		for ( const face of [ -1, 1 ] ) {
-			box( mesh, [ x - side * frame / 2, height / 2, -WALL.half + face * deep ], [ 0.015, height / 2, 0.012 ], GOLD );
-		}
-	}
-	box( mesh, [ middle, height + 0.12, -WALL.half ], [ width / 2 + 0.06, 0.12, deep ], MAHOGANY_RED );
-	for ( const face of [ -1, 1 ] ) {
-		box( mesh, [ middle, height + 0.27, -WALL.half + face * ( deep - 0.02 ) ], [ width / 2 + 0.1, 0.03, 0.04 ], GOLD );
-	}
-	return mesh;
-}
-
-/** A counter at the origin, its front looking along -z: a mahogany body, red panels framed in gold, a dark top. */
-function counter( length ) {
-	const mesh = empty();
-	const { depth, height } = COUNTER;
-	const half = length / 2;
-	box( mesh, [ 0, ( height - 0.06 ) / 2, 0 ], [ half, ( height - 0.06 ) / 2, depth / 2 ], MAHOGANY );
-	box( mesh, [ 0, height - 0.03, -0.04 ], [ half + 0.04, 0.03, depth / 2 + 0.06 ], MAHOGANY_DARK );
-	box( mesh, [ 0, height - 0.065, -depth / 2 - 0.1 ], [ half + 0.04, 0.008, 0.008 ], GOLD );
-	box( mesh, [ 0, 0.05, -depth / 2 - 0.005 ], [ half, 0.05, 0.01 ], GOLD );
-	const panels = Math.max( 1, Math.round( length / 1.2 ) );
-	for ( let index = 0; index < panels; index++ ) {
-		const x = -half + ( index + 0.5 ) * length / panels;
-		const width = length / panels / 2 - 0.1;
-		box( mesh, [ x, height / 2, -depth / 2 - 0.01 ], [ width, height / 2 - 0.2, 0.01 ], MAHOGANY_RED );
-		box( mesh, [ x, height - 0.2, -depth / 2 - 0.02 ], [ width, 0.012, 0.008 ], GOLD );
-		box( mesh, [ x, 0.2, -depth / 2 - 0.02 ], [ width, 0.012, 0.008 ], GOLD );
-	}
-	return mesh;
-}
-
 /** A worker standing behind a counter, in the house's clothes. */
 function worker( mesh, { figure, x, z, yaw } ) {
 	const shape = FIGURE_MESHES[ figure ];
@@ -266,12 +229,25 @@ function walls( mesh, room, high ) {
 	];
 	for ( const [ along, at, length, yaw, [ x, z ], sense, middle ] of sides ) {
 		const doors = DOORS.filter( ( door ) => door.along === along && door.at === at && door.between.includes( room.key ) );
-		const openings = doors.map( ( door ) => sense * ( door.centre - middle ) ).sort( ( a, b ) => a - b ).map( ( centre ) => [ centre - DOOR.width / 2, centre + DOOR.width / 2 ] );
+		// The opening in the wall holds the door's frame too (its posts stand in it).
+		const reach = DOOR.width / 2 + DOOR.jamb;
+		const openings = doors.map( ( door ) => sense * ( door.centre - middle ) ).sort( ( a, b ) => a - b ).map( ( centre ) => [ centre - reach, centre + reach ] );
 		placed( mesh, wall( length - 2 * WALL.half, high, openings ), yaw, x, z );
-		for ( const door of doors.filter( ( { between } ) => between[ 0 ] === room.key ) ) {
-			placed( mesh, doorFrame( sense * ( door.centre - middle ) ), yaw, x, z ); // drawn by the first of its rooms
-		}
 	}
+	// A door's frame stands in its wall's plane, drawn by the first of its rooms.
+	for ( const door of DOORS.filter( ( { between } ) => between[ 0 ] === room.key ) ) {
+		add( mesh, built( 'doorFrame' ), door.along === 'x' ? 0 : Math.PI / 2, door.along === 'x' ? [ door.centre, 0, door.at ] : [ door.at, 0, door.centre ] );
+	}
+}
+
+const BUILT = new Map(); // each kind of prop is built once and placed as often as it stands
+
+/** A prop of roomProps.js, built once. */
+function built( kind ) {
+	if ( ! BUILT.has( kind ) ) {
+		BUILT.set( kind, PROPS[ kind ]() );
+	}
+	return BUILT.get( kind );
 }
 
 /**
@@ -292,8 +268,11 @@ export function roomMesh( room ) {
 		CARD_TABLES.forEach( ( { x, z } ) => chandelier( mesh, [ x, z ], height ) );
 	}
 	for ( const spec of COUNTERS.filter( ( { room: key } ) => key === room.key ) ) {
-		placed( mesh, counter( spec.length ), spec.yaw, spec.x, spec.z );
+		add( mesh, counter( spec.length ), spec.yaw, [ spec.x, 0, spec.z ] );
 		workersOf( spec ).forEach( ( person ) => worker( mesh, person ) );
+	}
+	for ( const [ kind, x, z, yaw ] of FURNITURE[ room.key ] ) {
+		add( mesh, built( kind ), yaw, [ x, 0, z ] );
 	}
 	return mesh;
 }

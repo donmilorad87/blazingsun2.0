@@ -47,7 +47,11 @@ The server takes a position on the floor of any room (the rectangles, their line
 them; the walls, the doors and the counters are the page's colliders (`COLLIDERS`: circles and boxes), so a figure
 goes from room to room only through a door. `state.hall.rooms` lists the rectangles as `[min x, max x, min z, max z]`.
 The page draws a room only when the camera is in it or sees it through a door (`roomsSeen`), each room's static
-shapes merged into one mesh: one draw call per material per room.
+shapes merged into one mesh: one draw call per material per room. The furniture (`src/room/roomFurniture.js`
+`FURNITURE`, built by `roomProps.js`): 25 slot machines in the roulette room; 30 computer desks, the tombola drum and
+its number board in the tombola room; 8 televisions and 4 high tables in sports; 3 blackjack, 3 poker and a craps
+table in cards; palms by the doors and in the corners, smaller plants by the walls. Every piece on the floor is a box
+of its `FOOTPRINT` in `FLOOR`, the colliders a walker goes round.
 
 ## Endpoints
 

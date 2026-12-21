@@ -35,9 +35,9 @@ test( 'a free step is taken whole; a wall is slid along', () => {
 	const out = [ 0, 0 ];
 	walk( out, 0, 12, 0.2, -0.1 );
 	assert.ok( near( out[ 0 ], 0.2 ) && near( out[ 1 ], 11.9 ) );
-	const wall = HALL.maxX - WALL.half; // its face
-	walk( out, wall - WALKER.radius - 0.01, 10, 0.3, -0.3 );
-	assert.ok( out[ 0 ] <= wall - WALKER.radius && near( out[ 1 ], 9.7 ), 'stopped by the wall, still walking along it' );
+	const wall = HALL.minZ + WALL.half; // the face of the north wall, where nothing stands at x = 10
+	walk( out, 10, wall + WALKER.radius + 0.01, 0.3, -0.3 );
+	assert.ok( out[ 1 ] >= wall + WALKER.radius && near( out[ 0 ], 10.3 ), 'stopped by the wall, still walking along it' );
 	assert.ok( isFree( out[ 0 ], out[ 1 ], WALKER.radius ) );
 	assert.deepEqual( walk( out, 1, 2, 0, 0 ), [ 1, 2 ] );
 	assert.deepEqual( walk( out, 1, 2, NaN, 0 ), [ 1, 2 ] );

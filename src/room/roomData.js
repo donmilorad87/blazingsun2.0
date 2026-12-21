@@ -18,9 +18,12 @@ export const HALL = ROOMS[ 0 ];
 /** How far the lowest tier of every ceiling hangs under its recesses (at the room's height): the walls end there. */
 export const CEILING_DROP = 1.2;
 
-/** Half a wall's thickness round the rooms' lines; a door: its opening (frame included), its height, its frame's width. */
+/**
+ * Half a wall's thickness round the rooms' lines; a door: its clear opening, its height, and how wide the posts of its
+ * frame are beside it, in the wall (as roomProps.js's DOOR and doorFrame have them).
+ */
 export const WALL = Object.freeze( { half: 0.1 } );
-export const DOOR = Object.freeze( { width: 3, height: 2.8, frame: 0.14 } );
+export const DOOR = Object.freeze( { width: 3, height: 2.8, jamb: 0.22 } );
 
 /**
  * The doors: the rooms they join (keys and indices), their wall's line (`along` x: the wall lies at z = `at`; along
@@ -132,7 +135,7 @@ export function seatOf( tableKey, seat ) {
  * (a yaw: 0 along -z, a quarter turn along +x) and who works behind it (roomFigure's figures). Models only: nothing is
  * sold yet.
  */
-export const COUNTER = Object.freeze( { depth: 0.8, height: 1.1, behind: 0.8, back: 1.6 } );
+export const COUNTER = Object.freeze( { depth: 0.92, behind: 0.8, back: 1.6 } ); // depth: roomProps.js counter()
 export const COUNTERS = Object.freeze( [
 	[ 'roulette', 22 - WALL.half - COUNTER.back, 0, 5, -Math.PI / 2, [ 'male' ] ],
 	[ 'tombola', -22 + WALL.half + COUNTER.back, -36, 9, Math.PI / 2, [ 'female', 'female', 'female' ] ],
@@ -180,7 +183,7 @@ const counterBox = ( counter ) => {
 /** The wall boxes of the rooms (each wall once), with the openings of the doors left out of them. */
 function wallBoxes() {
 	const boxes = new Map();
-	const jamb = DOOR.width / 2 - DOOR.frame; // a door's frame is in its wall: the way through is this wide either side
+	const jamb = DOOR.width / 2; // the posts of a door's frame are in its wall: the way through is the clear opening
 	for ( const room of ROOMS ) {
 		const sides = [ [ 'x', room.minZ, room.minX, room.maxX ], [ 'x', room.maxZ, room.minX, room.maxX ], [ 'z', room.minX, room.minZ, room.maxZ ], [ 'z', room.maxX, room.minZ, room.maxZ ] ];
 		for ( const [ along, at, from, to ] of sides ) {
