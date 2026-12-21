@@ -90,6 +90,17 @@ test( 'every room has its own tone of dark wood on its walls and its own ceiling
 	}
 } );
 
+test( 'the dark beam along the top of every wall stands 15 cm out from it, a box with a front and a bottom', () => {
+	for ( const room of ROOMS ) {
+		const high = room.height - CEILING_DROP;
+		const face = room.minZ + WALL.half; // the north wall's face, towards the room
+		const beam = vertices( roomMesh( room ) ).filter( ( point ) => point.kind === KIND.wood && point.y >= high - 0.4 - 1e-9 && point.y <= high + 1e-9 && Math.abs( point.z - face ) < 0.5 ); // a box has its corners at the wall's ends only
+		const out = Math.max( ...beam.map( ( point ) => point.z - face ) );
+		assert.ok( Math.abs( out - 0.15 ) < 1e-6, `${ room.key }: ${ out } m out` );
+		assert.ok( beam.some( ( point ) => Math.abs( point.y - ( high - 0.4 ) ) < 1e-9 && Math.abs( point.z - face - 0.15 ) < 1e-6 ), `${ room.key }: its bottom edge in front` );
+	}
+} );
+
 test( 'a roulette stands on the floor inside its collider, its eight stools inside theirs, its sign hangs from the ceiling', () => {
 	const points = vertices( tableMesh() );
 	assert.deepEqual( bounds( points, 'y' ), [ 0, HALL.height ] );

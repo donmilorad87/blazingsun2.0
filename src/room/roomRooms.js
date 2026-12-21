@@ -205,6 +205,7 @@ function goldFrame( mesh, [ left, right, bottom, top ], out ) {
 /** How bright the wall is at x, y from its sconces' light (1 far from them): baked into the face's corners. */
 const glowAt = ( sconces, x, y ) => 1 + Math.min( 2.4, sconces.reduce( ( sum, at ) => sum + 2.2 * Math.exp( -( ( x - at ) ** 2 + ( ( y - SCONCE_Y ) * 1.5 ) ** 2 ) / 1.1 ), 0 ) );
 const SCONCE_Y = 3.3;
+const CORNICE = 0.15; // how far the beam under the ceiling stands out from its wall
 const FACE_ROWS = [ 1.1, 1.8, 2.5, 2.8, 3.05, 3.3, 3.55, 3.9, 4.4 ]; // the dado covers the face under the first
 
 /** The face of a wall from x `from` to `to`, `low` to `high`: a grid whose corners carry the sconces' warm light. */
@@ -266,8 +267,9 @@ function wall( length, high, openings, tone ) {
 	for ( const [ from, to ] of openings ) {
 		glowingFace( mesh, [ from, to ], [ DOOR.height, high ], sconces, tone.wall );
 	}
-	box( mesh, [ 0, high - 0.2, 0.06 ], [ half, 0.2, 0.06 ], tone.dark );
-	box( mesh, [ 0, high - 0.42, 0.07 ], [ half, 0.02, 0.03 ], GOLD );
+	// The cornice: a dark beam 15 cm out from the wall under the ceiling, a gold edge along its foot.
+	box( mesh, [ 0, high - 0.2, CORNICE / 2 ], [ half, 0.2, CORNICE / 2 ], tone.dark );
+	box( mesh, [ 0, high - 0.42, CORNICE - 0.03 ], [ half, 0.02, 0.03 ], GOLD );
 	for ( const x of sconces ) {
 		box( mesh, [ x, high / 2, 0.06 ], [ 0.28, high / 2, 0.06 ], tone.red );
 		sconce( mesh, x );
