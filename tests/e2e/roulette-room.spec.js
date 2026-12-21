@@ -43,20 +43,21 @@ test( 'the hall opens, draws its picture and is used with the keyboard, the mous
 	await page.goto( '/games/roulette-room/' );
 	const told = await ( await feed ).json();
 	expect( told.tables.map( ( { key } ) => key ) ).toEqual( [ 'american', 'french', 'triple-zero', 'mini' ] );
-	// The loading screen goes when the first picture is drawn.
-	await expect( page.locator( '.roulette-loading' ) ).toHaveCount( 0 );
-	// While one plays nothing lies over the hall (a visitor has no credits) but a hint that fades: Escape opens the
-	// menu (a touch screen has its Menu button instead).
+	// While one plays nothing lies over the hall (a visitor has no credits) but a hint, which fades only once the
+	// loading screen has gone: Escape opens the menu (a touch screen has its Menu button instead).
 	const menu = page.getByRole( 'dialog', { name: 'Roulette Room' } );
 	const hint = page.getByText( 'Esc: menu' );
+	// (A page drawn in software may be slower to ask than the hint is to fade: that it is there to fade is checked.)
+	if ( ! isMobile ) {
+		await expect( hint ).toHaveCSS( 'animation-name', 'roulette-room-hint' );
+	}
+	// The loading screen goes when the first picture is drawn.
+	await expect( page.locator( '.roulette-loading' ) ).toHaveCount( 0 );
 	await expect( menu ).toBeHidden();
 	await expect( page.locator( '[data-room-views]' ) ).toBeHidden();
 	await expect( page.getByRole( 'button', { name: 'Menu' } ) ).toBeVisible( { visible: isMobile } );
-	if ( ! isMobile ) {
-		await expect( hint ).toBeVisible();
-		await page.screenshot( { path: testInfo.outputPath( 'visitor-playing.png' ) } );
-		await expect( hint ).toBeHidden( { timeout: 15_000 } );
-	}
+	await expect( hint ).toBeHidden( { timeout: 20_000 } );
+	await page.screenshot( { path: testInfo.outputPath( 'visitor-playing.png' ) } );
 	await openMenu( page );
 	await expect( menu.getByRole( 'heading', { level: 1, name: 'Roulette Room' } ) ).toBeVisible();
 	await expect( menu.getByRole( 'button', { name: 'Resume' } ) ).toBeFocused();
@@ -112,21 +113,24 @@ test( 'the hall opens, draws its picture and is used with the keyboard, the mous
 	await expect( menu ).toBeHidden();
 	// Nothing wider than the window.
 	expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
-	// A click in the hall takes the mouse, which then looks round with no button held, until it is given back: then
-	// the menu opens (the browser ends the lock with its own Escape), and Resume takes the mouse again.
+	// With a mouse, Resume took it: it looks round with no button held until it is given back, and then the menu
+	// opens (the browser ends the lock with its own Escape). Escape closes it, and a click in the hall takes the mouse.
 	if ( ! isMobile ) {
 		const hall = page.locator( '[data-mouse-look]' );
-		await expect( hall ).toHaveCount( 0 );
-		await canvas.click();
+		const locked = () => page.evaluate( () => document.pointerLockElement === document.querySelector( '[data-room-canvas]' ) );
 		await expect( hall ).toHaveCount( 1 );
-		expect( await page.evaluate( () => document.pointerLockElement === document.querySelector( '[data-room-canvas]' ) ) ).toBe( true );
+		expect( await locked() ).toBe( true );
 		await page.evaluate( () => document.exitPointerLock() );
 		await expect( hall ).toHaveCount( 0 );
 		await expect( menu ).toBeVisible();
-		await menu.getByRole( 'button', { name: 'Resume' } ).click();
+		await page.waitForTimeout( 400 ); // an Escape within 300 ms of the lock's end is the lock's own (RoomMenu.js): kept open
+		await page.keyboard.press( 'Escape' );
 		await expect( menu ).toBeHidden();
+		await canvas.click();
 		await expect( hall ).toHaveCount( 1 );
+		expect( await locked() ).toBe( true );
 		await page.evaluate( () => document.exitPointerLock() );
+		await expect( hall ).toHaveCount( 0 );
 		await expect( menu ).toBeVisible();
 	}
 	// The page is the game's own document, at the address with the closing slash; the list of games has it.
