@@ -24,7 +24,7 @@ const RESULT_RETRY_MS = 500;
 const NOTE_MS = 10_000; // how long the note about one's bets stays after standing up
 const HISTORY = 10;
 const OVER_BARS_PX = 36; // the betting table ends this far over the bars: a line of the bars that comes later has room
-const UNDER_BAR_PX = 8; // on an upright screen it begins this far under the page's bar
+const UNDER_BAR_PX = 8; // on an upright screen it begins this far under the round's line and the Menu button
 const WHEEL_ZOOM = 0.0015; // the zoom grows e^(this) times with every pixel the mouse wheel turns
 const LINE_PX = 16; // a wheel that counts in lines: a line's pixels
 const DOUBLE_TAP_MS = 350; // a second tap off the fields this soon after one brings the fitted table back
@@ -54,7 +54,7 @@ export class RoomGame {
 		this.id = id;
 		this.link = app.player.link;
 		const find = ( name ) => app.root.querySelector( `[data-${ name }]` );
-		this.parts = { terminal: find( 'room-terminal' ), title: find( 'terminal-title' ), round: find( 'terminal-round' ), say: find( 'terminal-say' ), board: find( 'terminal-board' ), fit: find( 'terminal-fit' ), note: find( 'room-note' ), credits: find( 'room-credits' ) };
+		this.parts = { terminal: find( 'room-terminal' ), title: find( 'terminal-title' ), round: find( 'terminal-round' ), say: find( 'terminal-say' ), board: find( 'terminal-board' ), fit: find( 'terminal-fit' ), note: find( 'room-note' ), credits: find( 'room-credits' ), menu: find( 'room-menu-open' ) };
 		if ( Object.values( this.parts ).includes( null ) ) {
 			throw new Error( 'the hall\'s page is missing a part of the betting terminal' );
 		}
@@ -302,7 +302,7 @@ export class RoomGame {
 	 * The seat's view shows the whole betting table over the bars, whatever the window's shape, so that every field
 	 * can be clicked. A wide window looks down so far that the table's near edge lies just over the bars. An upright
 	 * one (a phone) is narrower than the table: there the view is square down on it, its whole breadth in the screen
-	 * between the page's bar and the bars, while bets are taken, and on the wheel while the ball rolls; the wheel and
+	 * between the round's line at the top and the bars, while bets are taken, and on the wheel while the ball rolls; the wheel and
 	 * two fingers zoom it closer (roomZoom.js). Done when one sits down, when the window or the bars change and when
 	 * the bets open or close; the zoom goes back to the fit then.
 	 */
@@ -324,7 +324,9 @@ export class RoomGame {
 		const bars = height( barsTop - OVER_BARS_PX );
 		const go = ( view ) => ( app.calm ? camera.place( view ) : camera.flyTo( view ) );
 		if ( upright ) {
-			const under = height( parts.credits.closest( 'header' ).getBoundingClientRect().bottom + UNDER_BAR_PX );
+			// Under what stays at the top while one plays: the round's line and the touch screen's Menu button.
+			const top = Math.max( box.top, ...[ parts.round, parts.menu ].map( ( part ) => part.getBoundingClientRect().bottom ) );
+			const under = height( top + UNDER_BAR_PX );
 			const table = down ? roulette.lying : null;
 			go( table ? FreeCamera.over( table, box.width / box.height, under, bars ) : this.eyes );
 			return;
