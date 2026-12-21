@@ -4,6 +4,7 @@ import { ATLAS, COVES } from './roomGeometry.js';
 import { PROP_PICTURES } from './roomProps.js';
 import { TABLES } from './roomData.js';
 import { layoutCells } from './roomWheel.js';
+import { ROOM_TONES } from './roomRooms.js';
 
 const COLOURS = { red: '#b3122a', black: '#141414', green: '#0b7a2c', felt: '#0d4f1c' };
 const GOLD = '#e2b64f';
@@ -307,8 +308,11 @@ function drawProps( context ) {
 /** How a ceiling's step face is divided, from its foot up: the gold lip, the mahogany, the light (parts of its height). */
 const STEP_FACE = Object.freeze( { gold: 0.16, light: 0.24 } );
 
+/** A room's ceiling paint (ROOM_TONES), as dark as `shade`, as a CSS colour. */
+const ceilingShade = ( room, shade ) => `rgb(${ ROOM_TONES[ room ].ceiling.slice( 0, 3 ).map( ( value ) => Math.round( Math.min( 1, value * shade ) * 255 ) ).join( ', ' ) })`;
+
 /**
- * The faces of the ceilings' steps, one column a room: a polished gold lip, dark mahogany with a warm sheen, and the
+ * The faces of the ceilings' steps, one column a room: a polished gold lip, the room's ceiling wood with a sheen, and the
  * room's light at the top glowing down into the wood. Drawn once: a step's face is one quad that is not lit.
  */
 function drawSteps( context, [ x, y, width, height ] ) {
@@ -320,9 +324,9 @@ function drawSteps( context, [ x, y, width, height ] ) {
 		face.addColorStop( 0, '#8a6420' );
 		face.addColorStop( STEP_FACE.gold * 0.5, '#f2cf6e' );
 		face.addColorStop( STEP_FACE.gold, '#9a7426' );
-		face.addColorStop( STEP_FACE.gold + 0.01, '#2a0c06' );
-		face.addColorStop( 0.55, '#4a170a' );
-		face.addColorStop( 1 - STEP_FACE.light - 0.12, '#3a1208' );
+		face.addColorStop( STEP_FACE.gold + 0.01, ceilingShade( index, 0.32 ) );
+		face.addColorStop( 0.55, ceilingShade( index, 0.56 ) );
+		face.addColorStop( 1 - STEP_FACE.light - 0.12, ceilingShade( index, 0.44 ) );
 		face.addColorStop( 1 - STEP_FACE.light, light );
 		face.addColorStop( 1, '#fff6e0' );
 		context.fillStyle = face;

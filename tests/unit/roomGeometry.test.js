@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ATLAS, KIND, PANEL, STRIDE, TERMINAL_BOARD, byMaterial, domeMesh, tableMesh } from '../../src/room/roomGeometry.js';
-import { CEILINGS, roomMesh } from '../../src/room/roomRooms.js';
+import { CEILINGS, ROOM_TONES, roomMesh } from '../../src/room/roomRooms.js';
 import { CEILING_DROP, COLLIDERS, COUNTERS, DOOR, HALL, ROOMS, SEATS_PER_TABLE, STOOL, TABLE, WALL } from '../../src/room/roomData.js';
 const hallMesh = () => roomMesh( HALL );
 // The game's table canvas (src/space/tableBoard.js's TABLE, which needs a browser to load): 2000 wide, its board from 148 to 1372.
@@ -62,6 +62,31 @@ test( 'every room is as large as its data says: carpet, walls of mahogany with g
 		// The people at the counter are in the room's own mesh (one paint: their clothes and hair); the lobby has none.
 		const workers = COUNTERS.filter( ( counter ) => counter.room === room.key ).reduce( ( sum, counter ) => sum + counter.workers.length, 0 );
 		assert.ok( ( workers > 0 ) === ( room.key !== 'lobby' ) && points.filter( ( point ) => point.kind === KIND.paint ).length > 0, room.key );
+	}
+} );
+
+test( 'every room has its own tone of dark wood on its walls and its own ceiling paint', () => {
+	assert.equal( ROOM_TONES.length, ROOMS.length );
+	const key = ( colour ) => colour.slice( 0, 3 ).map( ( value ) => value.toFixed( 3 ) ).join();
+	for ( const part of [ 'wall', 'ceiling' ] ) {
+		assert.equal( new Set( ROOM_TONES.map( ( tone ) => key( tone[ part ] ) ) ).size, ROOMS.length, `${ part }: one colour a room` );
+	}
+	for ( const room of ROOMS ) {
+		const tone = ROOM_TONES[ room.index ];
+		const [ r, g, b ] = tone.wall;
+		assert.ok( r > b && r < 0.35 && 0.3 * r + 0.6 * g + 0.1 * b < 0.15, `${ room.key }: the walls are dark wood` );
+		// The room's mesh is painted in them (as bright as its lights make each corner: the same hue): the dado under
+		// the rail and the lowest tier of the ceiling.
+		const hue = ( colour ) => colour.slice( 0, 3 ).map( ( value ) => value / ( colour[ 0 ] + colour[ 1 ] + colour[ 2 ] ) );
+		const same = ( one, other ) => hue( one ).every( ( value, channel ) => Math.abs( value - hue( other )[ channel ] ) < 1e-3 );
+		const { vertices: all } = roomMesh( room );
+		const colours = [];
+		for ( let index = 0; index < all.length; index += STRIDE ) {
+			colours.push( all.slice( index, index + STRIDE ) );
+		}
+		const has = ( colour, keep ) => colours.some( ( vertex ) => keep( vertex[ 1 ] ) && same( vertex.slice( 8, 11 ), colour ) && vertex[ 11 ] === colour[ 3 ] );
+		assert.ok( has( tone.wall, ( y ) => y < 1.1 ), `${ room.key }: walls` );
+		assert.ok( has( tone.ceiling, ( y ) => Math.abs( y - ( room.height - CEILING_DROP ) ) < 1e-9 ), `${ room.key }: ceiling` );
 	}
 } );
 

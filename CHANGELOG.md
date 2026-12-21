@@ -7,6 +7,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 ### Added
 - Roulette Room: a Lobby, with its own carpet of gold-ringed art deco fans on teal and black, a ceiling of five grand coffers in four tiers with champagne light, five gold chandeliers, six seating groups of leather sofas round coffee tables and palms; it has its own view button.
 ### Changed
+- Roulette Room: every room has its own colours: dark wood walls in its own tone (mahogany in the roulette room, walnut in the tombola room, wenge in sports, rosewood in the card room, teak in the lobby) and its own ceiling paint (warm mahogany, deep green, navy, aubergine, ivory) under its own cove light.
 - Roulette Room: the rooms form a ring of doors: roulette, tombola, lobby, sports betting, cards and back to roulette. The sports betting room moved beside the card room; its counter stands opposite the card room's door and its high tables with bar stools became low tables with four chairs each.
 - Roulette Room, card room: the poker tables are for any poker, not Texas Hold'em: nine numbered places at the chairs, the dealer's place and chip tray. The carpet's card suits are sharp, on aubergine and black instead of the roulette room's red.
 - Roulette Room: bunny hops: Space held jumps again at each landing, and a press just before landing is kept.

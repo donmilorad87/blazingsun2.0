@@ -14,14 +14,20 @@ import { PROPS, counter } from './roomProps.js';
 import { bakeFloor, bakeVertices } from './roomShadows.js';
 import { ballMesh, gridIndices, lathe, turned } from '../space/shapes3d.js';
 
-// The large surfaces (the walls' faces, the ceilings' tiers) fill most of a picture: they are painted mahogany, the
-// cheapest material to shade (lamps only, no grain, gleam or mirrored ceiling); the trim, rails, pilasters and steps
-// on them are lacquered wood and gold.
-const MAHOGANY = made( [ 0.23, 0.065, 0.04 ], KIND.paint );
-const MAHOGANY_DARK = made( [ 0.12, 0.032, 0.022 ], KIND.wood );
-const MAHOGANY_RED = made( [ 0.34, 0.09, 0.048 ], KIND.wood );
-// The ceiling is seen from below, lit by lamps far under it: a lighter, warmer mahogany there.
-const CEILING_WOOD = made( [ 0.5, 0.16, 0.075 ], KIND.paint );
+/**
+ * Every room's own tone (by ROOMS' order): its walls' dark wood (`wall`, painted: the large faces are the cheapest
+ * material to shade, lamps only), the lacquered wood of its dado and cornice (`dark`) and pilasters (`red`), and the
+ * paint of its ceiling, seen from below and lit from far under it, so lighter (`ceiling`). Roulette: mahogany under
+ * warm mahogany; tombola: walnut under deep green; sports: wenge under navy; cards: rosewood under aubergine; lobby:
+ * teak under ivory.
+ */
+export const ROOM_TONES = Object.freeze( [
+	[ [ 0.23, 0.065, 0.04 ], [ 0.12, 0.032, 0.022 ], [ 0.34, 0.09, 0.048 ], [ 0.5, 0.16, 0.075 ] ],
+	[ [ 0.17, 0.085, 0.045 ], [ 0.09, 0.045, 0.024 ], [ 0.27, 0.13, 0.065 ], [ 0.17, 0.3, 0.19 ] ],
+	[ [ 0.12, 0.075, 0.065 ], [ 0.06, 0.038, 0.034 ], [ 0.2, 0.12, 0.1 ], [ 0.15, 0.21, 0.38 ] ],
+	[ [ 0.21, 0.045, 0.065 ], [ 0.11, 0.022, 0.035 ], [ 0.32, 0.07, 0.09 ], [ 0.33, 0.12, 0.3 ] ],
+	[ [ 0.24, 0.11, 0.045 ], [ 0.13, 0.06, 0.024 ], [ 0.38, 0.18, 0.075 ], [ 0.62, 0.5, 0.34 ] ],
+].map( ( [ wall, dark, red, ceiling ] ) => Object.freeze( { wall: made( wall, KIND.paint ), dark: made( dark, KIND.wood ), red: made( red, KIND.wood ), ceiling: made( ceiling, KIND.paint ) } ) ) );
 const GOLD = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
 const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
 const STARS = made( [ 1, 1, 1 ], KIND.light );
@@ -84,17 +90,17 @@ function toCell( { cell: [ minX, maxX, minZ, maxZ ], centre: [ cx, cz ] }, [ x, 
 }
 
 /** The lowest tier of a coffer: from its cell's edge to its oval, with the cell's corners filled. */
-function lowestTier( mesh, coffer, y ) {
+function lowestTier( mesh, coffer, y, paint ) {
 	const { cell: [ minX, maxX, minZ, maxZ ], centre: [ cx, cz ] } = coffer;
 	const corners = [ [ minX, minZ ], [ maxX, minZ ], [ maxX, maxZ ], [ minX, maxZ ] ];
 	const turnsFrom = ( [ ax, az ], [ bx, bz ] ) => ( ax - cx ) * ( bz - cz ) - ( az - cz ) * ( bx - cx ); // > 0: b is further round
 	for ( let at = 0; at < ROUND; at++ ) {
 		const [ inner, next ] = [ ovalPoint( coffer, at, 1 ), ovalPoint( coffer, at + 1, 1 ) ];
 		const [ outer, outerNext ] = [ toCell( coffer, inner ), toCell( coffer, next ) ];
-		polygon( mesh, [ [ ...outer ], [ ...outerNext ], [ ...next ], [ ...inner ] ].map( ( [ x, z ] ) => [ x, y, z ] ), CEILING_WOOD );
+		polygon( mesh, [ [ ...outer ], [ ...outerNext ], [ ...next ], [ ...inner ] ].map( ( [ x, z ] ) => [ x, y, z ] ), paint );
 		for ( const corner of corners ) {
 			if ( turnsFrom( inner, corner ) > 0 && turnsFrom( corner, next ) > 0 ) {
-				polygon( mesh, [ outer, corner, outerNext ].map( ( [ x, z ] ) => [ x, y, z ] ), CEILING_WOOD );
+				polygon( mesh, [ outer, corner, outerNext ].map( ( [ x, z ] ) => [ x, y, z ] ), paint );
 			}
 		}
 	}
@@ -121,11 +127,11 @@ function stepBand( mesh, coffer, scale, [ low, high ], [ u, foot, top ] ) {
 }
 
 /** A coffer: the lowest tier, then step by step up and in (a gold lip, mahogany, a strip of light), and the stars. */
-function coffer( mesh, spec, height, steps ) {
+function coffer( mesh, spec, height, steps, paint ) {
 	const rise = CEILING_DROP / spec.steps;
 	const shrink = 0.5 / spec.steps; // the recess is half as wide as the oval
 	const low = height - CEILING_DROP;
-	lowestTier( mesh, spec, low );
+	lowestTier( mesh, spec, low, paint );
 	for ( let step = 0; step < spec.steps; step++ ) {
 		const [ scale, y ] = [ 1 - step * shrink, low + step * rise ];
 		stepBand( mesh, spec, scale, [ y, y + rise ], steps );
@@ -133,7 +139,7 @@ function coffer( mesh, spec, height, steps ) {
 		if ( step + 1 < spec.steps ) {
 			for ( let at = 0; at < ROUND; at++ ) {
 				const corners = [ ovalPoint( spec, at, scale ), ovalPoint( spec, at + 1, scale ), ovalPoint( spec, at + 1, inner ), ovalPoint( spec, at, inner ) ];
-				polygon( mesh, corners.map( ( [ x, z ] ) => [ x, y + rise, z ] ), CEILING_WOOD );
+				polygon( mesh, corners.map( ( [ x, z ] ) => [ x, y + rise, z ] ), paint );
 			}
 		}
 	}
@@ -202,7 +208,7 @@ const SCONCE_Y = 3.3;
 const FACE_ROWS = [ 1.1, 1.8, 2.5, 2.8, 3.05, 3.3, 3.55, 3.9, 4.4 ]; // the dado covers the face under the first
 
 /** The face of a wall from x `from` to `to`, `low` to `high`: a grid whose corners carry the sconces' warm light. */
-function glowingFace( mesh, [ from, to ], [ low, high ], sconces ) {
+function glowingFace( mesh, [ from, to ], [ low, high ], sconces, paint ) {
 	const rows = [ low, ...FACE_ROWS.filter( ( y ) => y > low + 0.05 && y < high - 0.05 ), high ];
 	const columns = Math.max( 1, Math.ceil( ( to - from ) / 0.5 ) );
 	const first = mesh.vertices.length / STRIDE;
@@ -210,7 +216,7 @@ function glowingFace( mesh, [ from, to ], [ low, high ], sconces ) {
 		for ( let column = 0; column <= columns; column++ ) {
 			const x = from + ( to - from ) * column / columns;
 			const glow = glowAt( sconces, x, y );
-			mesh.vertices.push( x, y, 0, 0, 0, 1, -1, -1, MAHOGANY[ 0 ] * glow, MAHOGANY[ 1 ] * glow, MAHOGANY[ 2 ] * glow, MAHOGANY[ 3 ] );
+			mesh.vertices.push( x, y, 0, 0, 0, 1, -1, -1, paint[ 0 ] * glow, paint[ 1 ] * glow, paint[ 2 ] * glow, paint[ 3 ] );
 		}
 	}
 	gridIndices( rows.length, columns ).forEach( ( index ) => mesh.indices.push( first + index ) );
@@ -235,7 +241,7 @@ function sconcesAlong( length, openings ) {
 	return Array.from( { length: pilastersOf( length ) - 1 }, ( _, index ) => -length / 2 + ( index + 1 ) * bay ).filter( ( x ) => ! nearOpening( openings, x, 0.6 ) );
 }
 
-function wall( length, high, openings ) {
+function wall( length, high, openings, tone ) {
 	const mesh = empty();
 	const half = length / 2;
 	const near = ( x, reach ) => nearOpening( openings, x, reach );
@@ -246,9 +252,9 @@ function wall( length, high, openings ) {
 	for ( let index = 0; index < stops.length; index += 2 ) {
 		const [ from, to ] = [ stops[ index ], stops[ index + 1 ] ];
 		const [ middle, width ] = [ ( from + to ) / 2, ( to - from ) / 2 ];
-		polygon( mesh, [ [ from, 0, 0 ], [ to, 0, 0 ], [ to, 1.1, 0 ], [ from, 1.1, 0 ] ], MAHOGANY );
-		glowingFace( mesh, [ from, to ], [ 1.1, high ], sconces );
-		box( mesh, [ middle, 0.55, 0.03 ], [ width, 0.55, 0.03 ], MAHOGANY_DARK );
+		polygon( mesh, [ [ from, 0, 0 ], [ to, 0, 0 ], [ to, 1.1, 0 ], [ from, 1.1, 0 ] ], tone.wall );
+		glowingFace( mesh, [ from, to ], [ 1.1, high ], sconces, tone.wall );
+		box( mesh, [ middle, 0.55, 0.03 ], [ width, 0.55, 0.03 ], tone.dark );
 		box( mesh, [ middle, 1.12, 0.04 ], [ width, 0.02, 0.04 ], GOLD );
 		// The wainscot's panels, each framed in gold.
 		const panels = Math.max( 1, Math.round( ( to - from ) / 2.2 ) );
@@ -258,12 +264,12 @@ function wall( length, high, openings ) {
 		}
 	}
 	for ( const [ from, to ] of openings ) {
-		glowingFace( mesh, [ from, to ], [ DOOR.height, high ], sconces );
+		glowingFace( mesh, [ from, to ], [ DOOR.height, high ], sconces, tone.wall );
 	}
-	box( mesh, [ 0, high - 0.2, 0.06 ], [ half, 0.2, 0.06 ], MAHOGANY_DARK );
+	box( mesh, [ 0, high - 0.2, 0.06 ], [ half, 0.2, 0.06 ], tone.dark );
 	box( mesh, [ 0, high - 0.42, 0.07 ], [ half, 0.02, 0.03 ], GOLD );
 	for ( const x of sconces ) {
-		box( mesh, [ x, high / 2, 0.06 ], [ 0.28, high / 2, 0.06 ], MAHOGANY_RED );
+		box( mesh, [ x, high / 2, 0.06 ], [ 0.28, high / 2, 0.06 ], tone.red );
 		sconce( mesh, x );
 	}
 	for ( let index = 0; index < pilasters; index++ ) {
@@ -315,7 +321,7 @@ function wallSides( room ) {
 /** The walls of a room: each side turned to face the room and moved there, with its doors' openings. */
 function walls( mesh, room, high ) {
 	for ( const { length, yaw, x, z, openings } of wallSides( room ) ) {
-		placed( mesh, wall( length, high, openings ), yaw, x, z );
+		placed( mesh, wall( length, high, openings, ROOM_TONES[ room.index ] ), yaw, x, z );
 	}
 	// A door's frame stands in its wall's plane, drawn by the first of its rooms.
 	for ( const door of DOORS.filter( ( { between } ) => between[ 0 ] === room.key ) ) {
@@ -363,7 +369,7 @@ export function roomMesh( room ) {
 	polygon( mesh, [ [ minX, 0, maxZ ], [ maxX, 0, maxZ ], [ maxX, 0, minZ ], [ minX, 0, minZ ] ], CARPET );
 	const steps = stepPicture( room.index );
 	for ( const spec of CEILINGS[ room.index ] ) {
-		coffer( mesh, spec, height, steps );
+		coffer( mesh, spec, height, steps, ROOM_TONES[ room.index ].ceiling );
 	}
 	walls( mesh, room, height - CEILING_DROP );
 	chandeliersOf( room ).forEach( ( at ) => chandelier( mesh, at, height ) );
