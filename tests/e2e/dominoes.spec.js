@@ -96,9 +96,12 @@ test( 'dominoes: two accounts play in a room with a password, and the game waits
 		return Math.abs( ( domino.x + domino.width / 2 ) - ( table.x + table.width / 2 ) );
 	};
 	const felt = await opener.locator( '[data-board]' ).boundingBox();
-	await opener.mouse.move( felt.x + 60, felt.y + 60 );
+	// Grabbed at half its height: the table leans back, so the corners of its box (the far ones narrower) are not on the felt.
+	const grab = [ felt.x + felt.width / 2 - 100, felt.y + felt.height / 2 ];
+	await expect.poll( () => opener.evaluate( ( [ x, y ] ) => Boolean( document.elementFromPoint( x, y )?.closest( '[data-board]' ) ), grab ) ).toBe( true );
+	await opener.mouse.move( ...grab );
 	await opener.mouse.down();
-	await opener.mouse.move( felt.x + 260, felt.y + 60, { steps: 4 } );
+	await opener.mouse.move( grab[ 0 ] + 200, grab[ 1 ], { steps: 4 } );
 	await opener.mouse.up();
 	expect( await middle() ).toBeGreaterThan( 150 );
 	await opener.getByRole( 'button', { name: 'Center the table' } ).click();
