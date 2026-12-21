@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Added
+- Roulette Room: at the figure's eyes the mouse wheel magnifies the view up to 4 times, to watch a board up close; out again it comes back to normal, then behind the figure.
 ### Security
 - Roulette Room: the server lets a figure's position cross a wall only through a door (the duct's grilles too), a figure that stood still saves up no more than a second's run, and a session's first position is the entrance or a view button's spot; the view buttons' leaps are taken as leaps only to their own spots.
 ### Changed

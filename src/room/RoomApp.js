@@ -299,7 +299,8 @@ export class RoomApp {
 		}, { signal } );
 		canvas.addEventListener( 'pointermove', ( event ) => {
 			if ( taken() || ( event.pointerType === 'mouse' && ! this.root.hasAttribute( 'data-seated' ) ) ) {
-				camera.lookBy( event.movementX * LOOK, -event.movementY * LOOK ); // the view follows the mouse
+				const slow = LOOK / camera.zoom.scale; // a magnified view turns as much less
+				camera.lookBy( event.movementX * slow, -event.movementY * slow ); // the view follows the mouse
 			} else if ( event.pointerId === dragged && ! camera.zoom.holds ) {
 				camera.lookBy( -event.movementX * LOOK, event.movementY * LOOK ); // the hall is pulled along (a zoomed one is dragged: RoomGame)
 			}

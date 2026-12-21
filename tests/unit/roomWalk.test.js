@@ -207,7 +207,7 @@ test( 'a walker is seen from behind and above, or (V) from its own eyes, lower w
 } );
 
 test( 'the wheel brings the camera closer to the walker, into its eyes at the end, and back out behind it', () => {
-	let view = { behind: FOLLOW.behind, first: false };
+	let view = { behind: FOLLOW.behind, first: false, magnify: 1 };
 	for ( let notch = 0; notch < 40 && ! view.first; notch++ ) {
 		const closer = followZoom( view, -100 );
 		assert.ok( closer.first || closer.behind < view.behind, 'each notch in comes closer' );
@@ -226,6 +226,24 @@ test( 'the wheel brings the camera closer to the walker, into its eyes at the en
 	walkerView( close, me, 0, false, 1.7, FOLLOW.near );
 	walkerView( far, me, 0, false, 1.7, FOLLOW.far );
 	assert.ok( near( close[ 2 ], FOLLOW.near ) && near( far[ 2 ], FOLLOW.far ) && far[ 1 ] > close[ 1 ], `further back and higher: ${ close } ${ far }` );
+} );
+
+test( 'past the eyes the wheel magnifies the view (to watch a board), and back out to the eyes, then behind', () => {
+	let view = { behind: FOLLOW.near, first: true, magnify: 1 };
+	for ( let notch = 0; notch < 40; notch++ ) {
+		const closer = followZoom( view, -100 );
+		assert.ok( closer.first && closer.magnify >= view.magnify, 'in: more magnified' );
+		view = closer;
+	}
+	assert.ok( near( view.magnify, FOLLOW.magnify ), `no more than ${ FOLLOW.magnify }x (${ view.magnify })` );
+	for ( let notch = 0; notch < 40 && view.magnify > 1; notch++ ) {
+		view = followZoom( view, 100 );
+		assert.ok( view.first, 'out: still at the eyes while magnified' );
+	}
+	assert.equal( view.magnify, 1 );
+	view = followZoom( view, 100 );
+	assert.ok( ! view.first && view.magnify === 1, 'then out of the eyes' );
+	assert.equal( followZoom( { behind: FOLLOW.behind, first: false, magnify: 1 }, -100 ).magnify, 1, 'behind the walker nothing is magnified' );
 } );
 
 test( 'seated, the camera is at the eyes over the stool, or (V) behind and over the shoulder; both look at the table', () => {

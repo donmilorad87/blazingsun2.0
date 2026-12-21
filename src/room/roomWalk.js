@@ -200,7 +200,7 @@ export function stepGait( walker, wants, seconds ) {
 // seated, at the eyes over the stool (EYES: on an upright screen, which shows less to the sides, a little further
 // back and higher) or behind and over the right shoulder (OVER), where the whole seated figure and the table are seen.
 // The wheel moves the camera behind a walker between `near` and `far`; nearer than near it is at the eyes.
-export const FOLLOW = Object.freeze( { behind: 4.8, height: 2.75, pitch: -0.3, crouched: 0.6, near: 1.2, far: 9 } );
+export const FOLLOW = Object.freeze( { behind: 4.8, height: 2.75, pitch: -0.3, crouched: 0.6, near: 1.2, far: 9, magnify: 4 } );
 const WHEEL_FOLLOW = 0.0025; // per pixel of a wheel's turn: a notch (100 px) is about a quarter nearer or further
 const FIRST = Object.freeze( { forward: 0.12, crouched: 0.4 } );
 // Crawling, the camera comes down to a crawler's eyes (in a duct 0.8 m high) and close behind it.
@@ -236,24 +236,30 @@ export function walkerView( out, walker, yaw, firstPerson, eyes, behind = FOLLOW
 
 /**
  * The camera after a turn of the wheel while walking (deltaY in pixels, up = in): nearer or further behind, at the eyes
- * once nearer than FOLLOW.near, and from the eyes one notch out to just behind.
+ * once nearer than FOLLOW.near; at the eyes it magnifies the view (to FOLLOW.magnify times, to watch a board),
+ * and out again it comes back to 1x, then one notch more to just behind.
  *
- * @param {{behind: number, first: boolean}} view
+ * @param {{behind: number, first: boolean, magnify?: number}} view
  * @param {number} deltaY
- * @return {{behind: number, first: boolean}}
+ * @return {{behind: number, first: boolean, magnify: number}}
  */
 export function followZoom( view, deltaY ) {
 	if ( ! Number.isFinite( deltaY ) || deltaY === 0 ) {
 		return view;
 	}
+	const magnify = view.magnify ?? 1;
 	if ( view.first ) {
-		return deltaY > 0 ? { behind: FOLLOW.near, first: false } : view;
+		if ( deltaY < 0 || magnify > 1 ) { // at the eyes the wheel magnifies, and comes back to 1x before leaving them
+			const more = magnify * Math.exp( -deltaY * WHEEL_FOLLOW );
+			return { behind: FOLLOW.near, first: true, magnify: Math.min( FOLLOW.magnify, more < 1.001 ? 1 : more ) };
+		}
+		return { behind: FOLLOW.near, first: false, magnify: 1 };
 	}
 	const behind = view.behind * Math.exp( deltaY * WHEEL_FOLLOW );
 	if ( behind < FOLLOW.near * 0.999 ) {
-		return { behind: FOLLOW.near, first: view.behind <= FOLLOW.near * 1.001 };
+		return { behind: FOLLOW.near, first: view.behind <= FOLLOW.near * 1.001, magnify: 1 };
 	}
-	return { behind: Math.min( FOLLOW.far, behind ), first: false };
+	return { behind: Math.min( FOLLOW.far, behind ), first: false, magnify: 1 };
 }
 
 /**

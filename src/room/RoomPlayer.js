@@ -73,6 +73,7 @@ export class RoomPlayer {
 		// V: from one's own eyes or over one's shoulder. Until V is pressed, seated from the eyes and walking from behind.
 		this.chosenView = rememberedView();
 		this.behind = FOLLOW.behind; // how far behind the walker its camera is (the wheel), when not at the eyes
+		this.magnify = 1; // and how much the view from the eyes is magnified (the wheel, to watch a board up close)
 		this.people = new RoomPeople( id );
 		this.link = new RoomLink();
 		// The moves peer to peer; the hub carries them too where a channel is missing. ?relay: only through the TURN server.
@@ -295,6 +296,7 @@ export class RoomPlayer {
 		me.pace += ( ( walked > 0 ? 1 : 0 ) - me.pace ) * Math.min( 1, seconds * 10 );
 		// The camera stays behind the figure, looking where it looks.
 		walkerView( view.position, me, camera.yaw, this.firstPerson(), FIGURE_MESHES[ me.figure ].eyes, this.behind );
+		Object.assign( camera.zoom, { scale: this.firstPerson() ? this.magnify : 1, x: 0, y: 0 } ); // seated, the zoom is the betting table's (RoomGame)
 		// Behind the figure, but never behind a wall: as far as one walks from the figure towards there.
 		walk( BEHIND, me.x, me.z, view.position[ 0 ] - me.x, view.position[ 2 ] - me.z, CAMERA_RADIUS, WALLS );
 		view.position[ 0 ] = BEHIND[ 0 ];
@@ -330,18 +332,20 @@ export class RoomPlayer {
 
 	/** V: the other view, kept for the visit; seated, the camera goes there and the betting table is fitted into it. */
 	#turnView() {
+		this.magnify = 1;
 		this.#setView( ! this.firstPerson() );
 	}
 
-	/** The wheel while walking: the camera nearer or further behind, into the eyes at the end and out again. */
+	/** The wheel while walking: the camera nearer or further behind, into the eyes, magnified there, and out again. */
 	#wheel( event ) {
 		if ( this.me.seat ) {
 			return; // seated, the wheel zooms the betting table (RoomGame)
 		}
 		event.preventDefault();
 		const first = this.firstPerson();
-		const view = followZoom( { behind: this.behind, first }, event.deltaY * ( event.deltaMode === 1 ? WHEEL_LINE_PX : 1 ) );
+		const view = followZoom( { behind: this.behind, first, magnify: this.magnify }, event.deltaY * ( event.deltaMode === 1 ? WHEEL_LINE_PX : 1 ) );
 		this.behind = view.behind;
+		this.magnify = view.magnify;
 		if ( view.first !== first ) {
 			this.#setView( view.first );
 		}
