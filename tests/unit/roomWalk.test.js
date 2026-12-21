@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COLLIDERS, HALL, SEATS, TABLES, WALL, WALLS, isFree, roomIndexAt } from '../../src/room/roomData.js';
-import { JUMP, POSES, WALKER, jumpLift, nearestSeat, seatView, stepGait, stride, walk, walkerView, wrapAngle } from '../../src/room/roomWalk.js';
+import { FOLLOW, JUMP, POSES, WALKER, followZoom, jumpLift, nearestSeat, seatView, stepGait, stride, walk, walkerView, wrapAngle } from '../../src/room/roomWalk.js';
 
 const near = ( a, b, epsilon = 1e-9 ) => Math.abs( a - b ) < epsilon;
 
@@ -204,6 +204,28 @@ test( 'a walker is seen from behind and above, or (V) from its own eyes, lower w
 	assert.ok( out[ 1 ] < 1.4, 'crouched, the eyes are lower' );
 	walkerView( out, { ...me, lift: 0.4 }, 0, true, 1.7 );
 	assert.ok( near( out[ 1 ], 2.1 ), 'and they jump with it' );
+} );
+
+test( 'the wheel brings the camera closer to the walker, into its eyes at the end, and back out behind it', () => {
+	let view = { behind: FOLLOW.behind, first: false };
+	for ( let notch = 0; notch < 40 && ! view.first; notch++ ) {
+		const closer = followZoom( view, -100 );
+		assert.ok( closer.first || closer.behind < view.behind, 'each notch in comes closer' );
+		view = closer;
+	}
+	assert.ok( view.first, 'zoomed all the way in: first person' );
+	view = followZoom( view, 100 );
+	assert.ok( ! view.first && near( view.behind, FOLLOW.near ), `one notch out: just behind (${ view.behind })` );
+	for ( let notch = 0; notch < 60; notch++ ) {
+		view = followZoom( view, 100 );
+	}
+	assert.ok( near( view.behind, FOLLOW.far ), 'and no further than far' );
+	assert.deepEqual( followZoom( view, NaN ), view, 'a wheel without a number changes nothing' );
+	const me = { ...walker(), x: 0, z: 0 };
+	const [ close, far ] = [ [ 0, 0, 0 ], [ 0, 0, 0 ] ];
+	walkerView( close, me, 0, false, 1.7, FOLLOW.near );
+	walkerView( far, me, 0, false, 1.7, FOLLOW.far );
+	assert.ok( near( close[ 2 ], FOLLOW.near ) && near( far[ 2 ], FOLLOW.far ) && far[ 1 ] > close[ 1 ], `further back and higher: ${ close } ${ far }` );
 } );
 
 test( 'seated, the camera is at the eyes over the stool, or (V) behind and over the shoulder; both look at the table', () => {

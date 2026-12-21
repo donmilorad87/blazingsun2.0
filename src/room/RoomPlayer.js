@@ -11,9 +11,10 @@ import { FIGURES, FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { MoveThrottle, RoomLink } from './RoomLink.js';
 import { RoomMesh } from './RoomMesh.js';
 import { RoomPeople } from './RoomPeople.js';
-import { FOLLOW, JUMP, POSES, WALKER, nearestSeat, seatView, stepGait, stride, walk, walkerView, wrapAngle } from './roomWalk.js';
+import { FOLLOW, JUMP, POSES, WALKER, followZoom, nearestSeat, seatView, stepGait, stride, walk, walkerView, wrapAngle } from './roomWalk.js';
 
 const FIGURE_KEY = 'roulette-room-figure'; // localStorage: the figure chosen last
+const WHEEL_LINE_PX = 40; // a wheel that counts in lines: about this many pixels a line
 const VIEW_KEY = 'roulette-room-view'; // sessionStorage: first (person) or over (the shoulder), once V chose it
 const ENTRANCE = { x: 0, z: 13, spread: 3 }; // where one comes in: somewhere along the wall, not all on one spot
 const FRONT = 2.95; // a view's button puts one this far in front of its table's axis: within reach of a stool
@@ -69,6 +70,7 @@ export class RoomPlayer {
 		this.wants = { run: false, crouch: false, jump: false, moving: false }; // what the gait is asked, every frame
 		// V: from one's own eyes or over one's shoulder. Until V is pressed, seated from the eyes and walking from behind.
 		this.chosenView = rememberedView();
+		this.behind = FOLLOW.behind; // how far behind the walker its camera is (the wheel), when not at the eyes
 		this.people = new RoomPeople( id );
 		this.link = new RoomLink();
 		// The moves peer to peer; the hub carries them too where a channel is missing. ?relay: only through the TURN server.
@@ -284,7 +286,7 @@ export class RoomPlayer {
 		me.phase += walked * WALKER.cadence;
 		me.pace += ( ( walked > 0 ? 1 : 0 ) - me.pace ) * Math.min( 1, seconds * 10 );
 		// The camera stays behind the figure, looking where it looks.
-		walkerView( view.position, me, camera.yaw, this.firstPerson(), FIGURE_MESHES[ me.figure ].eyes );
+		walkerView( view.position, me, camera.yaw, this.firstPerson(), FIGURE_MESHES[ me.figure ].eyes, this.behind );
 		// Behind the figure, but never behind a wall: as far as one walks from the figure towards there.
 		walk( BEHIND, me.x, me.z, view.position[ 0 ] - me.x, view.position[ 2 ] - me.z, CAMERA_RADIUS, WALLS );
 		view.position[ 0 ] = BEHIND[ 0 ];
@@ -320,8 +322,27 @@ export class RoomPlayer {
 
 	/** V: the other view, kept for the visit; seated, the camera goes there and the betting table is fitted into it. */
 	#turnView() {
+		this.#setView( ! this.firstPerson() );
+	}
+
+	/** The wheel while walking: the camera nearer or further behind, into the eyes at the end and out again. */
+	#wheel( event ) {
+		if ( this.me.seat ) {
+			return; // seated, the wheel zooms the betting table (RoomGame)
+		}
+		event.preventDefault();
+		const first = this.firstPerson();
+		const view = followZoom( { behind: this.behind, first }, event.deltaY * ( event.deltaMode === 1 ? WHEEL_LINE_PX : 1 ) );
+		this.behind = view.behind;
+		if ( view.first !== first ) {
+			this.#setView( view.first );
+		}
+	}
+
+	/** The view from the eyes (first) or from behind, kept for the visit. */
+	#setView( first ) {
 		const { app, me } = this;
-		this.chosenView = ! this.firstPerson();
+		this.chosenView = first;
 		app.root.dataset.view = this.chosenView ? 'first' : 'over';
 		try {
 			sessionStorage.setItem( VIEW_KEY, app.root.dataset.view );
@@ -549,6 +570,7 @@ export class RoomPlayer {
 			}
 		}, { signal } );
 		parts.jump.addEventListener( 'click', () => this.jump(), { signal } );
+		this.app.canvas.addEventListener( 'wheel', ( event ) => this.#wheel( event ), { signal, passive: false } );
 		parts.crouch.addEventListener( 'click', () => this.#crouch( ! this.crouched ), { signal } );
 		// A key let go while the hall is not in focus is never heard as let go.
 		this.app.canvas.addEventListener( 'blur', () => Object.assign( this.held, { run: false, crouch: false, jump: false } ), { signal } );

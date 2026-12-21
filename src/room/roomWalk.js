@@ -193,7 +193,9 @@ export function stepGait( walker, wants, seconds ) {
 // The camera of a player: behind and above a walker (FOLLOW) or at its eyes (FIRST, a little forward of its middle);
 // seated, at the eyes over the stool (EYES: on an upright screen, which shows less to the sides, a little further
 // back and higher) or behind and over the right shoulder (OVER), where the whole seated figure and the table are seen.
-export const FOLLOW = Object.freeze( { behind: 4.8, height: 2.75, pitch: -0.3, crouched: 0.6 } );
+// The wheel moves the camera behind a walker between `near` and `far`; nearer than near it is at the eyes.
+export const FOLLOW = Object.freeze( { behind: 4.8, height: 2.75, pitch: -0.3, crouched: 0.6, near: 1.2, far: 9 } );
+const WHEEL_FOLLOW = 0.0025; // per pixel of a wheel's turn: a notch (100 px) is about a quarter nearer or further
 const FIRST = Object.freeze( { forward: 0.12, crouched: 0.4 } );
 const EYES = Object.freeze( { wide: { height: 1.9, forward: 0.12, pitch: -0.72 }, upright: { height: 2.3, forward: -0.18, pitch: -0.68 } } );
 // Over the shoulder: not much higher than the head, so that the shoulder is seen beside the betting table and not
@@ -209,14 +211,38 @@ const OVER = Object.freeze( { behind: 0.75, side: 0.6, height: 2.05, pitch: -0.5
  * @param {number} yaw
  * @param {boolean} firstPerson
  * @param {number} eyes the eyes' height of the walker's figure, standing
+ * @param {number} behind how far behind it the camera is when not at the eyes
  */
-export function walkerView( out, walker, yaw, firstPerson, eyes ) {
+export function walkerView( out, walker, yaw, firstPerson, eyes, behind = FOLLOW.behind ) {
 	const [ sin, cos ] = [ Math.sin( yaw ), Math.cos( yaw ) ];
-	const ahead = firstPerson ? FIRST.forward : -FOLLOW.behind;
+	const ahead = firstPerson ? FIRST.forward : -behind;
 	out[ 0 ] = walker.x + sin * ahead;
-	out[ 1 ] = firstPerson ? eyes + walker.lift - walker.crouch * FIRST.crouched : FOLLOW.height - walker.crouch * FOLLOW.crouched;
+	// From behind, the further back the higher: as high as FOLLOW.height at the usual distance.
+	out[ 1 ] = firstPerson ? eyes + walker.lift - walker.crouch * FIRST.crouched : eyes + ( FOLLOW.height - eyes ) * behind / FOLLOW.behind - walker.crouch * FOLLOW.crouched;
 	out[ 2 ] = walker.z - cos * ahead;
 	return out;
+}
+
+/**
+ * The camera after a turn of the wheel while walking (deltaY in pixels, up = in): nearer or further behind, at the eyes
+ * once nearer than FOLLOW.near, and from the eyes one notch out to just behind.
+ *
+ * @param {{behind: number, first: boolean}} view
+ * @param {number} deltaY
+ * @return {{behind: number, first: boolean}}
+ */
+export function followZoom( view, deltaY ) {
+	if ( ! Number.isFinite( deltaY ) || deltaY === 0 ) {
+		return view;
+	}
+	if ( view.first ) {
+		return deltaY > 0 ? { behind: FOLLOW.near, first: false } : view;
+	}
+	const behind = view.behind * Math.exp( deltaY * WHEEL_FOLLOW );
+	if ( behind < FOLLOW.near * 0.999 ) {
+		return { behind: FOLLOW.near, first: view.behind <= FOLLOW.near * 1.001 };
+	}
+	return { behind: Math.min( FOLLOW.far, behind ), first: false };
 }
 
 /**
