@@ -7,6 +7,7 @@ import { FOOTPRINT } from './roomProps.js';
 const [ EAST, WEST, SOUTH ] = [ -Math.PI / 2, Math.PI / 2, Math.PI ]; // the front towards the room from that wall (north: 0)
 const SLOT_GAP = 1.1; // between the middles of two slot machines in a bank
 const PILASTER = 0.13; // a slot machine stands this far off its wall, clear of the pilasters
+const LOUNGE = FOOTPRINT.coffeeTable.z + 0.3 + FOOTPRINT.sofa.z; // from a coffee table's middle to its sofas'
 
 /** A bank of slot machines along a wall at x (their backs to it), their middles from z on, so many. */
 const slotBank = ( x, yaw, fromZ, count ) => Array.from( { length: count }, ( _, index ) => [ 'slotMachine', x, fromZ + index * SLOT_GAP, yaw ] );
@@ -39,24 +40,32 @@ export const FURNITURE = Object.freeze( {
 		[ 'tombolaDrum', 0, -48.5, SOUTH ],
 		[ 'numberBoard', 0, -56 + WALL.half + FOOTPRINT.numberBoard.z, SOUTH ],
 		[ 'snakePlant', -21.35, -41.3, WEST ], [ 'snakePlant', -21.35, -30.7, WEST ], [ 'topiary', -3.2, -54.5, 0 ], [ 'topiary', 3.2, -54.5, 0 ],
-		...besideDoor( doorOf( 'roulette', 'tombola' ), -1 ), ...besideDoor( doorOf( 'tombola', 'sports' ), -1 ),
+		...besideDoor( doorOf( 'roulette', 'tombola' ), -1 ), ...besideDoor( doorOf( 'tombola', 'lobby' ), -1 ),
 		...corners( -22, 22, -56, -16 ),
 	],
-	// 8 large screens on the north and east walls, two rows of high tables with bar stools, plants at the counter's ends.
+	// 8 large screens on the south and east walls (between the pilasters), the counter on the east wall opposite the
+	// card room's door, low tables with chairs in the room's four quarters, the way from both doors to the counter free.
 	sports: [
-		...[ 25.07, 31.02, 36.98, 42.93 ].map( ( x ) => [ 'tv', x, -56 + WALL.half + FOOTPRINT.tv.z, SOUTH ] ), // between the pilasters
-		...[ -53.12, -47.56, -42, -36.44 ].map( ( z ) => [ 'tv', 46 - WALL.half - FOOTPRINT.tv.z, z, EAST ] ),
-		...[ [ 32, -48 ], [ 40, -48 ], [ 32, -40 ], [ 40, -40 ], [ 30, -32.6 ], [ 34, -32.6 ], [ 38, -32.6 ], [ 42, -32.6 ] ].map( ( [ x, z ] ) => [ 'highTable', x, z, 0 ] ),
-		[ 'snakePlant', 31.6, -29.35, 0 ], [ 'snakePlant', 40.4, -29.35, 0 ],
-		...besideDoor( doorOf( 'tombola', 'sports' ), 1 ),
-		...corners( 22, 46, -56, -28 ),
+		...[ 25.07, 31.02, 36.98, 42.93 ].map( ( x ) => [ 'tv', x, 46 - WALL.half - FOOTPRINT.tv.z, 0 ] ),
+		...[ 10.31, 15.79, 32.21, 37.69 ].map( ( z ) => [ 'tv', 46 - WALL.half - FOOTPRINT.tv.z, z, EAST ] ),
+		...[ 28, 40 ].flatMap( ( x ) => [ 9, 15, 37.5, 42.5 ].map( ( z ) => [ 'loungeTable', x, z, 0 ] ) ),
+		[ 'snakePlant', 45.39, 19.9, EAST ], [ 'snakePlant', 45.39, 28.1, EAST ],
+		...besideDoor( doorOf( 'lobby', 'sports' ), 1 ), ...besideDoor( doorOf( 'cards', 'sports' ), 1 ),
+		...corners( 22, 46, 2, 46 ),
 	],
 	// 3 blackjack, 3 poker and a craps table, each under its ring of the ceiling; plants by the walls.
 	cards: [
 		...CARD_TABLES.map( ( { kind, x, z } ) => [ `${ kind }Table`, x, z, 0 ] ),
-		[ 'monstera', 16.5, 38.5, 0 ], [ 'snakePlant', -3.2, 45.4, 0 ], [ 'snakePlant', 3.2, 45.4, 0 ], [ 'topiary', -21.45, 31, 0 ], [ 'topiary', 21.45, 31, 0 ],
-		...besideDoor( doorOf( 'roulette', 'cards' ), 1 ),
+		[ 'monstera', 16.5, 38.5, 0 ], [ 'snakePlant', -3.2, 45.4, 0 ], [ 'snakePlant', 3.2, 45.4, 0 ], [ 'topiary', -21.45, 31, 0 ],
+		...besideDoor( doorOf( 'roulette', 'cards' ), 1 ), ...besideDoor( doorOf( 'cards', 'sports' ), -1 ),
 		...corners( -22, 22, 16, 46 ),
+	],
+	// No counter and no game: six seating groups (two sofas facing over a coffee table) either side of the aisle that
+	// runs down the lobby from the sports room's door, under its chandeliers; palms by the doors and in the corners.
+	lobby: [
+		...[ 28, 40 ].flatMap( ( x ) => [ -50, -31, -13 ].flatMap( ( z ) => [ [ 'coffeeTable', x, z, 0 ], [ 'sofa', x, z + LOUNGE, 0 ], [ 'sofa', x, z - LOUNGE, SOUTH ] ] ) ),
+		...besideDoor( doorOf( 'tombola', 'lobby' ), 1 ), ...besideDoor( doorOf( 'lobby', 'sports' ), -1 ),
+		...corners( 22, 46, -56, 2 ),
 	],
 } );
 

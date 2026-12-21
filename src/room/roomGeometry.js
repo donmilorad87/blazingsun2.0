@@ -15,12 +15,12 @@ export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, pic
  * strip only, the chips the seats' terminals stack (roomChips.js): [x, y, a chip's square, chips in a row]. The
  * column left of the layouts (x 0 to 512, all strips) holds the props' pictures (roomProps.js PROP_PICTURES); under the
  * second strip's sign, the stars of the ceilings' recesses; right of the first layout, the faces of the ceilings' steps
- * (a column of 40 pixels for each room: gold lip, mahogany, its light at the top; roomRooms.js).
+ * (a column for each room: gold lip, mahogany, its light at the top; roomRooms.js).
  */
 export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 836, 512 ], sign: [ 1536, 0, 512, 128 ], chips: [ 1536, 128, 96, 5 ], stars: [ 1536, 640, 512, 384 ], steps: [ 1352, 0, 160, 256 ] } );
 
-/** The light along the steps of each room's ceiling (by ROOMS' order): gold, emerald, sapphire, ruby. */
-export const COVES = Object.freeze( [ [ 1, 0.78, 0.36 ], [ 0.25, 1, 0.55 ], [ 0.3, 0.55, 1 ], [ 1, 0.22, 0.3 ] ] );
+/** The light along the steps of each room's ceiling (by ROOMS' order): gold, emerald, sapphire, ruby, champagne. */
+export const COVES = Object.freeze( [ [ 1, 0.78, 0.36 ], [ 0.25, 1, 0.55 ], [ 0.3, 0.55, 1 ], [ 1, 0.22, 0.3 ], [ 1, 0.9, 0.7 ] ] );
 
 const HALF_SIDE =Math.PI / SEATS_PER_TABLE; // from the middle of a side of the octagon to its corner
 const NO_PICTURE = [ -1, -1 ];

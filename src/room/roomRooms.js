@@ -49,12 +49,12 @@ export const CEILINGS = Object.freeze( [
 		[ [ -22, 22, -56, -36 ], [ 0, -46.5 ], [ 15, 8 ], 2, 4 ],
 		[ [ -22, -7.4, -36, -16 ], [ -14.7, -26 ], [ 5.6, 8 ], 2.4, 2 ], [ [ -7.4, 7.4, -36, -16 ], [ 0, -26 ], [ 5.6, 8 ], 2.4, 2 ], [ [ 7.4, 22, -36, -16 ], [ 14.7, -26 ], [ 5.6, 8 ], 2.4, 2 ],
 	],
-	// Sports: long bands stepping along the screens of the north wall.
-	[
-		[ [ 22, 46, -56, -46 ], [ 34, -51 ], [ 10.6, 3.6 ], 6, 3 ], [ [ 22, 46, -46, -37 ], [ 34, -41.5 ], [ 10.6, 3.2 ], 6, 3 ], [ [ 22, 46, -37, -28 ], [ 34, -32.5 ], [ 10.6, 3.2 ], 6, 3 ],
-	],
+	// Sports: long bands stepping across the room, towards the screens of the south wall.
+	[ [ 2, 13 ], [ 13, 24 ], [ 24, 35 ], [ 35, 46 ] ].map( ( [ minZ, maxZ ] ) => [ [ 22, 46, minZ, maxZ ], [ 34, ( minZ + maxZ ) / 2 ], [ 10.6, 3.9 ], 6, 3 ] ),
 	// Cards: a ring over every table (CARD_TABLES lie in the middles of these cells).
 	[ [ -22, -11 ], [ -11, 0 ], [ 0, 11 ], [ 11, 22 ] ].flatMap( ( [ minX, maxX ] ) => [ [ 16, 31 ], [ 31, 46 ] ].map( ( [ minZ, maxZ ] ) => [ [ minX, maxX, minZ, maxZ ], [ ( minX + maxX ) / 2, ( minZ + maxZ ) / 2 ], [ 4.6, 4.6 ], 2, 3 ] ) ),
+	// Lobby: a row of grand squared coffers in four tiers down its length, a chandelier in each.
+	[ -56, -44.4, -32.8, -21.2, -9.6 ].map( ( minZ ) => [ [ 22, 46, minZ, minZ + 11.6 ], [ 34, minZ + 5.8 ], [ 9.6, 4.6 ], 4, 4 ] ),
 ].map( ( coffers ) => Object.freeze( coffers.map( ( [ cell, centre, radii, power, steps ] ) => Object.freeze( { cell, centre, radii, power, steps } ) ) ) ) );
 
 /**
@@ -64,8 +64,9 @@ export const CEILINGS = Object.freeze( [
 export const ROOM_LAMPS = Object.freeze( [
 	[ -8, -6, 8, -6, -8, 6, 8, 6 ],
 	[ -11, -26, 11, -26, -8, -46, 8, -46 ],
-	[ 28, -36, 40, -36, 28, -49, 40, -49 ],
+	[ 28, 13, 40, 13, 28, 35, 40, 35 ],
 	[ -11, 23.5, 11, 23.5, -11, 38.5, 11, 38.5 ],
+	[ 34, -47, 34, -33, 34, -19, 34, -5 ],
 ] );
 
 /** A point of an oval: its corner `at` of ROUND, so far out (1 its rim). */
@@ -145,6 +146,14 @@ function coffer( mesh, spec, height, steps ) {
 	const uv = ( [ x, z ] ) => [ ( sx + sw * ( 0.5 + ( x - spec.centre[ 0 ] ) / span * 0.47 ) ) / ATLAS.size, ( sy + sh * ( 0.5 + ( z - spec.centre[ 1 ] ) / span * 0.47 ) ) / ATLAS.size ];
 	polygon( mesh, points.map( ( [ x, z ] ) => [ x, height, z ] ), STARS, points.map( uv ) );
 }
+
+/** Where a room's chandeliers hang: over the card tables, and in the middle of every coffer of the lobby. */
+const chandeliersOf = ( room ) => {
+	if ( room.key === 'cards' ) {
+		return CARD_TABLES.map( ( { x, z } ) => [ x, z ] );
+	}
+	return room.key === 'lobby' ? CEILINGS[ room.index ].map( ( { centre } ) => centre ) : [];
+};
 
 /** A chandelier hanging from a recess: a gold rod, a gold ring with lights round it, a cluster of light in its middle. */
 function chandelier( mesh, [ x, z ], height ) {
@@ -344,7 +353,7 @@ function bigScreen( mesh ) {
 }
 
 /**
- * A room: its carpet, walls with doors, the tiered ceiling, the chandeliers of the card room, its counter and workers.
+ * A room: its carpet, walls with doors, the tiered ceiling, the chandeliers of the card room and the lobby, its counter and workers.
  *
  * @param {Object} room one of ROOMS
  */
@@ -357,9 +366,7 @@ export function roomMesh( room ) {
 		coffer( mesh, spec, height, steps );
 	}
 	walls( mesh, room, height - CEILING_DROP );
-	if ( room.key === 'cards' ) {
-		CARD_TABLES.forEach( ( { x, z } ) => chandelier( mesh, [ x, z ], height ) );
-	}
+	chandeliersOf( room ).forEach( ( at ) => chandelier( mesh, at, height ) );
 	for ( const spec of COUNTERS.filter( ( { room: key } ) => key === room.key ) ) {
 		add( mesh, counter( spec.length ), spec.yaw, [ spec.x, 0, spec.z ] );
 		workersOf( spec ).forEach( ( person ) => worker( mesh, person ) );
@@ -392,7 +399,7 @@ export const ROOM_LIGHTS = Object.freeze( ROOMS.map( ( room ) => {
 	const lamp = ( x, y, z ) => Object.freeze( { x, y, z, power: 1, casts: true } );
 	const lamps = [
 		...( room.index === 0 ? TABLES.map( ( { x, z } ) => lamp( x, TABLE.signY, z ) ) : [] ),
-		...( room.key === 'cards' ? CARD_TABLES.map( ( { x, z } ) => lamp( x, room.height - 1.9, z ) ) : [] ),
+		...chandeliersOf( room ).map( ( [ x, z ] ) => lamp( x, room.height - 1.9, z ) ),
 	];
 	const coves = CEILINGS[ room.index ].map( ( { centre: [ x, z ] } ) => Object.freeze( { x, y: room.height - CEILING_DROP, z, power: 0.7, casts: lamps.length === 0 } ) );
 	return Object.freeze( [ ...lamps, ...coves, ...sconceLights( room ) ] );

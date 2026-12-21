@@ -33,23 +33,27 @@ server checks every request against its own time. Numbers are strings (`"0"` and
 
 ## The rooms
 
-The hall is the first of four rooms (`src/room/roomData.js` `ROOMS`, `RoomHall::ROOMS`; metres, x right, z towards
+The hall is the first of five rooms (`src/room/roomData.js` `ROOMS`, `RoomHall::ROOMS`; metres, x right, z towards
 the viewer, all 6.5 m high, ceilings in tiers down to 5.3 m). Models only: nothing is played outside the roulette room yet.
 
 | key | name | x | z | doors (3 m × 2.8 m, mahogany frames) | counter |
 |---|---|---|---|---|---|
 | `roulette` | Roulette Room | −22 … 22 | −16 … 16 | z = −16 at x = 0 → tombola; z = 16 at x = 0 → cards | east wall, 5 m, 1 man |
-| `tombola` | Tombola & Computers | −22 … 22 | −56 … −16 | x = 22 at z = −42 → sports | west wall, 9 m, 3 women |
-| `sports` | Sports Betting | 22 … 46 | −56 … −28 | | south wall, 7 m, 2 women |
-| `cards` | Card Games | −22 … 22 | 16 … 46 | | north wall, 5 m, 1 man |
+| `tombola` | Tombola & Computers | −22 … 22 | −56 … −16 | x = 22 at z = −42 → lobby | west wall, 9 m, 3 women |
+| `sports` | Sports Betting | 22 … 46 | 2 … 46 | z = 2 at x = 34 → lobby; x = 22 at z = 31 → cards | east wall (opposite the card room's door), 7 m, 2 women |
+| `cards` | Card Games | −22 … 22 | 16 … 46 | x = 22 at z = 31 → sports | north wall, 5 m, 1 man |
+| `lobby` | Lobby | 22 … 46 | −56 … 2 | x = 22 at z = −42 → tombola; z = 2 at x = 34 → sports | none (sofas, chandeliers) |
 
-The server takes a position on the floor of any room (the rectangles, their lines included) and refuses one between
-them; the walls, the doors and the counters are the page's colliders (`COLLIDERS`: circles and boxes), so a figure
+The doors make a ring: roulette → tombola → lobby → sports → cards → roulette. The roulette room's east wall touches
+the lobby and the sports room but has no door. Entering the sports room from the card room one faces east, so the
+lobby's door (the lobby lies north of it, beside the tombola room) is on the left, not on the right.
+
+The server takes a position on the floor of any room (the rectangles, their lines included) and refuses one off them; the walls, the doors and the counters are the page's colliders (`COLLIDERS`: circles and boxes), so a figure
 goes from room to room only through a door. `state.hall.rooms` lists the rectangles as `[min x, max x, min z, max z]`.
 The page draws a room only when the camera is in it or sees it through a door (`roomsSeen`), each room's static
 shapes merged into one mesh: one draw call per material per room. The furniture (`src/room/roomFurniture.js`
 `FURNITURE`, built by `roomProps.js`): 25 slot machines in the roulette room; 30 computer desks, the tombola drum and
-its number board in the tombola room; 8 televisions and 4 high tables in sports; 3 blackjack, 3 poker and a craps
+its number board in the tombola room; 8 televisions and 8 low tables with four chairs each in sports; six seating groups (two sofas over a coffee table) under five chandeliers in the lobby; 3 blackjack, 3 poker and a craps
 table in cards; palms by the doors and in the corners, smaller plants by the walls. Every piece on the floor is a box
 of its `FOOTPRINT` in `FLOOR`, the colliders a walker goes round.
 

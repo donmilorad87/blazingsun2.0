@@ -138,6 +138,7 @@ test( 'every room has real lights where its lamps are drawn, and the ones that t
 	const casting = ( key ) => ROOM_LIGHTS[ ROOMS.findIndex( ( room ) => room.key === key ) ].filter( ( { casts } ) => casts );
 	assert.deepEqual( casting( 'roulette' ).map( ( { x, y, z } ) => [ x, y, z ] ), TABLES.map( ( { x, z } ) => [ x, TABLE.signY, z ] ), 'the signs over the tables' );
 	assert.deepEqual( casting( 'cards' ).map( ( { x, z } ) => [ x, z ] ), CARD_TABLES.map( ( { x, z } ) => [ x, z ] ), 'the chandeliers' );
+	assert.ok( casting( 'lobby' ).length >= 4 && casting( 'lobby' ).every( ( { y } ) => y < ROOMS[ 4 ].height - CEILING_DROP ), 'the lobby\'s chandeliers' );
 	assert.ok( casting( 'tombola' ).every( ( { y } ) => y === ROOMS[ 1 ].height - CEILING_DROP ), 'the coves of the ceiling' );
 } );
 

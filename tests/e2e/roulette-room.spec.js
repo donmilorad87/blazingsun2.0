@@ -56,7 +56,7 @@ test( 'the hall opens, draws its picture and is used with the keyboard and the m
 	expect( colours, 'different colours in the picture' ).toBeGreaterThan( 20 );
 	// The views: the whole hall, the four tables in the contract's order and the other rooms; the keyboard reaches and presses them.
 	const views = page.getByRole( 'navigation', { name: 'Views of the hall' } ).getByRole( 'button' );
-	await expect( views ).toHaveText( [ 'Whole hall', 'French', 'American', 'Triple Zero', 'Mini', 'Tombola', 'Sports', 'Cards' ] );
+	await expect( views ).toHaveText( [ 'Whole hall', 'French', 'American', 'Triple Zero', 'Mini', 'Tombola', 'Sports', 'Cards', 'Lobby' ] );
 	// A visitor looks round; walking the hall as a figure needs the account, and nothing of it is asked of the server.
 	await expect( page.getByRole( 'link', { name: 'Log in' } ) ).toHaveAttribute( 'href', '/login/?next=/games/roulette-room/' );
 	await expect( page.locator( '[data-room-figure], [data-room-sit], [data-room-stick]' ) ).toHaveCount( 0 );
@@ -184,7 +184,7 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	const { me } = await ( await ana.page.request.get( '/api/roulette-room/state' ) ).json();
 	expect( me.credits ).toBeGreaterThan( 0 );
 	await expect( ana.page.locator( '[data-room-credits]' ) ).toHaveText( String( me.credits ) );
-	await expect( bob.page.getByRole( 'navigation', { name: 'Go to' } ).getByRole( 'button' ) ).toHaveText( [ 'Whole hall', 'French', 'American', 'Triple Zero', 'Mini', 'Tombola', 'Sports', 'Cards' ] );
+	await expect( bob.page.getByRole( 'navigation', { name: 'Go to' } ).getByRole( 'button' ) ).toHaveText( [ 'Whole hall', 'French', 'American', 'Triple Zero', 'Mini', 'Tombola', 'Sports', 'Cards', 'Lobby' ] );
 
 	// Ana wears the woman's figure (remembered for the next visit) and walks: Bob sees her further into the hall.
 	await expect( ana.page.getByRole( 'radio', { name: 'Man', exact: true } ) ).toBeChecked();
@@ -247,7 +247,7 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 
 	// Ana goes into the other rooms with their buttons; the server takes her position in each (she tells it at least
 	// every 5 s), and the picture of each room is kept.
-	for ( const [ room, x, z ] of [ [ 'Tombola', 0, -19 ], [ 'Sports', 25, -42 ], [ 'Cards', 0, 19 ] ] ) {
+	for ( const [ room, x, z ] of [ [ 'Tombola', 0, -19 ], [ 'Sports', 25, 31 ], [ 'Cards', 0, 19 ], [ 'Lobby', 34, -1 ] ] ) {
 		const there = ( response ) => {
 			const sent = response.url().endsWith( '/api/roulette-room/move' ) ? response.request().postDataJSON() : null;
 			return sent !== null && Math.hypot( sent.x - x, sent.z - z ) < 0.5;

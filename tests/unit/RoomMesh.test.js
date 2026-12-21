@@ -16,7 +16,7 @@ test( 'a move goes over a channel and comes back as it was sent, rounded to the 
 
 test( 'a peer\'s move is kept inside the rooms and its direction within a turn', () => {
 	assert.deepEqual( decodeMove( '["m",1,999,-999,99,0,0]' ), { seq: 1, x: 46, z: -56, dir: 3.15, figure: 'male', pose: 'stand' } );
-	assert.deepEqual( decodeMove( '["m",2,30,0,0,0,0]' ), { seq: 2, x: 22, z: 0, dir: 0, figure: 'male', pose: 'stand' }, 'between the rooms: the nearest' );
+	assert.deepEqual( decodeMove( '["m",2,30,60,0,0,0]' ), { seq: 2, x: 30, z: 46, dir: 0, figure: 'male', pose: 'stand' }, 'off the rooms: the nearest point of them' );
 } );
 
 test( 'anything that is not a move is refused', () => {

@@ -45,10 +45,10 @@ final readonly class RoomHall
 
     /**
      * The floor of the casino in metres, as src/room/roomData.js (ROOMS) draws it: the rooms as rectangles [min x,
-     * max x, min z, max z] (roulette, tombola, sports, cards). A position is on the floor of one of them; the walls
+     * max x, min z, max z] (roulette, tombola, sports, cards, lobby). A position is on the floor of one of them; the walls
      * between them and their doors are the page's (it walks only through the doors).
      */
-    public const array ROOMS = [[-22.0, 22.0, -16.0, 16.0], [-22.0, 22.0, -56.0, -16.0], [22.0, 46.0, -56.0, -28.0], [-22.0, 22.0, 16.0, 46.0]];
+    public const array ROOMS = [[-22.0, 22.0, -16.0, 16.0], [-22.0, 22.0, -56.0, -16.0], [22.0, 46.0, 2.0, 46.0], [-22.0, 22.0, 16.0, 46.0], [22.0, 46.0, -56.0, 2.0]];
     /** The rectangle round all of them. */
     public const float MIN_X = -22.0;
     public const float MAX_X = 46.0;

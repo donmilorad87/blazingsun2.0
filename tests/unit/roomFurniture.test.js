@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOORS, ENTRIES, ROOMS, SEATS, isFree, roomIndexAt } from '../../src/room/roomData.js';
+import { COUNTERS, DOORS, ENTRIES, ROOMS, SEATS, isFree, roomIndexAt } from '../../src/room/roomData.js';
 import { FLOOR, FURNITURE } from '../../src/room/roomFurniture.js';
 import { FOOTPRINT, PROPS } from '../../src/room/roomProps.js';
 import { WALKER, walk } from '../../src/room/roomWalk.js';
@@ -14,7 +14,10 @@ test( 'each room has the furniture of the contract', () => {
 	assert.equal( count( 'tombola', 'tombolaDrum' ), 1 );
 	assert.equal( count( 'tombola', 'numberBoard' ), 1 );
 	assert.equal( count( 'sports', 'tv' ), 8 );
-	assert.ok( count( 'sports', 'highTable' ) >= 2 );
+	assert.ok( count( 'sports', 'loungeTable' ) >= 6, 'low tables with chairs' );
+	assert.equal( count( 'sports', 'highTable' ), 0, 'no high tables and bar stools' );
+	assert.ok( count( 'lobby', 'sofa' ) >= 6, 'the lobby has sofas to sit on' );
+	assert.ok( count( 'lobby', 'coffeeTable' ) >= 3 );
 	assert.deepEqual( [ 'blackjackTable', 'pokerTable', 'crapsTable' ].map( ( kind ) => count( 'cards', kind ) ), [ 3, 3, 1 ] );
 	for ( const room of ROOMS ) {
 		assert.ok( count( room.key, 'pottedPalm' ) >= 4, `${ room.key }: palms in the corners and by the doors` );
@@ -48,9 +51,20 @@ test( 'every piece stands in its room, apart from the others, and leaves the doo
 	}
 } );
 
-test( 'one walks from the roulette room through every room and back round the furniture', () => {
-	// The way of a visitor: to the tombola's drum, on into sports, back, and into the card room's counter.
-	const legs = [ [ 0, 13 ], [ 0, -14 ], [ 0, -18 ], [ 0, -40 ], [ 20, -42 ], [ 26, -42 ], [ 30, -36 ], [ 26, -42 ], [ 0, -40 ], [ 0, -18 ], [ 0, 14 ], [ 0, 18 ], [ 0, 42 ] ];
+test( 'the sports room: its counter faces the door from the card room, its door to the lobby is in its north wall', () => {
+	const fromCards = DOORS.find( ( { between } ) => between.join() === 'cards,sports' );
+	const toLobby = DOORS.find( ( { between } ) => between.join() === 'lobby,sports' );
+	assert.deepEqual( [ fromCards.along, fromCards.at ], [ 'z', 22 ] );
+	assert.deepEqual( [ toLobby.along, toLobby.at ], [ 'x', 2 ] );
+	const counter = COUNTERS.find( ( { room } ) => room === 'sports' );
+	assert.ok( counter.x > 43 && Math.abs( counter.yaw + Math.PI / 2 ) < 1e-9, 'against the east wall, opposite the card room door, looking west' );
+	assert.ok( counter.z > 2 + 8 && counter.z < 46 - 8 );
+} );
+
+test( 'one walks round the ring of rooms and back round the furniture', () => {
+	// The way of a visitor: past the tombola's computers into the lobby, down it into sports, on into the card room
+	// and back into the roulette room.
+	const legs = [ [ 0, 13 ], [ 0, -14 ], [ 0, -18 ], [ 0, -40 ], [ 20, -42 ], [ 26, -42 ], [ 34, -36 ], [ 34, -1 ], [ 34, 4 ], [ 34, 24 ], [ 24, 31 ], [ 14, 31 ], [ 0, 31 ], [ 0, 18 ], [ 0, 14 ], [ 0, 0 ] ];
 	const at = [ ...legs[ 0 ] ];
 	for ( const [ x, z ] of legs.slice( 1 ) ) {
 		for ( let step = 0; step < 400 && Math.hypot( x - at[ 0 ], z - at[ 1 ] ) > 0.05; step++ ) {

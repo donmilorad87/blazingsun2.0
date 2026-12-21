@@ -89,7 +89,7 @@ test( 'the props are rich: wood with brass on every one, glass on the tombola dr
 	}
 } );
 
-test( 'the tables have their chairs: blackjack 7, poker 9, the high table 2 stools', () => {
+test( 'the tables have their chairs: blackjack 7, poker 9, the lounge table 4; a sofa seats three', () => {
 	const seats = ( name ) => vertices( PROPS[ name ]() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.6 );
 	const count = ( name, perChair ) => seats( name ).length / perChair;
 	const one = vertices( PROPS.computerDesk() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.6 ).length;
@@ -97,8 +97,11 @@ test( 'the tables have their chairs: blackjack 7, poker 9, the high table 2 stoo
 	assert.equal( count( 'pokerTable', one ), 9 );
 	const tray = vertices( PROPS.pokerTable() ).filter( ( point ) => point.kind === KIND.brass && point.y > 0.86 && Math.abs( point.x ) < 0.5 && Math.abs( point.z ) < 0.58 ); // inside the rail
 	assert.ok( tray.length > 0 && tray.every( ( point ) => point.z > 0.3 ), 'the dealer\'s chip tray lies on the felt at +z, the dealer\'s side' );
-	const stool = vertices( PROPS.highTable() ).filter( ( point ) => point.kind === KIND.leather ).length;
-	assert.ok( stool > 0 && stool % 2 === 0, 'two leather stool seats' );
+	assert.equal( count( 'loungeTable', one ), 4 );
+	assert.ok( Math.max( ...vertices( PROPS.loungeTable() ).filter( ( point ) => point.kind === KIND.wood && Math.hypot( point.x, point.z ) < 0.47 ).map( ( point ) => point.y ) ) < 0.8, 'a low table, not a high one' );
+	const cushions = vertices( PROPS.sofa() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.5 && point.z < 0 );
+	assert.equal( new Set( cushions.map( ( point ) => Math.round( point.x * 2 ) ) ).size >= 3, true, 'three seat cushions in front' );
+	assert.ok( Math.max( ...vertices( PROPS.coffeeTable() ).map( ( point ) => point.y ) ) < 0.5, 'a coffee table is low' );
 } );
 
 test( 'the pictures of the props have their own place in the atlas, apart from the tables\' pictures', () => {

@@ -202,10 +202,21 @@ vec3 cardsCarpet(vec2 at, float sharp) {
 	vec3 colour = mix(vec3(0.15, 0.035, 0.19), vec3(0.03, 0.02, 0.035), other);
 	return mix(colour, GOLD, mark(shape, sharp * 3.5));
 }
+// The lobby's: art deco fans in rows, each shifted by half, in deep teal on black, ringed in gold.
+vec3 lobbyCarpet(vec2 at, float sharp) {
+	vec2 cell = at / vec2(1.4, 0.7);
+	cell.x += 0.5 * mod(floor(cell.y), 2.0);
+	vec2 point = (fract(cell) - vec2(0.5, 0.0)) * vec2(1.4, 0.7);
+	float reach = length(point);
+	float fan = mark(0.7 - reach, sharp);
+	float rings = max(max(mark(0.03 - abs(reach - 0.66), sharp), mark(0.02 - abs(reach - 0.45), sharp)), mark(0.02 - abs(reach - 0.24), sharp));
+	vec3 colour = mix(vec3(0.03, 0.025, 0.03), mix(vec3(0.02, 0.11, 0.12), vec3(0.04, 0.17, 0.17), reach / 0.7), fan);
+	return mix(colour, GOLD, rings * fan);
+}
 // The room's own carpet, with a weave seen close by.
 vec3 carpet(vec2 at, float far) {
 	float sharp = 0.012 + far * 0.004;
-	vec3 colour = uStyle < 0.5 ? rouletteCarpet(at, sharp) : (uStyle < 1.5 ? tombolaCarpet(at, sharp) : (uStyle < 2.5 ? sportsCarpet(at, sharp) : cardsCarpet(at, sharp)));
+	vec3 colour = uStyle < 0.5 ? rouletteCarpet(at, sharp) : (uStyle < 1.5 ? tombolaCarpet(at, sharp) : (uStyle < 2.5 ? sportsCarpet(at, sharp) : (uStyle < 3.5 ? cardsCarpet(at, sharp) : lobbyCarpet(at, sharp))));
 	return colour * (0.82 + 0.36 * noise(at * 90.0) * exp(-far * 0.15));
 }
 #endif

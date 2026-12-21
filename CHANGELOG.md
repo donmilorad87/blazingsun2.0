@@ -4,7 +4,10 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Added
+- Roulette Room: a Lobby, with its own carpet of gold-ringed art deco fans on teal and black, a ceiling of five grand coffers in four tiers with champagne light, five gold chandeliers, six seating groups of leather sofas round coffee tables and palms; it has its own view button.
 ### Changed
+- Roulette Room: the rooms form a ring of doors: roulette, tombola, lobby, sports betting, cards and back to roulette. The sports betting room moved beside the card room; its counter stands opposite the card room's door and its high tables with bar stools became low tables with four chairs each.
 - Roulette Room, card room: the poker tables are for any poker, not Texas Hold'em: nine numbered places at the chairs, the dealer's place and chip tray. The carpet's card suits are sharp, on aubergine and black instead of the roulette room's red.
 - Roulette Room: bunny hops: Space held jumps again at each landing, and a press just before landing is kept.
 - Roulette Room: walking, the mouse wheel brings the camera nearer or further behind the figure; all the way in it looks from the figure's eyes, and out again from behind.

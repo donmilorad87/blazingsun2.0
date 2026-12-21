@@ -353,27 +353,49 @@ export function crapsTable() {
 	return mesh;
 }
 
-/** A brass bar stool with a leather seat, standing at 0, 0, 0. */
-function barStool() {
+/** A round low table (a mahogany top with a gold edge on a brass pedestal) and four chairs round it, facing it. */
+export function loungeTable() {
 	const mesh = empty();
-	shaped( mesh, lathe( [ [ 0.22, 0 ], [ 0.22, 0.015 ], [ 0.05, 0.05 ], [ 0.03, 0.06 ] ], null, 14 ), BRASS );
-	tube( mesh, [ 0, 0.05, 0 ], [ 0, 0.7, 0 ], 0.025, BRASS, 6 );
-	shaped( mesh, hoop( 0.16, 0.01, 0.3 ), BRASS );
-	shaped( mesh, lathe( [ [ 0.12, 0.7 ], [ 0.2, 0.72 ], [ 0.2, 0.77 ], [ 0.14, 0.79 ], [ 0, 0.795 ] ], null, 14 ), LEATHER );
-	shaped( mesh, hoop( 0.2, 0.008, 0.72 ), BRASS );
+	shaped( mesh, lathe( [ [ 0.28, 0 ], [ 0.28, 0.02 ], [ 0.06, 0.06 ], [ 0, 0.06 ] ], null, 16 ), BRASS );
+	tube( mesh, [ 0, 0.05, 0 ], [ 0, 0.72, 0 ], 0.045, BRASS, 8 );
+	shaped( mesh, lathe( [ [ 0.06, 0.7 ], [ 0.45, 0.72 ], [ 0.45, 0.76 ], [ 0, 0.76 ] ], null, 20 ), WOOD_RED );
+	shaped( mesh, hoop( 0.45, 0.012, 0.74 ), BRASS );
+	// A chair faces -z as built: turned so that each one faces the table from its side.
+	for ( const [ x, z, yaw ] of [ [ 0, -0.72, Math.PI ], [ 0, 0.72, 0 ], [ 0.72, 0, -Math.PI / 2 ], [ -0.72, 0, Math.PI / 2 ] ] ) {
+		add( mesh, chair(), yaw, [ x, 0, z ] );
+	}
 	return mesh;
 }
 
-/** A round high table (a mahogany top with a gold edge on a brass column) and two bar stools beside it along x. */
-export function highTable() {
+/** A three-seat leather sofa on a mahogany base with brass trim and feet, its seats to the front (-z). */
+export function sofa() {
 	const mesh = empty();
-	shaped( mesh, lathe( [ [ 0.3, 0 ], [ 0.3, 0.02 ], [ 0.06, 0.06 ], [ 0, 0.06 ] ], null, 16 ), BRASS );
-	tube( mesh, [ 0, 0.05, 0 ], [ 0, 1.0, 0 ], 0.04, BRASS, 8 );
-	shaped( mesh, lathe( [ [ 0.06, 0.98 ], [ 0.36, 1.0 ], [ 0.36, 1.06 ], [ 0, 1.06 ] ], null, 16 ), WOOD_RED );
-	shaped( mesh, hoop( 0.36, 0.012, 1.03 ), BRASS );
-	for ( const x of [ -0.62, 0.62 ] ) {
-		add( mesh, barStool(), 0, [ x, 0, 0 ] );
+	for ( const x of [ -0.98, 0.98 ] ) {
+		for ( const z of [ -0.34, 0.34 ] ) {
+			shaped( mesh, lathe( [ [ 0.035, 0 ], [ 0.045, 0.06 ], [ 0.03, 0.1 ], [ 0, 0.1 ] ], null, 8 ), BRASS, { at: [ x, 0, z ] } );
+		}
 	}
+	box( mesh, [ 0, 0.18, 0 ], [ 1.05, 0.08, 0.42 ], WOOD_RED );
+	box( mesh, [ 0, 0.2, -0.425 ], [ 1.04, 0.012, 0.004 ], BRASS );
+	for ( const x of [ -0.66, 0, 0.66 ] ) {
+		box( mesh, [ x, 0.37, -0.06 ], [ 0.32, 0.08, 0.32 ], LEATHER );
+	}
+	box( mesh, [ 0, 0.62, 0.3 ], [ 0.96, 0.32, 0.1 ], LEATHER );
+	box( mesh, [ 0, 0.95, 0.3 ], [ 0.97, 0.012, 0.11 ], BRASS );
+	for ( const x of [ -0.97, 0.97 ] ) {
+		box( mesh, [ x, 0.44, 0 ], [ 0.08, 0.2, 0.4 ], LEATHER );
+		box( mesh, [ x, 0.65, 0 ], [ 0.085, 0.012, 0.41 ], WOOD_DARK );
+	}
+	return mesh;
+}
+
+/** A round low coffee table: a mahogany top with a gold edge on a turned dark pedestal and a brass foot. */
+export function coffeeTable() {
+	const mesh = empty();
+	shaped( mesh, lathe( [ [ 0.32, 0 ], [ 0.32, 0.02 ], [ 0.1, 0.05 ], [ 0, 0.05 ] ], null, 16 ), BRASS );
+	shaped( mesh, lathe( [ [ 0.1, 0.05 ], [ 0.07, 0.2 ], [ 0.12, 0.38 ] ], null, 16 ), WOOD_DARK );
+	shaped( mesh, lathe( [ [ 0.08, 0.38 ], [ 0.55, 0.4 ], [ 0.55, 0.44 ], [ 0, 0.44 ] ], null, 20 ), WOOD_RED );
+	shaped( mesh, hoop( 0.55, 0.012, 0.42 ), BRASS );
 	return mesh;
 }
 
@@ -497,7 +519,7 @@ export function topiary() {
 }
 
 /** Every builder without a parameter, by name. */
-export const PROPS = Object.freeze( { slotMachine, computerDesk, tombolaDrum, numberBoard, tv, blackjackTable, pokerTable, crapsTable, highTable, doorFrame, pottedPalm, monstera, snakePlant, topiary } );
+export const PROPS = Object.freeze( { slotMachine, computerDesk, tombolaDrum, numberBoard, tv, blackjackTable, pokerTable, crapsTable, loungeTable, sofa, coffeeTable, doorFrame, pottedPalm, monstera, snakePlant, topiary } );
 
 /** Half of each prop's size along x and z (its collider); a counter's depends on its length. */
 export const FOOTPRINT = Object.freeze( {
@@ -509,7 +531,9 @@ export const FOOTPRINT = Object.freeze( {
 	blackjackTable: Object.freeze( { x: 1.76, z: 0.92 } ),
 	pokerTable: Object.freeze( { x: 2, z: 1.43 } ),
 	crapsTable: Object.freeze( { x: 1.96, z: 0.71 } ),
-	highTable: Object.freeze( { x: 0.85, z: 0.39 } ),
+	loungeTable: Object.freeze( { x: 0.97, z: 0.97 } ),
+	sofa: Object.freeze( { x: 1.06, z: 0.43 } ),
+	coffeeTable: Object.freeze( { x: 0.57, z: 0.57 } ),
 	doorFrame: Object.freeze( { x: 1.84, z: 0.21 } ),
 	pottedPalm: Object.freeze( { x: 0.9, z: 1 } ),
 	monstera: Object.freeze( { x: 0.81, z: 0.8 } ),

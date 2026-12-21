@@ -262,7 +262,11 @@ test( 'from room to room a walker goes only through the doors, and never through
 	assert.equal( go( 0, 10, 0, 0.64, 80 ), 3, 'and south into the card room' );
 	assert.equal( go( 12, 10, 0, -0.64, 80 ), 0, 'beside the door the wall stops it' );
 	assert.ok( at[ 1 ] >= -16 + WALL.half + WALKER.radius - 1e-6 );
-	assert.equal( go( 10, -42, 0.64, 0, 80 ), 2, 'east from the tombola room through its door into sports' );
+	assert.equal( go( 10, -42, 0.64, 0, 80 ), 4, 'east from the tombola room through its door into the lobby' );
+	assert.equal( go( 34, -10, 0, 0.64, 80 ), 2, 'south from the lobby through its door into sports' );
+	assert.equal( go( 34, 10, -0.64, 0, 80 ), 2, 'west from sports: the wall of the roulette room stops it' );
+	assert.equal( go( 30, 31, -0.64, 0, 80 ), 3, 'west from sports through its door into the card room' );
+	assert.equal( go( 10, -10, 0.64, 0, 80 ), 0, 'east from the roulette room: no door to the lobby' );
 	assert.equal( go( 10, -30, 0.64, 0, 80 ), 1, 'but not through the wall beside it' );
 	// A camera kept out of the walls only flies over the tables.
 	walk( at, 0, -2, 0, -0.4, 0.4, WALLS );
