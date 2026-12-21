@@ -698,3 +698,46 @@ canvas {
 		}
 	}
 }
+
+// A domino table's game (src/room/RoomTables.js, the dominoes game's own styles load with it): over the whole hall,
+// with the table's name and Stand up in a bar; it scrolls on its own, the hall stays behind it.
+.roulette-room__play {
+	position: fixed;
+	inset: 0;
+	z-index: 4;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden auto;
+	background: rgb(8 6 6 / 94%);
+	pointer-events: auto;
+	user-select: text;
+
+	&-bar {
+		position: sticky;
+		top: 0;
+		z-index: 70;
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		justify-content: space-between;
+		padding: 8px 16px;
+		background: rgb(8 6 6 / 96%);
+	}
+
+	&-title {
+		margin: 0;
+		color: var(--gold);
+		font-size: 1.1rem;
+	}
+
+	&-body {
+		flex: 1;
+		padding: 0 16px 16px;
+	}
+
+	// The game's lobby (its forms) in the middle of the window, not the width of a page.
+	.dominoes__lobby {
+		max-width: 520px;
+		margin: 0 auto;
+	}
+}

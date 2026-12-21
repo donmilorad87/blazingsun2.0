@@ -112,9 +112,17 @@ const TEMPLATE = `
  * turning the domino (R, the mouse wheel) steps through them.
  */
 export class DominoesApp {
-	constructor( root, api = new AccountApi() ) {
+	/**
+	 * @param {HTMLElement} root
+	 * @param {AccountApi} [api]
+	 * @param {{table?: ?number, taken?: boolean}} [hall] at a domino table of the Roulette Room's game room (0–3): its
+	 *   fixed room, no room names and no address; `taken`: somebody already set its password (join, not create).
+	 *   Leave there dispatches 'dominoes:leave' (the hall stands the figure up).
+	 */
+	constructor( root, api = new AccountApi(), { table = null, taken = false } = {} ) {
 		this.root = root;
 		this.api = api;
+		this.hall = Number.isInteger( table ) ? { room: `hall:${ table }`, name: `Domino table ${ table + 1 }`, taken } : null;
 		this.room = null;
 		this.game = null;
 		this.shown = '';
@@ -155,6 +163,9 @@ export class DominoesApp {
 		this.#form( 'create', ( form ) => this.#enter( form.room.value.trim(), form.password.value, Number( form.size.value ), Number( form.target.value ) ) );
 		this.#form( 'join', ( form ) => this.#enter( form.room.value.trim(), form.password.value ) );
 		this.#find( 'leave' ).addEventListener( 'click', () => this.#leave( '' ) );
+		if ( this.hall ) {
+			this.#atTable();
+		}
 		this.root.querySelectorAll( '[data-act]' ).forEach( ( button ) => {
 			button.addEventListener( 'click', () => this.#guard( () => this.#act( button.dataset.act ) ) );
 		} );
@@ -163,6 +174,25 @@ export class DominoesApp {
 		this.#listenToTable();
 		document.addEventListener( Page.LEAVING, () => this.#stop(), { once: true } );
 		await this.#guard( () => this.#open() );
+	}
+
+	/** At a table of the hall: its room is fixed, so no names to give and no way back to the other games from here. */
+	#atTable() {
+		this.root.querySelector( '.dominoes__back' )?.remove();
+		this.root.querySelectorAll( 'input[name="room"]' ).forEach( ( input ) => {
+			input.value = this.hall.room;
+			input.closest( 'label' ).hidden = true;
+		} );
+		const [ create, join ] = [ 'create', 'join' ].map( ( name ) => this.root.querySelector( `[data-form="${ name }"]` ).closest( 'section' ) );
+		create.querySelector( 'p' ).textContent = 'The table is free: choose a password for it and the set, then tell the password to the friend you play with.';
+		join.querySelector( 'p' ).textContent = 'Somebody sits at this table: give its password to play (also the way back to your game).';
+		create.hidden = this.hall.taken;
+		join.hidden = ! this.hall.taken;
+	}
+
+	/** Stops asking for the game and listening (the hall closed it). */
+	stop() {
+		this.#stop();
 	}
 
 	/**
@@ -188,7 +218,10 @@ export class DominoesApp {
 	}
 
 	/** Shows the room's name in the address bar ('' for none), so the address of a game can be passed on and reloaded. */
-	static #address( room ) {
+	#address( room ) {
+		if ( this.hall ) {
+			return; // the hall's address stays
+		}
 		const game = window.location.pathname.replace( /(\/games\/dominoes)(\/.*)?$/, '$1/' );
 		window.history.replaceState( window.history.state, '', room ? `${ game }${ encodeURIComponent( room ) }/` : game );
 	}
@@ -202,7 +235,7 @@ export class DominoesApp {
 			Page.toLogin(); // playing needs the account; logging in leads back to this address, room and all
 			return;
 		}
-		const room = DominoesApp.#roomInAddress();
+		const room = this.hall?.room ?? DominoesApp.#roomInAddress();
 		this.root.querySelectorAll( 'input[name="room"]' ).forEach( ( input ) => ( input.value = room ) );
 		try {
 			if ( room ) {
@@ -265,15 +298,25 @@ export class DominoesApp {
 	}
 
 	async #enter( room, password, size = null, target = DEFAULT_TARGET ) {
-		this.#sit( room, await this.api.enterDominoes( room, password, size, target ) );
+		try {
+			this.#sit( room, await this.api.enterDominoes( room, password, size, target ) );
+		} catch ( error ) {
+			if ( this.hall && error.status === 409 && size !== null ) {
+				// Somebody sat down first: their password is the table's now.
+				this.hall.taken = true;
+				this.#atTable();
+				throw Object.assign( new Error( 'Somebody else just set this table\'s password: give it to play with them.' ), { status: 409 } );
+			}
+			throw error;
+		}
 	}
 
 	/** Shows the table of a room this account plays in. */
 	#sit( room, game ) {
 		this.room = room;
-		DominoesApp.#address( room );
+		this.#address( room );
 		this.root.querySelectorAll( 'input[type="password"]' ).forEach( ( input ) => ( input.value = '' ) );
-		this.#find( 'room' ).textContent = room;
+		this.#find( 'room' ).textContent = this.hall?.name ?? room;
 		// Shown first: the table can only be scrolled to its middle once it has a size.
 		this.#show( 'table' );
 		this.#render( game );
@@ -300,7 +343,10 @@ export class DominoesApp {
 	/** Back to the lobby. The server is not told: to the other player this is a lost connection, and the game waits. */
 	#leave( message ) {
 		this.#stop();
-		DominoesApp.#address( '' );
+		this.#address( '' );
+		if ( this.hall && message === '' ) {
+			this.root.dispatchEvent( new CustomEvent( 'dominoes:leave', { bubbles: true } ) );
+		}
 		this.#show( 'lobby' );
 		this.#status( message );
 	}

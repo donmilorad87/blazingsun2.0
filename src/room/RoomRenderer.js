@@ -380,6 +380,8 @@ export class RoomRenderer {
 		this.chips = new Float32Array( CHIP.capacity * CHIP_VERTICES * STRIDE );
 		this.shapes.chips = this.#chips();
 		this.chipsPainted = false; // whether the atlas has the chips' pictures (paintChips)
+		this.shapes.games = null; // the live games on the game room's tables (setGames), drawn with that room
+		this.gamesRoom = ROOMS.findIndex( ( { key } ) => key === 'games' );
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 		// Drawn in software (no graphics card, as in the tests), the corners cost more than the pixels: no depth pass.
 		this.software = /swiftshader|llvmpipe|software/i.test( gl.getParameter( gl.getExtension( 'WEBGL_debug_renderer_info' )?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER ) );
@@ -574,6 +576,20 @@ export class RoomRenderer {
 	}
 
 	/**
+	 * The live games on the game room's tables (roomGameTables.js: a mesh of roomGeometry's format), in place of
+	 * the ones before; an empty mesh leaves the tables bare. Made anew only when a game changes.
+	 */
+	setGames( mesh ) {
+		const { gl, shapes } = this;
+		if ( shapes.games ) {
+			gl.deleteBuffer( shapes.games.vertices );
+			gl.deleteBuffer( shapes.games.indices );
+			this.bound = null;
+		}
+		shapes.games = mesh.indices.length > 0 ? this.#shape( mesh ) : null;
+	}
+
+	/**
 	 * The first `count` stacks written into `chips` are the ones on the terminals now (0: none, and no draw call).
 	 *
 	 * @param {number} count
@@ -695,6 +711,9 @@ export class RoomRenderer {
 				}
 				gl.disable( gl.CULL_FACE );
 				this.#draw( shapes.chips, shapes.chips.runs[ kind ], 0, 0, 0, 0 );
+			}
+			if ( room === this.gamesRoom && shapes.games ) {
+				this.#draw( shapes.games, shapes.games.runs[ kind ], 0, 0, 0, 0 );
 			}
 			if ( place === 0 ) {
 				this.#draw( shapes.crowd, shapes.crowd.runs[ kind ], 0, 0, 0, 0 );

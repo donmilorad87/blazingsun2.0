@@ -6,9 +6,14 @@
 //   'roulette-room:seated'  detail: { table, seat }  (the table's key as the API names it, the seat 0–7)
 //   'roulette-room:stood'
 // and carries data-seated="<table key>" meanwhile; `link` (RoomLink) passes on the state and every event of the hall.
+// On a chair of the game room's tables (roomGameTables.js, no seat of the server's: the others see the 'sit' pose) it hears
+//   'roulette-room:chair'  detail: the chair of GAME_CHAIRS  (a player's chair: RoomTables opens that table's game)
+//   'roulette-room:unchair'
+// and carries data-seated="<game>-<table>" meanwhile, like a stool's.
 import { ENTRIES, ROOMS, SEATS, TABLES, WALLS, roomIndexAt } from './roomData.js';
 import { FIGURES, FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { CRAWL_FLOOR, FLOOR } from './roomFurniture.js';
+import { boardView, nearestChair } from './roomGameTables.js';
 import { MoveThrottle, RoomLink } from './RoomLink.js';
 import { RoomMesh } from './RoomMesh.js';
 import { RoomPeople } from './RoomPeople.js';
@@ -20,12 +25,14 @@ const VIEW_KEY = 'roulette-room-view'; // sessionStorage: first (person) or over
 const ENTRANCE = { x: 0, z: 13, spread: 3 }; // where one comes in: somewhere along the wall, not all on one spot
 const FRONT = 2.95; // a view's button puts one this far in front of its table's axis: within reach of a stool
 const BEHIND_STOOL = 0.75; // where one stands up to: behind the stool, clear of it
-const NAME_HEIGHT = { walking: 1.95, seated: 1.72, crouched: 0.4, crawling: 1.15 }; // crouched, crawling: this much lower
+const BEHIND_CHAIR = 0.6; // and behind a chair of the game room: past the table's edge
+const NAME_HEIGHT = { walking: 1.95, seated: 1.72, crouched: 0.4, crawling: 1.15, lowered: 0.28 }; // crouched, crawling, on a chair (lower than a stool): this much lower
 const STICK_RUN = 0.95; // the touch stick pushed this far out runs
 const TIDY_MS = 1000; // how often the silent are let go and the list of people is written anew
 const NO_SEAT = -1;
 const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
 const tableOf = ( seat ) => TABLES.find( ( { key } ) => key === seat.table );
+const chairName = ( chair ) => `domino table ${ chair.table + 1 }`;
 const STEP = new Float32Array( 2 );
 const PLACE = new Float64Array( 2 );
 const BEHIND = new Float64Array( 2 ); // where the camera behind the figure is let stand
@@ -65,7 +72,7 @@ export class RoomPlayer {
 		if ( Object.values( this.parts ).includes( null ) ) {
 			throw new Error( 'the hall\'s page is missing a part of the player\'s controls' );
 		}
-		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure(), pose: POSES[ 0 ], crouch: 0, crawl: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
+		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, chair: null, figure: rememberedFigure(), pose: POSES[ 0 ], crouch: 0, crawl: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
 		this.held = { run: false, crouch: false, alt: false, jump: false }; // Shift, Ctrl, Alt (with Ctrl: crawls) and Space
 		this.crouched = false; // C and the crouch button: until pressed again
 		this.crawling = false; // the crawl button: until pressed again
@@ -90,6 +97,8 @@ export class RoomPlayer {
 		this.sending = false; // a move is being told
 		this.offered = NO_SEAT; // the stool the prompt is about
 		this.holder = 0; // and who sits on it
+		this.offeredChair = null; // or the chair of the game room
+		this.chairKey = ''; // and which chair, and who sits on it, the prompt said last
 		this.tidiedMs = 0;
 		this.listed = -1; // the people's version the list shows
 		app.camera.place( { position: [ this.me.x, FOLLOW.height, this.me.z + FOLLOW.behind ], yaw: 0, pitch: FOLLOW.pitch } );
@@ -124,7 +133,7 @@ export class RoomPlayer {
 			}
 		} else if ( code === 'KeyE' ) {
 			if ( down && ! event.repeat ) {
-				( this.me.seat ? this.stand() : this.sit() );
+				( this.me.seat || this.me.chair ? this.stand() : this.sit() );
 			}
 		} else {
 			return false;
@@ -144,7 +153,7 @@ export class RoomPlayer {
 	 */
 	goTo( name ) {
 		const { me, app } = this;
-		if ( me.seat ) {
+		if ( me.seat || me.chair ) {
 			this.#say( 'Stand up first to walk somewhere else.' );
 			return false;
 		}
@@ -157,11 +166,15 @@ export class RoomPlayer {
 		return true;
 	}
 
-	/** Sits down on the stool within reach, if it is free. */
+	/** Sits down on the stool within reach, if it is free (or on the game room's chair within reach). */
 	async sit() {
 		const { me } = this;
 		const index = nearestSeat( me.x, me.z );
-		if ( this.busy || me.seat || index < 0 || this.people.takenBy( index ) ) {
+		if ( index < 0 && ! this.busy && ! me.seat && ! me.chair ) {
+			this.#takeChair( nearestChair( me.x, me.z ) );
+			return;
+		}
+		if ( this.busy || me.seat || me.chair || index < 0 || this.people.takenBy( index ) ) {
 			return;
 		}
 		this.busy = true;
@@ -179,8 +192,12 @@ export class RoomPlayer {
 		}
 	}
 
-	/** Stands up from the seat. */
+	/** Stands up from the seat (or the chair). */
 	async stand() {
+		if ( this.me.chair ) {
+			this.#leaveChair( document.activeElement === this.parts.stand );
+			return;
+		}
 		if ( this.busy || ! this.me.seat ) {
 			return;
 		}
@@ -207,7 +224,7 @@ export class RoomPlayer {
 	 */
 	step( seconds, keys ) {
 		const now = performance.now();
-		if ( ! this.me.seat ) {
+		if ( ! this.me.seat && ! this.me.chair ) {
 			this.#walk( seconds, keys );
 			this.#offer();
 		}
@@ -231,9 +248,10 @@ export class RoomPlayer {
 		const { list } = this.people;
 		for ( let index = 0; index < list.length; index++ ) {
 			const person = list[ index ];
-			const x = person.seat ? person.seat.x : person.x;
-			const y = person.seat ? NAME_HEIGHT.seated : NAME_HEIGHT.walking + person.lift - person.crouch * NAME_HEIGHT.crouched - ( person.crawl || 0 ) * NAME_HEIGHT.crawling;
-			const z = person.seat ? person.seat.z : person.z;
+			const seat = person.seat ?? person.chair;
+			const x = seat ? seat.x : person.x;
+			const y = seat ? NAME_HEIGHT.seated - ( person.seat ? 0 : NAME_HEIGHT.lowered ) : NAME_HEIGHT.walking + person.lift - person.crouch * NAME_HEIGHT.crouched - ( person.crawl || 0 ) * NAME_HEIGHT.crawling;
+			const z = seat ? seat.z : person.z;
 			const depth = matrix[ 3 ] * x + matrix[ 7 ] * y + matrix[ 11 ] * z + matrix[ 15 ];
 			// Behind the camera or too far to read: no name.
 			const shown = depth > 0.5 && depth < 30;
@@ -309,6 +327,15 @@ export class RoomPlayer {
 	/** The prompt for the stool within reach: to sit down, or who has it. Written only when it changes. */
 	#offer() {
 		const index = nearestSeat( this.me.x, this.me.z );
+		if ( index < 0 ) {
+			this.#offerChair( nearestChair( this.me.x, this.me.z ) );
+			if ( this.offeredChair ) {
+				return;
+			}
+		} else {
+			this.offeredChair = null;
+			this.chairKey = '';
+		}
 		const holder = index < 0 ? 0 : ( this.people.takenBy( index )?.id ?? 0 );
 		if ( index === this.offered && holder === this.holder ) {
 			return;
@@ -325,9 +352,70 @@ export class RoomPlayer {
 		}
 	}
 
+	/** The prompt for the game room's chair within reach: to play or to watch, or who sits there. */
+	#offerChair( chair ) {
+		const holder = chair ? this.people.onChair( chair ) : undefined;
+		const key = chair ? `${ chair.table }/${ chair.chair }/${ holder?.id ?? 0 }` : '';
+		if ( key === this.chairKey ) {
+			return;
+		}
+		this.chairKey = key;
+		this.offeredChair = chair;
+		this.offered = NO_SEAT;
+		this.parts.sit.hidden = ! chair || Boolean( holder );
+		if ( ! chair ) {
+			this.#say( '' );
+		} else if ( holder ) {
+			this.#say( `This chair is taken by ${ holder.nick || 'another player' }.` );
+		} else {
+			this.#say( chair.player ? `Press E to play at ${ chairName( chair ) }.` : `Press E to sit and watch ${ chairName( chair ) }.` );
+		}
+	}
+
+	/** Sits down on a free chair of the game room: a player's opens the table's game (RoomTables), a watcher's looks at the board. */
+	#takeChair( chair ) {
+		const { me, app, parts } = this;
+		if ( ! chair || this.people.onChair( chair ) ) {
+			return;
+		}
+		const fromButton = document.activeElement === parts.sit;
+		Object.assign( me, { chair, x: chair.x - chair.facing[ 0 ] * BEHIND_CHAIR, z: chair.z - chair.facing[ 1 ] * BEHIND_CHAIR } );
+		this.chairKey = '';
+		this.offeredChair = null;
+		app.menu?.release();
+		( app.calm ? app.camera.place( boardView( chair ) ) : app.camera.flyTo( boardView( chair ) ) );
+		parts.sit.hidden = true;
+		parts.stand.hidden = false;
+		if ( fromButton ) {
+			app.canvas.focus();
+		}
+		this.#say( chair.player ? `You sit at ${ chairName( chair ) }. Press E or Stand up to leave it.` : `You watch ${ chairName( chair ) }. Press E to stand up.` );
+		this.throttle.reset();
+		app.root.dataset.seated = `${ chair.game }-${ chair.table }`;
+		app.root.dispatchEvent( new CustomEvent( 'roulette-room:chair', { detail: chair } ) );
+	}
+
+	/** Gets up from the chair: the figure stands behind it. */
+	#leaveChair( fromButton = false ) {
+		const { app, parts } = this;
+		if ( ! this.me.chair ) {
+			return;
+		}
+		this.me.chair = null;
+		app.camera.pitch = FOLLOW.pitch;
+		parts.stand.hidden = true;
+		if ( fromButton ) {
+			app.canvas.focus();
+		}
+		this.#say( '' );
+		this.throttle.reset();
+		delete app.root.dataset.seated;
+		app.root.dispatchEvent( new CustomEvent( 'roulette-room:unchair' ) );
+	}
+
 	/** Whether the camera is at one's own eyes (then one's own head is not drawn). */
 	firstPerson() {
-		return this.chosenView ?? Boolean( this.me.seat );
+		return this.chosenView ?? Boolean( this.me.seat || this.me.chair );
 	}
 
 	/** V: the other view, kept for the visit; seated, the camera goes there and the betting table is fitted into it. */
@@ -438,10 +526,11 @@ export class RoomPlayer {
 	/** Tells the server where the figure is: while it walks, and now and then when it is still (see MoveThrottle). */
 	#report( now ) {
 		const { me } = this;
-		const x = me.seat ? me.seat.x : me.x;
-		const z = me.seat ? me.seat.z : me.z;
-		const dir = me.seat ? wrapAngle( me.seat.yaw ) : me.dir;
-		const pose = me.seat ? POSES[ 0 ] : me.pose;
+		const seat = me.seat ?? me.chair;
+		const x = seat ? seat.x : me.x;
+		const z = seat ? seat.z : me.z;
+		const dir = seat ? wrapAngle( seat.yaw ) : me.dir;
+		const pose = me.chair ? 'sit' : ( me.seat ? POSES[ 0 ] : me.pose ); // a stool is the server's seat; a chair is told
 		this.mesh.tell( now, x, z, dir, me.figure, pose );
 		const relaying = this.mesh.needsRelay( this.people.list );
 		if ( relaying && ! this.relaying ) {
@@ -478,7 +567,7 @@ export class RoomPlayer {
 	/** Writes one person for the renderer: the figure, and where it stands (its shadow lies there). */
 	#pose( person, slot, headless ) {
 		const { crowd, feet } = this.app.renderer;
-		const place = person.seat ?? person;
+		const place = person.seat ?? person.chair ?? person;
 		poseFigure( crowd, slot, FIGURE_MESHES[ person.figure ], person, headless );
 		feet[ slot * 2 ] = place.x;
 		feet[ slot * 2 + 1 ] = place.z;
@@ -488,6 +577,7 @@ export class RoomPlayer {
 	#tidy( now ) {
 		const { people, labels, parts } = this;
 		people.prune( now );
+		this.app.root.dataset.at = `${ this.me.x.toFixed( 2 ) },${ this.me.z.toFixed( 2 ) }`; // where one's own figure stands, as the list has the others
 		if ( this.app.meter ) {
 			this.mesh.measure(); // the channels' round trip, only for the frame meter
 		}
@@ -502,7 +592,7 @@ export class RoomPlayer {
 		}
 		this.listed = people.version;
 		parts.people.replaceChildren( ...people.list.map( ( person ) => {
-			const where = person.seat ? `sits at ${ tableOf( person.seat ).name }, seat ${ person.seat.seat + 1 }` : 'walks in the hall';
+			const where = person.seat ? `sits at ${ tableOf( person.seat ).name }, seat ${ person.seat.seat + 1 }` : ( person.chair ? `sits at ${ chairName( person.chair ) }` : 'walks in the hall' );
 			const item = Object.assign( document.createElement( 'li' ), { textContent: `${ person.nick }: ${ where }` } );
 			item.dataset.person = person.id;
 			item.dataset.at = `${ person.tx.toFixed( 2 ) },${ person.tz.toFixed( 2 ) }`;

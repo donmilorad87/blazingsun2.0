@@ -3,6 +3,7 @@
 // eased towards where it was last heard of; whoever is silent for too long has left.
 import { SEATS, SEATS_PER_TABLE, TABLES, seatOf } from './roomData.js';
 import { FIGURES } from './roomFigure.js';
+import { chairAt } from './roomGameTables.js';
 import { JUMP, POSES, WALKER, stepGait } from './roomWalk.js';
 
 export const MAX_PEOPLE = 40; // as many as the hall lets in
@@ -50,6 +51,8 @@ export class RoomPeople {
 					// A jump is told by every move while it lasts: it is played once, from where it begins.
 					person.hop ||= pose === 'jump' && person.pose !== 'jump';
 					Object.assign( person, { tx: event.x, tz: event.z, tdir: event.dir, pose } );
+					// 'sit' away from the stools: on a chair of the game room's tables, if one is right there.
+					person.chair = pose === 'sit' ? chairAt( event.x, event.z ) : null;
 				}
 				this.version++;
 			}
@@ -81,6 +84,11 @@ export class RoomPeople {
 	/** Who sits on a seat (its place in SEATS): { id, nick }, or undefined. */
 	takenBy( index ) {
 		return this.seats.get( index );
+	}
+
+	/** Who sits on a chair of the game room (one of GAME_CHAIRS), or undefined. */
+	onChair( chair ) {
+		return this.list.find( ( person ) => person.chair === chair );
 	}
 
 	/** Lets go of everybody who was not heard of for too long; a seat goes with its owner. */
@@ -135,7 +143,7 @@ export class RoomPeople {
 			}
 			// Somebody new stands where they are first heard of.
 			const at = [ x, z, dir ].map( ( value ) => Number.isFinite( value ) ? value : 0 );
-			person = { id, nick: '', figure: FIGURES[ 0 ], x: at[ 0 ], z: at[ 1 ], dir: at[ 2 ], tx: at[ 0 ], tz: at[ 1 ], tdir: at[ 2 ], phase: 0, pace: 0, seat: null, heardMs: nowMs, pose: POSES[ 0 ], hop: false, crouch: 0, crawl: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
+			person = { id, nick: '', figure: FIGURES[ 0 ], x: at[ 0 ], z: at[ 1 ], dir: at[ 2 ], tx: at[ 0 ], tz: at[ 1 ], tdir: at[ 2 ], phase: 0, pace: 0, seat: null, chair: null, heardMs: nowMs, pose: POSES[ 0 ], hop: false, crouch: 0, crawl: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
 			this.byId.set( id, person );
 			this.list.push( person );
 		}

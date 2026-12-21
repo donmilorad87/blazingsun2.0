@@ -443,27 +443,10 @@ export function chessTable() {
 	return mesh;
 }
 
-/** A domino table: a line of ivory tiles laid out on the top, each player's tiles stood up before them, four chairs. */
+/** A domino table: bare, four chairs (two players', two to watch from); its live game is drawn on it (roomGameTables.js). */
 export function dominoTable() {
 	const mesh = empty();
 	gameTable( mesh, 0.45 );
-	const tile = ( x, z, along, standing ) => {
-		const [ hx, hz ] = along ? [ 0.024, 0.012 ] : [ 0.012, 0.024 ];
-		box( mesh, [ x, 0.76 + ( standing ? 0.024 : 0.004 ), z ], standing ? [ hx, 0.024, 0.004 ] : [ hx, 0.004, hz ], IVORY );
-		if ( ! standing ) {
-			box( mesh, [ x, 0.7685, z ], along ? [ 0.001, 0.0005, hz * 0.8 ] : [ hx * 0.8, 0.0005, 0.001 ], EBONY ); // the line between its halves
-		}
-	};
-	for ( let index = -3; index <= 3; index++ ) {
-		tile( index * 0.05, 0, true, false );
-	}
-	tile( 0.15, 0.05, false, false );
-	tile( -0.15, -0.05, false, false );
-	for ( const side of [ -1, 1 ] ) {
-		for ( let index = -2; index <= 2; index++ ) {
-			tile( index * 0.03, side * 0.33, true, true );
-		}
-	}
 	chairsRound( mesh, 0.8, true );
 	return mesh;
 }

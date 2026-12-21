@@ -216,12 +216,13 @@ function sink( figure, thigh, shin ) {
  * @param {Object} figure one of FIGURE_MESHES
  * @param {{x: number, z: number, dir: number, phase: number, pace: number, seat: ?Object}} person where they stand
  *   and look (dir: 0 along -z, as the camera's yaw), how far into the stride they are (radians) and how much they
- *   walk (0 standing to 1), or the seat (of roomData's SEATS) they sit on; and, if given, how much they run and
+ *   walk (0 standing to 1), or the seat they sit on (a stool of roomData's SEATS, or `chair`: a chair of
+ *   roomGameTables' GAME_CHAIRS; either has x, z, yaw and the seat's height y); and, if given, how much they run and
  *   crouch (0 to 1) and how high a jump has them (lift, metres), as roomWalk's stepGait() writes them
  * @param {boolean} [headless] seen from its own eyes: the head is folded into the top of the neck, and not drawn
  */
 export function poseFigure( out, slot, figure, person, headless = false ) {
-	const { seat } = person;
+	const seat = person.seat ?? person.chair ?? null;
 	const crawl = seat ? 0 : person.crawl || 0;
 	const crouch = seat ? 0 : ( person.crouch || 0 ) * ( 1 - crawl );
 	const run = seat ? 0 : person.run || 0;
@@ -259,7 +260,7 @@ export function poseFigure( out, slot, figure, person, headless = false ) {
 	// Seated, the thighs lie on the stool; walking, the body rises and sinks a little with every step (more running),
 	// crouched it sinks on its bent legs, and a jump lifts it.
 	const bob = Math.abs( Math.cos( person.phase ) ) * person.pace * ( GAIT.bob + run * GAIT.runBob );
-	const upright = seat ? STOOL.seatY + 0.08 - figure.hip : bob + lift - sink( figure, crouch * GAIT.crouchThigh, -crouch * GAIT.crouchShin );
+	const upright = seat ? ( seat.y ?? STOOL.seatY ) + 0.08 - figure.hip : bob + lift - sink( figure, crouch * GAIT.crouchThigh, -crouch * GAIT.crouchShin );
 	// On all fours the hips are a thigh and a knee over the floor.
 	const placeY = upright + ( figure.thigh + GAIT.crawlKnee - figure.hip - upright ) * crawl;
 	const [ tipSin, tipCos ] = [ Math.sin( -pitch ), Math.cos( -pitch ) ];

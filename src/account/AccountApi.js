@@ -150,6 +150,11 @@ export class AccountApi {
 		return this.#call( 'GET', `/dominoes/state?room=${ encodeURIComponent( room ) }` );
 	}
 
+	/** The game room's domino tables as everybody sees them: { tables: [ null (free) or the game without hands, … ] }. */
+	dominoesTables() {
+		return this.#call( 'GET', '/dominoes/tables' );
+	}
+
 	/**
 	 * The dominoes game as it changes: an open connection on which the server sends the game (JSON, as a message)
 	 * at once when either player did something. Closed (readyState 2) at once when live updates are not available.

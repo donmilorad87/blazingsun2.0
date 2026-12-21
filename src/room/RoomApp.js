@@ -6,6 +6,7 @@
 import { FreeCamera } from './FreeCamera.js';
 import { RoomPlayer } from './RoomPlayer.js';
 import { NoWebGLError, RoomRenderer } from './RoomRenderer.js';
+import { RoomTables } from './RoomTables.js';
 import { drawAtlas } from './roomTextures.js';
 import { ENTRIES, ROOMS, TABLE, TABLES, roomIndexAt, roomsSeen } from './roomData.js';
 import { RoomGame } from './RoomGame.js';
@@ -76,12 +77,14 @@ export class RoomApp {
 		this.atlas = drawAtlas( wheels );
 		this.player = null; // the account's figure in the hall; visitors fly the camera freely
 		this.game = null; // the rounds and, for a seated player, the betting terminal
+		this.gameTables = null; // the game room's tables that are played
 		this.visitor = null; // without an account: the rounds' balls from the public feed
 		if ( this.#startRenderer() ) {
 			const id = Number( root.dataset.userId );
 			if ( Number.isInteger( id ) && id > 0 ) {
 				this.player = new RoomPlayer( this, id );
 				this.game = new RoomGame( this, id );
+				this.gameTables = new RoomTables( this ); // the game room's domino tables
 			} else {
 				this.visitor = new RoomVisitor( this );
 			}
@@ -213,6 +216,7 @@ export class RoomApp {
 	destroy() {
 		cancelAnimationFrame( this.frame );
 		this.game?.destroy();
+		this.gameTables?.destroy();
 		this.roulettes.forEach( ( roulette ) => roulette.remove() );
 		this.visitor?.destroy();
 		this.player?.destroy();
@@ -325,6 +329,7 @@ export class RoomApp {
 		}, { signal } );
 		canvas.addEventListener( 'webglcontextrestored', () => {
 			if ( this.#startRenderer() ) {
+				this.gameTables?.restore();
 				this.frame = requestAnimationFrame( this.#tick );
 				if ( this.RoomRoulette ) {
 					this.#makeRoulettes( this.RoomRoulette ); // their shapes and pictures went with the old context

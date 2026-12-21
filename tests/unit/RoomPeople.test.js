@@ -2,6 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEATS, seatOf } from '../../src/room/roomData.js';
 import { MAX_PEOPLE, RoomPeople, SEATED_SILENCE_MS, SILENCE_MS } from '../../src/room/RoomPeople.js';
+import { GAME_CHAIRS } from '../../src/room/roomGameTables.js';
+
+test( 'somebody told sitting on a chair of the game room sits on it; told standing, or sitting elsewhere, on none', () => {
+	const people = new RoomPeople( 7 );
+	const chair = GAME_CHAIRS[ 5 ];
+	people.hear( { e: 'pos', id: 12, nick: 'player_12', figure: 'female', x: chair.x, z: chair.z, dir: 0, pose: 'sit' }, 1000 );
+	const [ person ] = people.list;
+	assert.equal( person.chair, chair );
+	assert.equal( people.onChair( chair ), person );
+	assert.equal( people.onChair( GAME_CHAIRS[ 4 ] ), undefined );
+	people.hear( { e: 'pos', id: 12, x: chair.x, z: chair.z, dir: 0 }, 2000 );
+	assert.equal( person.chair, null, 'up again' );
+	people.hear( { e: 'pos', id: 12, x: 0, z: 0, dir: 0, pose: 'sit' }, 3000 );
+	assert.equal( person.chair, null, 'no chair there' );
+} );
 
 const ME = 7;
 const pos = ( id, x, z, more = {} ) => ( { e: 'pos', id, nick: `player_${ id }`, figure: 'female', x, z, dir: 0, ...more } );
