@@ -628,6 +628,14 @@ async function takeNotes( { page } ) {
 		new MutationObserver( note ).observe( terminal, { attributes: true, childList: true, characterData: true, subtree: true } );
 		note();
 		window.roomNotes = notes;
+		// How high the inner ring of the seat's wheel was lifted (the ball leaves under it once the wheel stands).
+		window.roomRingMax = 0;
+		const watchRing = () => {
+			const wheel = Array.from( document.querySelectorAll( 'room-roulette' ) ).find( ( game ) => game.onSeat );
+			window.roomRingMax = Math.max( window.roomRingMax, wheel?.ringLift ?? 0 );
+			requestAnimationFrame( watchRing );
+		};
+		requestAnimationFrame( watchRing );
 	} );
 }
 
@@ -749,6 +757,13 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	if ( colour !== 'green' ) {
 		expect( Number( hisEnd.coins ) - Number( closed[ 0 ].coins ), 'paid when the ball lies' ).toBe( 10 );
 	}
+	// Once the wheel stands its inner ring is lifted, the ball rolls in under it and is gone, the ring comes down;
+	// the number stays shown on the terminal.
+	await bob.page.waitForFunction( ( shown ) => {
+		const wheel = Array.from( document.querySelectorAll( 'room-roulette' ) ).find( ( game ) => game.onSeat );
+		return window.roomRingMax > 0.05 && wheel?.thrown?.frame?.over && ! wheel.ballVisible && wheel.ringLift === 0
+			&& document.querySelector( '[data-room-terminal]' ).dataset.ball === shown;
+	}, number, { timeout: 15_000 } );
 	// Ana's late chip went to the server, which refused it: said in the server's words, and nothing was placed, on
 	// her page or on Bob's. The refusal also set her page's clock right: it was in the spin, and landed with Bob's.
 	expect( herNotes.some( ( { refused } ) => refused === 'Bets are closed for this round.' ), JSON.stringify( herNotes.map( ( { phase, refused } ) => [ phase, refused ] ) ) ).toBe( true );

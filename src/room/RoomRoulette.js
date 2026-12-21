@@ -185,26 +185,32 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 			// Up to speed, the number perhaps not told yet: no ball; later than the lead the wheel turns on as it will.
 			const lead = spin ?? thrown.lead;
 			this.wheelRotation = seconds < LEAD_S ? leadAngle( lead, seconds, thrown.stoodAt ) : wheelAngle( leadAngle( lead, LEAD_S ), seconds - LEAD_S, lead.pace );
-			[ this.ballVisible, this.highlightedPocket, this.gate ] = [ false, -1, null ];
+			[ this.ballVisible, this.highlightedPocket, this.gate, this.ringLift ] = [ false, -1, null, 0 ];
 			return;
 		}
-		// The roulette's own spin, with the wheel stopped first; it ends when the wheel stands, the ball in its pocket.
-		const flying = Math.min( seconds, spin.restS ) - LEAD_S;
+		// The roulette's own spin, with the wheel stopped first; once it stands the inner ring is lifted, the ball
+		// rolls in under it and the ring comes down again (roulette-2's ring exit); then the spin is over.
+		const flying = seconds - LEAD_S;
 		if ( ! thrown.frame ) {
-			thrown.frame = { winning: spin.thrown.pocket, pace: spin.pace, thrown: spin.thrown, wheelStart: spin.wheelStart, settle: settling( seeded( spin.seed + 1 ) ), stopFirst: true, ring: false, punctual: true, turning: 0, shown: false, stop: null };
-			// Opened while the ball lies already: it is rolled into its pocket as the other pages saw it roll.
-			for ( let resting = 0; resting < flying - spin.thrown.seconds; resting += CATCH_UP_S ) {
-				this.spinFrame( thrown.frame, SPIN_UP + spin.thrown.seconds + resting, () => {} );
+			thrown.frame = { winning: spin.thrown.pocket, pace: spin.pace, thrown: spin.thrown, wheelStart: spin.wheelStart, settle: settling( seeded( spin.seed + 1 ) ), stopFirst: true, ring: true, punctual: true, turning: 0, shown: false, stop: null };
+			// Opened while the ball lies already: it is rolled into its pocket (and in under the ring) as the other pages saw it.
+			for ( let resting = 0; resting < flying - spin.thrown.seconds && ! thrown.frame.over; resting += CATCH_UP_S ) {
+				this.#run( thrown.frame, SPIN_UP + spin.thrown.seconds + resting );
 			}
 		}
-		this.spinFrame( thrown.frame, SPIN_UP + flying, () => {} );
-		thrown.frame.lies = seconds >= spin.restS; // this picture has the ball in its pocket (lyingIn)
+		this.#run( thrown.frame, SPIN_UP + flying );
+		thrown.frame.lies = seconds >= spin.restS; // the ball lies in its pocket, or has gone in from it (lyingIn)
 	}
 
-	/** The pocket the ball lies in once the round's spin is over; null while it rolls or when there is no ball. */
+	/** One picture of the spin; once it is over (the ring down again) nothing moves until the next throw. */
+	#run( frame, seconds ) {
+		frame.over ||= ! this.spinFrame( frame, seconds, () => {} );
+	}
+
+	/** The pocket the ball came to lie in once the round's spin is over (also after it went in under the ring); null while it rolls. */
 	lyingIn( nowMs ) {
 		const { thrown } = this;
-		if ( ! thrown?.frame?.lies || nowMs < thrown.atMs + thrown.spin.restS * 1000 || ! this.ballVisible ) {
+		if ( ! thrown?.frame?.lies || nowMs < thrown.atMs + thrown.spin.restS * 1000 ) {
 			return null;
 		}
 		return this.wheelOrder[ pocketAt( this.ballAngle - this.wheelRotation, this.wheelOrder.length ) ];
@@ -227,8 +233,8 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 			this.drawFace();
 			face = this.wheelCanvas;
 		}
-		wheel3d.showDoors = true;
-		wheel3d.drawIn( viewProjection, { matrix: wheelPlace.matrix, eye: wheelPlace.local( eye ), lamp: LAMP }, { turn: this.wheelRotation || 0, ball, gate: this.gate ?? null, far: this.#farFrom( eye ) }, face );
+		wheel3d.showDoors = false; // the ball leaves under the lifted inner ring: no trapdoors
+		wheel3d.drawIn( viewProjection, { matrix: wheelPlace.matrix, eye: wheelPlace.local( eye ), lamp: LAMP }, { turn: this.wheelRotation || 0, ball, gate: null, ringLift: this.ringLift ?? 0, far: this.#farFrom( eye ) }, face );
 		if ( this.onSeat && boardPlace && wheel3d.board ) {
 			wheel3d.boardIn( viewProjection, { matrix: boardPlace.matrix, eye: boardPlace.local( eye ), lamp: boardPlace.lamp } );
 		}

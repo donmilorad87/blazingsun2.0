@@ -6,6 +6,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 ## [Unreleased]
 ### Security
 - Roulette Room: the server lets a figure's position cross a wall only through a door (the duct's grilles too), a figure that stood still saves up no more than a second's run, and a session's first position is the entrance or a view button's spot; the view buttons' leaps are taken as leaps only to their own spots.
+### Changed
+- Roulette Room: once a wheel stands still after the ball lies, its inner ring lifts, the ball rolls in under it and is gone, and the ring comes down again (as on the other roulettes); the pockets have no trapdoors any more. Every page shows it at the same moment of the round; the number stays on the terminal and in the history.
 ### Fixed
 - Roulette Room: a seat's betting table shows only the chips placed from that seat; the other seats' chips (one's own of another seat too) are on their own seats' boards, not beside one's own.
 - Roulette Room and chat: a peer-to-peer connection that failed or dropped is made again (after 10 s) while the other page is still there, instead of never; the hall gives a connection 45 s to open, so slow pages still connect.
