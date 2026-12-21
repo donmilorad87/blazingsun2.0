@@ -77,14 +77,15 @@ export class RoomTables {
 		title.textContent = `Domino table ${ chair.table + 1 }`;
 		panel.hidden = false;
 		try {
-			const { DominoesApp } = await import( '../dominoes/hall.js' );
+			// Whether somebody set the table's password is asked now, not taken from the last look.
+			const [ { DominoesApp }, { tables } ] = await Promise.all( [ import( '../dominoes/hall.js' ), this.api.dominoesTables() ] );
 			if ( opening !== this.opened ) {
 				return; // stood up meanwhile
 			}
 			const root = Object.assign( document.createElement( 'div' ), { className: 'chat roulette-room__play-game' } );
 			root.dataset.dominoes = '';
 			game.replaceChildren( root );
-			this.game = new DominoesApp( root, this.api, { table: chair.table, taken: Boolean( this.tables[ chair.table ] ) } );
+			this.game = new DominoesApp( root, this.api, { table: chair.table, taken: Array.isArray( tables ) && Boolean( tables[ chair.table ] ) } );
 			await this.game.start();
 		} catch ( error ) {
 			console.error( '[Roulette room] the dominoes game could not be opened:', error );

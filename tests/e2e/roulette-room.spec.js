@@ -862,3 +862,104 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	// Nothing went wrong but the refusals that were asked for (the browser logs a refused request).
 	expect( [ ...ana.errors, ...bob.errors ].filter( ( error ) => ! error.includes( 'status of 409' ) ) ).toEqual( [] );
 } );
+
+/** Where one's own figure stands ([data-at] of the hall, written every second). */
+async function standsAt( who ) {
+	return ( ( await who.hall.getAttribute( 'data-at' ) ) ?? 'NaN,NaN' ).split( ',' ).map( Number );
+}
+
+/** Steps sideways (KeyA: left, KeyD: right) a little at a time until `done( z )` holds; nobody walks far past it. */
+async function sidestep( who, key, done ) {
+	await expect.poll( async () => {
+		const [ , z ] = await standsAt( who );
+		if ( ! done( z ) ) {
+			await who.canvas.focus();
+			await who.page.keyboard.down( key );
+			await who.page.waitForTimeout( 120 );
+			await who.page.keyboard.up( key );
+			await who.page.waitForTimeout( 1100 ); // [data-at] is written once a second
+		}
+		return done( z );
+	}, { intervals: [ 0 ], timeout: 120_000, message: `${ key } to the place` } ).toBe( true );
+}
+
+/** Walks ahead until the hall offers that chair. */
+async function walkTo( who, offer ) {
+	await who.canvas.focus();
+	await who.page.keyboard.down( 'KeyW' );
+	await expect( who.message ).toHaveText( offer, { timeout: 120_000 } );
+	await who.page.keyboard.up( 'KeyW' );
+}
+
+test( 'the game room\'s domino tables: a watcher\'s chair looks on, the first player sets the password and the set, a friend joins with it (a wrong one is refused), everybody sees the game', async ( { browser, isMobile }, testInfo ) => {
+	test.skip( isMobile, 'runs once, in the desktop project' );
+	test.setTimeout( 480_000 );
+	const stamp = `${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }`;
+	const [ ana, bob ] = await Promise.all( [ 'ana', 'bob' ].map( ( name ) => player( browser, `${ name }_${ stamp }` ) ) );
+	const seen = ( watcher, name ) => watcher.page.locator( '[data-room-people] li', { hasText: `${ name }_${ stamp }` } );
+	for ( const who of [ ana, bob ] ) {
+		await openMenu( who.page );
+		await who.page.getByRole( 'button', { name: 'Games' } ).click();
+	}
+
+	// Straight ahead from the door is the side of domino table 2: a watcher's chair. Sitting there needs no password,
+	// opens no game, and the others see her sitting.
+	await walkTo( ana, 'Press E to sit and watch domino table 2.' );
+	await ana.page.keyboard.press( 'KeyE' );
+	await expect( ana.message ).toHaveText( 'You watch domino table 2. Press E to stand up.' );
+	await expect( ana.hall ).toHaveAttribute( 'data-seated', 'dominoes-1' );
+	await expect( seen( bob, 'ana' ) ).toHaveText( `ana_${ stamp }: sits at domino table 2` );
+	await expect( seen( bob, 'ana' ) ).toHaveAttribute( 'data-pose', 'sit' );
+	const play = ( who ) => who.page.locator( '[data-room-play]' );
+	await expect( play( ana ) ).toBeHidden();
+	await ana.page.screenshot( { path: testInfo.outputPath( 'ana-watches.png' ) } );
+	await ana.page.keyboard.press( 'KeyE' );
+	await expect( ana.hall ).not.toHaveAttribute( 'data-seated' );
+
+	// Round the corner to a player's chair: the table is free, so she sets its password, the set and the points.
+	await sidestep( ana, 'KeyA', ( z ) => z < -5.45 );
+	await walkTo( ana, 'Press E to play at domino table 2.' );
+	await ana.page.keyboard.press( 'KeyE' );
+	await expect( play( ana ) ).toBeVisible();
+	await expect( play( ana ).getByRole( 'heading', { name: 'Domino table 2' } ) ).toBeVisible();
+	const create = play( ana ).locator( '[data-form="create"]' );
+	await expect( create ).toBeVisible();
+	await expect( play( ana ).locator( '[data-form="join"]' ) ).toBeHidden();
+	await expect( create.getByLabel( 'Room name' ) ).toBeHidden(); // a table's room is fixed
+	await create.getByLabel( 'Room password' ).fill( 'our table' );
+	await create.getByLabel( 'Dominoes' ).selectOption( '9' );
+	await create.getByLabel( /points loses/ ).fill( '150' );
+	await create.getByRole( 'button', { name: 'Create the game' } ).click();
+	await expect( play( ana ).locator( '[data-turn]' ) ).toHaveText( 'Waiting for the other player: tell them this table\'s password.' );
+
+	// Bob comes to the other player's chair: the table is taken, so he is asked for its password.
+	await sidestep( bob, 'KeyD', ( z ) => z > -2.6 );
+	await walkTo( bob, 'Press E to play at domino table 2.' );
+	await bob.page.keyboard.press( 'KeyE' );
+	const join = play( bob ).locator( '[data-form="join"]' );
+	await expect( join ).toBeVisible();
+	await expect( play( bob ).locator( '[data-form="create"]' ) ).toBeHidden();
+	await join.getByLabel( 'Room password' ).fill( 'not it' );
+	await join.getByRole( 'button', { name: 'Join the game' } ).click();
+	await expect( play( bob ).locator( '[data-status]' ) ).toHaveText( 'Wrong room password' );
+	await join.getByLabel( 'Room password' ).fill( 'our table' );
+	await join.getByRole( 'button', { name: 'Join the game' } ).click();
+	for ( const who of [ ana, bob ] ) {
+		await expect( play( who ).locator( '[data-hand] .domino' ) ).toHaveCount( 10 );
+		await expect( play( who ).locator( '[data-score]' ) ).toContainText( '150 loses' );
+	}
+	await bob.page.screenshot( { path: testInfo.outputPath( 'bob-plays-dominoes.png' ) } );
+
+	// Everybody in the hall sees the game on the table, but no hand: only how many dominoes each holds.
+	const { tables } = await ( await bob.page.request.get( '/api/dominoes/tables' ) ).json();
+	expect( tables[ 1 ].players ).toEqual( [ `ana_${ stamp }`, `bob_${ stamp }` ] );
+	expect( [ tables[ 1 ].size, tables[ 1 ].round.hands ] ).toEqual( [ 9, [ 10, 10 ] ] );
+	expect( JSON.stringify( tables[ 1 ] ) ).not.toContain( 'hand"' );
+	await expect( seen( ana, 'bob' ) ).toHaveText( `bob_${ stamp }: sits at domino table 2` );
+
+	// Stand up closes the game; the figure stands beside the table again.
+	await play( ana ).getByRole( 'button', { name: 'Stand up' } ).click();
+	await expect( play( ana ) ).toBeHidden();
+	await expect( ana.hall ).not.toHaveAttribute( 'data-seated' );
+	expect( [ ...ana.errors, ...bob.errors ].filter( ( error ) => ! /status of 40[34]\b/.test( error ) ) ).toEqual( [] ); // the refused password, and no game at a free table yet
+} );

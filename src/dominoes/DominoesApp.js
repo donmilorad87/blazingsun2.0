@@ -441,7 +441,7 @@ export class DominoesApp {
 	#turnText( other ) {
 		const { round, you, paused, loser, target } = this.game;
 		if ( ! round ) {
-			return 'Waiting for the other player. Tell them the room name and the password.';
+			return this.hall ? 'Waiting for the other player: tell them this table\'s password.' : 'Waiting for the other player. Tell them the room name and the password.';
 		}
 		if ( paused ) {
 			return `${ other } lost the connection. The game waits until they join the room again.`;
