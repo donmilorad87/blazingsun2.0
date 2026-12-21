@@ -84,9 +84,14 @@ export class RoomApp {
 			} else {
 				this.visitor = new RoomVisitor( this );
 			}
-			if ( new URLSearchParams( window.location.search ).has( 'fps' ) ) {
+			const asked = new URLSearchParams( window.location.search );
+			if ( asked.has( 'fps' ) ) {
 				this.meter = Object.assign( document.createElement( 'p' ), { className: 'roulette-room__meter', textContent: 'Measuring the frames…' } );
 				root.append( this.meter );
+				// With the meter, ?scale=1 (or 0.85, 0.7, 0.6, 0.5) draws at that size for good: a size is measured as it is.
+				if ( asked.has( 'scale' ) && ! this.pace.pin( Number( asked.get( 'scale' ) ) ) ) {
+					console.warn( '[Roulette room] ?scale must be one of 1, 0.85, 0.7, 0.6, 0.5' );
+				}
 			}
 			this.#listen();
 			this.#resize();

@@ -1,6 +1,6 @@
 // The pictures of the hall of roulettes, drawn once on one canvas (the atlas, see ATLAS in roomGeometry.js): for
 // every table the betting layout its terminals show and the sign with its name, and the pictures of the props.
-import { ATLAS } from './roomGeometry.js';
+import { ATLAS, COVES } from './roomGeometry.js';
 import { PROP_PICTURES } from './roomProps.js';
 import { TABLES } from './roomData.js';
 import { layoutCells } from './roomWheel.js';
@@ -288,6 +288,32 @@ function drawProps( context ) {
 	drawLeaf( context, PROP_PICTURES.frond, true );
 }
 
+/** How a ceiling's step face is divided, from its foot up: the gold lip, the mahogany, the light (parts of its height). */
+const STEP_FACE = Object.freeze( { gold: 0.16, light: 0.24 } );
+
+/**
+ * The faces of the ceilings' steps, one column a room: a polished gold lip, dark mahogany with a warm sheen, and the
+ * room's light at the top glowing down into the wood. Drawn once: a step's face is one quad that is not lit.
+ */
+function drawSteps( context, [ x, y, width, height ] ) {
+	const column = width / COVES.length;
+	COVES.forEach( ( cove, index ) => {
+		const [ left, foot ] = [ x + index * column, y + height ];
+		const light = `rgb(${ cove.map( ( value ) => Math.round( value * 255 ) ).join( ', ' ) })`;
+		const face = context.createLinearGradient( 0, foot, 0, y );
+		face.addColorStop( 0, '#8a6420' );
+		face.addColorStop( STEP_FACE.gold * 0.5, '#f2cf6e' );
+		face.addColorStop( STEP_FACE.gold, '#9a7426' );
+		face.addColorStop( STEP_FACE.gold + 0.01, '#2a0c06' );
+		face.addColorStop( 0.55, '#4a170a' );
+		face.addColorStop( 1 - STEP_FACE.light - 0.12, '#3a1208' );
+		face.addColorStop( 1 - STEP_FACE.light, light );
+		face.addColorStop( 1, '#fff6e0' );
+		context.fillStyle = face;
+		context.fillRect( left, y, column, height );
+	} );
+}
+
 /** The recesses of the ceilings: a dark night with small stars, the same every time (a seeded draw). */
 function drawStars( context, [ x, y, width, height ] ) {
 	context.fillStyle = '#07040a';
@@ -329,5 +355,6 @@ export function drawAtlas( wheels ) {
 	}
 	drawProps( context );
 	drawStars( context, ATLAS.stars );
+	drawSteps( context, ATLAS.steps );
 	return canvas;
 }

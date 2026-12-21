@@ -48,11 +48,11 @@ test( 'every room is as large as its data says: carpet, walls of mahogany with g
 		// Mahogany walls (wood) with gold (brass), the light of the steps and the stars.
 		const kinds = new Set( points.map( ( point ) => point.kind ) );
 		assert.ok( [ KIND.wood, KIND.brass, KIND.light, KIND.carpet, KIND.paint ].every( ( kind ) => kinds.has( kind ) ), `${ room.key }: ${ [ ...kinds ] }` );
-		// Every coffer rises in its steps: a gold lip at each of their heights.
+		// Every coffer rises in its steps: a face (gold lip, mahogany, light: its picture) at each of their heights.
 		for ( const coffer of CEILINGS[ room.index ] ) {
 			for ( let step = 0; step < coffer.steps; step++ ) {
 				const y = room.height - CEILING_DROP + step * CEILING_DROP / coffer.steps;
-				assert.ok( points.some( ( point ) => point.kind === KIND.brass && Math.abs( point.y - y ) < 1e-9 && Math.abs( point.x - coffer.centre[ 0 ] ) <= coffer.radii[ 0 ] ), `${ room.key }: step ${ step }` );
+				assert.ok( points.some( ( point ) => point.kind === KIND.light && within( point, ATLAS.steps ) && Math.abs( point.y - y ) < 1e-9 && Math.abs( point.x - coffer.centre[ 0 ] ) <= coffer.radii[ 0 ] ), `${ room.key }: step ${ step }` );
 			}
 		}
 		// The stars of the recesses come from their picture in the atlas.

@@ -24,14 +24,13 @@ const CEILING_WOOD = made( [ 0.5, 0.16, 0.075 ], KIND.paint );
 const GOLD = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
 const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
 const STARS = made( [ 1, 1, 1 ], KIND.light );
+const STEP = made( [ 1, 1, 1 ], KIND.light ); // its picture: ATLAS.steps
 const CARPET = made( [ 1, 1, 1 ], KIND.carpet ); // the carpet's pattern is the room's own (RoomRenderer, uStyle)
 // The people behind the counters wear the house's clothes: black suits, red dresses (the hair keeps its darker shade).
 const UNIFORMS = Object.freeze( { male: [ 0.07, 0.07, 0.09 ], female: [ 0.5, 0.06, 0.09 ] } );
 
-/** The light along the steps of a room's ceiling: gold, emerald, sapphire, ruby (by ROOMS' order). */
-export const COVES = Object.freeze( [ [ 1, 0.78, 0.36 ], [ 0.25, 1, 0.55 ], [ 0.3, 0.55, 1 ], [ 1, 0.22, 0.3 ] ] );
 
-const ROUND = 40; // corners of an oval
+const ROUND = 32; // corners of an oval
 
 /**
  * The coffers of every room's ceiling (by ROOMS' order). A coffer fills a cell (a rectangle of the room: the cells
@@ -99,25 +98,35 @@ function lowestTier( mesh, coffer, y ) {
 	}
 }
 
-/** A band of a coffer's step all round its oval at `scale`, from one height to another. */
-function stepBand( mesh, coffer, scale, [ low, high ], paint ) {
+/** The uv of a room's step face in the atlas (ATLAS.steps): [u, v at its foot, v at its top]. */
+function stepPicture( room ) {
+	const [ x, y, width, height ] = ATLAS.steps;
+	const column = width / ROOMS.length;
+	return [ ( x + ( room + 0.5 ) * column ) / ATLAS.size, ( y + height - 2 ) / ATLAS.size, ( y + 2 ) / ATLAS.size ];
+}
+
+/**
+ * The face of a coffer's step all round its oval at `scale`, from one height to another: one quad a corner of the
+ * oval, its gold lip, mahogany and light all in its picture (an unlit material: thin bands of three would be three
+ * times the slivers to rasterise).
+ */
+function stepBand( mesh, coffer, scale, [ low, high ], [ u, foot, top ] ) {
+	const uvs = [ [ u, foot ], [ u, foot ], [ u, top ], [ u, top ] ];
 	for ( let at = 0; at < ROUND; at++ ) {
 		const [ [ ax, az ], [ bx, bz ] ] = [ ovalPoint( coffer, at, scale ), ovalPoint( coffer, at + 1, scale ) ];
-		polygon( mesh, [ [ ax, low, az ], [ bx, low, bz ], [ bx, high, bz ], [ ax, high, az ] ], paint );
+		polygon( mesh, [ [ ax, low, az ], [ bx, low, bz ], [ bx, high, bz ], [ ax, high, az ] ], STEP, uvs );
 	}
 }
 
 /** A coffer: the lowest tier, then step by step up and in (a gold lip, mahogany, a strip of light), and the stars. */
-function coffer( mesh, spec, height, cove ) {
+function coffer( mesh, spec, height, steps ) {
 	const rise = CEILING_DROP / spec.steps;
 	const shrink = 0.5 / spec.steps; // the recess is half as wide as the oval
 	const low = height - CEILING_DROP;
 	lowestTier( mesh, spec, low );
 	for ( let step = 0; step < spec.steps; step++ ) {
 		const [ scale, y ] = [ 1 - step * shrink, low + step * rise ];
-		stepBand( mesh, spec, scale, [ y, y + 0.05 ], GOLD );
-		stepBand( mesh, spec, scale, [ y + 0.05, y + rise - 0.09 ], MAHOGANY_RED );
-		stepBand( mesh, spec, scale, [ y + rise - 0.09, y + rise ], cove );
+		stepBand( mesh, spec, scale, [ y, y + rise ], steps );
 		const inner = 1 - ( step + 1 ) * shrink;
 		if ( step + 1 < spec.steps ) {
 			for ( let at = 0; at < ROUND; at++ ) {
@@ -220,7 +229,7 @@ function wall( length, high, openings ) {
 		box( mesh, [ middle, 0.55, 0.03 ], [ width, 0.55, 0.03 ], MAHOGANY_DARK );
 		box( mesh, [ middle, 1.12, 0.04 ], [ width, 0.02, 0.04 ], GOLD );
 		// The wainscot's panels, each framed in gold.
-		const panels = Math.max( 1, Math.round( ( to - from ) / 1.3 ) );
+		const panels = Math.max( 1, Math.round( ( to - from ) / 2.2 ) );
 		for ( let panel = 0; panel < panels; panel++ ) {
 			const left = from + ( to - from ) * panel / panels;
 			goldFrame( mesh, [ left + 0.12, left + ( to - from ) / panels - 0.12, 0.2, 0.9 ], 0.065 );
@@ -323,9 +332,9 @@ export function roomMesh( room ) {
 	const { minX, maxX, minZ, maxZ, height } = room;
 	const mesh = empty();
 	polygon( mesh, [ [ minX, 0, maxZ ], [ maxX, 0, maxZ ], [ maxX, 0, minZ ], [ minX, 0, minZ ] ], CARPET );
-	const cove = made( COVES[ room.index ], KIND.light );
+	const steps = stepPicture( room.index );
 	for ( const spec of CEILINGS[ room.index ] ) {
-		coffer( mesh, spec, height, cove );
+		coffer( mesh, spec, height, steps );
 	}
 	walls( mesh, room, height - CEILING_DROP );
 	if ( room.key === 'cards' ) {

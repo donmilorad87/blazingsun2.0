@@ -306,7 +306,9 @@ used as one) would put each page's public address into the offers the others rea
 (host addresses, which browsers hide behind mDNS names), and everybody else's moves come through the hub.
 With `?fps` in the address, the frame meter shows the channels, how they go (`via host`: straight over the LAN,
 `relay`: through the TURN server), their round trip and how many moves of the others came which way; `?relay` forces
-the TURN server as well (it is already the only way whenever one is configured).
+the TURN server as well (it is already the only way whenever one is configured). With `?fps`, `&scale=1` (or 0.85,
+0.7, 0.6, 0.5) draws the hall at that part of its full size for good, without the step down of slow frames: a size is
+measured as it is.
 
 **Local TURN server:** `docker compose up -d coturn` (official `coturn/coturn` image, host network, UDP/TCP 3478 and
 relay ports 49160–49200/udp, relaying only to 192.168.0.x and only over UDP: `--no-tcp-relay` keeps the host's

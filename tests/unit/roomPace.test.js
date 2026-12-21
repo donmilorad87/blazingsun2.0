@@ -102,3 +102,16 @@ test( 'no flapping: a step up that was too much makes the next try wait much lon
 	assert.ok( changes >= 3, 'it does try again' );
 	assert.ok( changes <= 9, `${ changes } changes in half an hour` );
 } );
+
+test( 'a pinned scale stays however slow or fast the frames are; only one of the scales can be pinned', () => {
+	const pace = new RoomPace();
+	assert.equal( pace.pin( 0.65 ), false );
+	assert.equal( pace.pin( 2 ), false );
+	assert.equal( pace.scale, 1 );
+	assert.equal( pace.pin( 1 ), true );
+	assert.ok( run( pace, 100, 20 ) > 0, 'the meter still gets its windows' );
+	assert.equal( pace.scale, 1, 'slow frames do not lower it' );
+	assert.equal( pace.pin( SCALES[ 2 ] ), true );
+	run( pace, 5, 60 );
+	assert.equal( pace.scale, SCALES[ 2 ], 'fast frames do not raise it' );
+} );

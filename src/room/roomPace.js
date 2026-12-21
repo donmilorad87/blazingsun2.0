@@ -66,6 +66,21 @@ export class RoomPace {
 		return true;
 	}
 
+	/**
+	 * Draws at this scale (one of SCALES) for good, however slow the frames: the meter's ?scale=, to measure a size.
+	 *
+	 * @return {boolean} whether it is one of SCALES (otherwise nothing changes)
+	 */
+	pin( scale ) {
+		const step = SCALES.indexOf( scale );
+		if ( step < 0 ) {
+			return false;
+		}
+		this.step = step;
+		this.held = true;
+		return true;
+	}
+
 	#open() {
 		this.sumMs = 0;
 		this.frames = 0;
