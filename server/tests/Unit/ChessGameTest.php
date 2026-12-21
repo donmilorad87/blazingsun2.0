@@ -292,4 +292,14 @@ final class ChessGameTest extends TestCase
         // Offering when the other player already offered accepts.
         self::assertSame('agreement', ChessGame::offerDraw($offered, 'b')['status']);
     }
+
+    public function testAFallenFlagLosesUnlessTheOtherSideCannotMate(): void
+    {
+        $lost = ChessGame::flagged(ChessGame::start(), 'w');
+        self::assertSame(['time', 'b'], [$lost['status'], $lost['winner']]);
+        // Black has only a king and a knight left: no mate is possible, the game is drawn.
+        $drawn = ChessGame::flagged(ChessGame::fromFen('4k3/8/8/2n5/8/8/PPPP4/4K3 w - - 0 1'), 'w');
+        self::assertSame(['time', null], [$drawn['status'], $drawn['winner']]);
+        $this->assertFails(409, fn () => ChessGame::flagged($lost, 'b'));
+    }
 }

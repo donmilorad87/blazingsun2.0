@@ -36,7 +36,7 @@ final class ChessRoomsTest extends TestCase
 
     private function rooms(): ChessRooms
     {
-        return new ChessRooms($this->dir, fn (): int => $this->now, fn (int $min, int $max): int => $this->whiteSeat);
+        return new ChessRooms($this->dir, fn (): int => $this->now, fn (int $min, int $max): int => $this->whiteSeat, fn (): int => $this->now * 1000);
     }
 
     private function assertFails(int $status, callable $action): void
@@ -174,5 +174,116 @@ final class ChessRoomsTest extends TestCase
         $this->start();
         $this->now += 86_401;
         self::assertNull($this->rooms()->enter('Table', 'new', true, self::EVE, 'Eve')['game']);
+    }
+
+    /** @return array<string, mixed> Bob's view of a started game on a clock (Ana plays white) */
+    private function startOnTheClock(int $minutes, int $increment, string $room = 'Table'): array
+    {
+        $this->rooms()->enter($room, 'secret', true, self::ANA, 'Ana', $minutes, $increment);
+
+        return $this->rooms()->enter($room, 'secret', false, self::BOB, 'Bob');
+    }
+
+    public function testWithoutATimeControlThereIsNoClock(): void
+    {
+        self::assertNull($this->start()['clock']);
+        $this->assertFails(422, fn () => $this->rooms()->act('Table', self::ANA, 'press'));
+        $this->assertFails(422, fn () => $this->rooms()->enter('Other', 'secret', true, self::ANA, 'Ana', 7, 0));
+        $this->assertFails(422, fn () => $this->rooms()->enter('Other', 'secret', true, self::ANA, 'Ana', 5, 31));
+    }
+
+    public function testAfterAMoveThePlayerPressesTheClockOnlyTheirOwnAndOnlyAfterTheirMove(): void
+    {
+        $this->rooms()->enter('Table', 'secret', true, self::ANA, 'Ana', 1, 2);
+        self::assertSame(['base' => 60_000, 'inc' => 2000, 'left' => ['w' => 60_000, 'b' => 60_000], 'running' => null, 'press' => false], $this->rooms()->state('Table', self::ANA)['clock']);
+        $bob = $this->rooms()->enter('Table', 'secret', false, self::BOB, 'Bob');
+        self::assertSame('w', $bob['clock']['running']);
+        $this->now += 10;
+        self::assertSame(['w' => 50_000, 'b' => 60_000], $this->rooms()->state('Table', self::BOB)['clock']['left'], 'the server\'s time');
+
+        $this->assertFails(409, fn () => $this->rooms()->act('Table', self::ANA, 'press'));
+        $ana = $this->rooms()->act('Table', self::ANA, 'move', 'e2e4');
+        self::assertTrue($ana['clock']['press']);
+        self::assertSame('w', $ana['clock']['running'], 'her time runs until she presses');
+        $this->assertFails(409, fn () => $this->rooms()->act('Table', self::BOB, 'move', 'e7e5'));
+        $this->assertFails(409, fn () => $this->rooms()->act('Table', self::BOB, 'press'));
+        $this->now += 5;
+        $ana = $this->rooms()->act('Table', self::ANA, 'press');
+        self::assertSame(['w' => 47_000, 'b' => 60_000], $ana['clock']['left'], 'with the increment');
+        self::assertSame('b', $ana['clock']['running']);
+        self::assertFalse($ana['clock']['press']);
+        $this->assertFails(409, fn () => $this->rooms()->act('Table', self::ANA, 'press'));
+        $this->assertFails(409, fn () => $this->rooms()->act('Table', self::BOB, 'press'));
+        $this->rooms()->act('Table', self::BOB, 'move', 'e7e5');
+        self::assertSame('w', $this->rooms()->act('Table', self::BOB, 'press')['clock']['running']);
+    }
+
+    public function testAFallenFlagLosesAndStopsTheClock(): void
+    {
+        $this->startOnTheClock(1, 0);
+        $this->now += 61;
+        $ana = $this->rooms()->state('Table', self::ANA);
+        self::assertSame(['time', 'b'], [$ana['game']['status'], $ana['game']['winner']]);
+        self::assertSame([['w' => 0, 'b' => 60_000], null], [$ana['clock']['left'], $ana['clock']['running']]);
+        $this->assertFails(409, fn () => $this->rooms()->act('Table', self::ANA, 'move', 'e2e4'));
+
+        $again = $this->rooms()->act('Table', self::BOB, 'rematch');
+        self::assertSame(['w' => 60_000, 'b' => 60_000], $again['clock']['left'], 'a rematch has the full time again');
+        self::assertSame('w', $again['clock']['running']);
+    }
+
+    public function testAGameOnTheClockDoesNotWaitForAnAbsentPlayerTheirTimeRunsOut(): void
+    {
+        $this->startOnTheClock(3, 0);
+        $this->rooms()->act('Table', self::ANA, 'move', 'e2e4');
+        $this->rooms()->act('Table', self::ANA, 'press');
+        $this->now += 30; // Bob left
+        self::assertFalse($this->rooms()->state('Table', self::ANA)['paused']);
+        $this->now += 151;
+        $game = $this->rooms()->state('Table', self::ANA)['game'];
+        self::assertSame(['time', 'w'], [$game['status'], $game['winner']]);
+    }
+
+    public function testAResignationStopsTheClock(): void
+    {
+        $this->startOnTheClock(5, 0);
+        $this->now += 3;
+        $over = $this->rooms()->act('Table', self::ANA, 'resign');
+        self::assertNull($over['clock']['running']);
+        $this->now += 400;
+        $ana = $this->rooms()->state('Table', self::ANA);
+        self::assertSame(['w' => 297_000, 'b' => 300_000], $ana['clock']['left']);
+        self::assertSame('resign', $ana['game']['status']);
+    }
+
+    public function testTheHallsChessTablesAreFixedRoomsEverybodySeesThePositionAndTheClocks(): void
+    {
+        self::assertSame('hall:5', ChessRooms::hallRoom(5));
+        $this->assertFails(422, fn () => ChessRooms::hallRoom(ChessRooms::HALL_TABLES));
+        self::assertSame(array_fill(0, ChessRooms::HALL_TABLES, null), $this->rooms()->tables());
+
+        $table = ChessRooms::hallRoom(2);
+        $this->startOnTheClock(5, 3, $table);
+        $this->rooms()->act($table, self::ANA, 'move', 'e2e4');
+        $this->now += 2;
+        $seen = $this->rooms()->tables()[2];
+        self::assertNotNull($seen);
+        self::assertSame([['name' => 'Ana', 'colour' => 'w'], ['name' => 'Bob', 'colour' => 'b']], $seen['players']);
+        self::assertSame('P', $seen['board'][28], 'the pawn on e4');
+        self::assertSame('.', $seen['board'][12], 'and none on e2');
+        self::assertSame(['e2', 'e4'], $seen['last']);
+        self::assertSame(['w' => 298_000, 'b' => 300_000], $seen['clock']['left']);
+        self::assertSame('w', $seen['clock']['running']);
+        self::assertStringNotContainsString('password', json_encode($seen, JSON_THROW_ON_ERROR));
+        $this->assertFails(409, fn () => $this->rooms()->enter($table, 'mine', true, self::EVE, 'Eve'));
+        $this->assertFails(403, fn () => $this->rooms()->enter($table, 'secret', false, self::EVE, 'Eve'));
+
+        $this->now += 61; // both away for over a minute: the table is free for a new game
+        self::assertNull($this->rooms()->tables()[2]);
+        self::assertNull($this->rooms()->enter($table, 'new', true, self::EVE, 'Eve')['game']);
+        // A room with a free name is not taken over that way.
+        $this->rooms()->enter('Table', 'secret', true, self::ANA, 'Ana');
+        $this->now += 3600;
+        $this->assertFails(409, fn () => $this->rooms()->enter('Table', 'new', true, self::EVE, 'Eve'));
     }
 }

@@ -29,7 +29,10 @@ final readonly class ChessController
     {
     }
 
-    /** POST /api/chess/enter {room, password, create} — creates a room or joins (or comes back to) one. */
+    /**
+     * POST /api/chess/enter {room, password, create, minutes?, increment?} — creates a room (on a clock when minutes
+     * are given) or joins (or comes back to) one.
+     */
     public function enter(Request $request): JsonResponse
     {
         $user = $this->accounts->require();
@@ -40,8 +43,14 @@ final readonly class ChessController
             throw new HttpException(422, 'The room password has 1 to 72 characters');
         }
 
+        $minutes = $input['minutes'] ?? null;
+        $increment = $input['increment'] ?? 0;
+        if (($minutes !== null && !is_int($minutes)) || !is_int($increment)) {
+            throw new HttpException(422, 'Invalid time control');
+        }
+
         $room = self::room($input['room'] ?? null);
-        $game = $this->rooms->enter($room, $password, ($input['create'] ?? false) === true, $user['id'], $user['username']);
+        $game = $this->rooms->enter($room, $password, ($input['create'] ?? false) === true, $user['id'], $user['username'], $minutes, $increment);
         $this->hub->publish(Hub::topic('chess', $room));
 
         return new JsonResponse(200, $game);
@@ -55,7 +64,15 @@ final readonly class ChessController
         return new JsonResponse(200, $this->rooms->state(self::room($request->query('room')), $user['id']));
     }
 
-    /** POST /api/chess/act {room, action: move|resign|offer|accept|decline|rematch, move: 'e2e4' | 'e7e8q'} */
+    /** GET /api/chess/tables — the hall's chess tables as everybody may see them (position and clock); the hall asks while one is in its game room. */
+    public function tables(): JsonResponse
+    {
+        $this->accounts->require();
+
+        return new JsonResponse(200, ['tables' => $this->rooms->tables()]);
+    }
+
+    /** POST /api/chess/act {room, action: move|press|resign|offer|accept|decline|rematch, move: 'e2e4' | 'e7e8q'} */
     public function act(Request $request): JsonResponse
     {
         $user = $this->accounts->require();
@@ -152,8 +169,12 @@ final readonly class ChessController
         return json_encode($game, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
+    /** A free name, or one of the hall's tables 'hall:<index>' (ChessRooms::hallRoom refuses any other index). */
     private static function room(mixed $name): string
     {
+        if (is_string($name) && preg_match('/^hall:(\d)$/', $name, $table) === 1) {
+            return ChessRooms::hallRoom((int) $table[1]);
+        }
         if (!is_string($name) || preg_match('/^[\p{L}\p{N} _-]{1,40}$/u', $name) !== 1) {
             throw new HttpException(422, 'The room name has 1 to 40 letters, digits, spaces, _ or -');
         }

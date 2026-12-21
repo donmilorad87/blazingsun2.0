@@ -141,6 +141,24 @@ final class ChessGame
     }
 
     /**
+     * $colour's time is used up (ChessClock): it loses, unless the other side has nothing left to mate with (a king
+     * alone, or with one bishop or knight), which is a draw.
+     *
+     * @param Game $game
+     * @param 'w'|'b' $colour
+     * @return Game
+     */
+    public static function flagged(array $game, string $colour): array
+    {
+        self::requirePlay($game);
+        $other = self::other($colour);
+        $pieces = preg_replace($other === 'w' ? '/[^PNBRQ]/' : '/[^pnbrq]/', '', $game['board']) ?? '';
+        $canMate = strlen($pieces) > 1 || preg_match('/[pPrRqQ]/', $pieces) === 1;
+
+        return [...$game, 'status' => 'time', 'winner' => $canMate ? $other : null, 'offer' => null];
+    }
+
+    /**
      * Offers a draw; when the other player already offered one, accepts it.
      *
      * @param Game $game

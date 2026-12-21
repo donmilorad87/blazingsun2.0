@@ -283,6 +283,7 @@ return static function (Router $router, Config $config, string $root): void {
     $chess = new ChessController($accounts, new ChessRooms($config->path('chess', $root . '/storage/chess'), static fn (): int => time(), random_int(...)), $hub);
     $router->add('POST', '/chess/enter', [$chess, 'enter']);
     $router->add('GET', '/chess/state', [$chess, 'state']);
+    $router->add('GET', '/chess/tables', [$chess, 'tables']);
     $router->add('GET', '/chess/events', [$chess, 'events']);
     $router->add('POST', '/chess/act', [$chess, 'act']);
 

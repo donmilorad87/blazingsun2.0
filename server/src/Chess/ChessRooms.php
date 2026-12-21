@@ -16,8 +16,17 @@ use RuntimeException;
  *
  * Who plays white is drawn when the second player joins; every rematch swaps the colours.
  *
+ * The creator may put the game on a clock (ChessClock: a time control chosen with the password). Then a player moves
+ * and presses the clock ('press'), the next one moves only once it was pressed, a fallen flag loses, and the game does
+ * not wait for a player who is away: their time runs.
+ *
+ * The chess tables of the Roulette Room's game room are rooms too: one fixed room each, 'hall:<index>' (a free name
+ * never has a colon). Whoever sits down first sets its password (and clock); a game whose players were both silent for
+ * HALL_FREE_SEC leaves the table free for a new one. Everybody in the hall sees each table's position and clock (tables).
+ *
  * @phpstan-import-type Game from ChessGame
- * @phpstan-type Room array{format: int, password: string, players: list<array{id: int, name: string, seen: int}>, white: int, game: ?Game, fails: int, failsAt: int}
+ * @phpstan-import-type Clock from ChessClock
+ * @phpstan-type Room array{format: int, password: string, players: list<array{id: int, name: string, seen: int}>, white: int, game: ?Game, fails: int, failsAt: int, clock?: ?Clock}
  */
 final readonly class ChessRooms
 {
@@ -37,32 +46,52 @@ final readonly class ChessRooms
     /** Raised whenever the shape of a room file changes: a file of an older format is a room that is over. */
     private const int FORMAT = 1;
 
+    public const int HALL_TABLES = 6;
+    private const int HALL_FREE_SEC = 60;
+
+    /** @var Closure(): int */
+    private Closure $nowMs;
+
     /**
-     * @param Closure(): int $now
+     * @param Closure(): int $now seconds
      * @param Closure(int, int): int $randomInt
+     * @param ?Closure(): int $nowMs milliseconds, for the clocks (the server's time)
      */
-    public function __construct(private string $dir, private Closure $now, private Closure $randomInt)
+    public function __construct(private string $dir, private Closure $now, private Closure $randomInt, ?Closure $nowMs = null)
     {
+        $this->nowMs = $nowMs ?? static fn (): int => (int) floor(microtime(true) * 1000);
+    }
+
+    /** The room of the hall's chess table $index (0 to HALL_TABLES - 1). */
+    public static function hallRoom(int $index): string
+    {
+        if ($index < 0 || $index >= self::HALL_TABLES) {
+            throw new HttpException(422, 'There is no such table');
+        }
+
+        return "hall:$index";
     }
 
     /**
-     * Creates the room or joins (comes back to) it; returns the player's view.
+     * Creates the room (on a clock of $minutes for each side and $increment seconds a press, or none: null) or joins
+     * (comes back to) it; returns the player's view.
      *
      * @return array<string, mixed>
      */
-    public function enter(string $name, string $password, bool $create, int $userId, string $username): array
+    public function enter(string $name, string $password, bool $create, int $userId, string $username, ?int $minutes = null, int $increment = 0): array
     {
+        $clock = $create && $minutes !== null ? ChessClock::create($minutes, $increment) : null;
         if ($create) {
             $this->removeDeadFiles();
         }
-        [$room, $error] = $this->change($name, $create, function (?array $room) use ($password, $create, $userId, $username): array {
+        [$room, $error] = $this->change($name, $create, function (?array $room) use ($name, $password, $create, $userId, $username, $clock): array {
             $player = ['id' => $userId, 'name' => $username, 'seen' => ($this->now)()];
             if ($create) {
-                if ($room !== null) {
+                if ($room !== null && !(str_starts_with($name, 'hall:') && $this->idle($room))) {
                     throw new HttpException(409, 'A room with this name already exists');
                 }
 
-                return [['format' => self::FORMAT, 'password' => password_hash($password, PASSWORD_DEFAULT), 'players' => [$player], 'white' => 0, 'game' => null, 'fails' => 0, 'failsAt' => 0], null];
+                return [['format' => self::FORMAT, 'password' => password_hash($password, PASSWORD_DEFAULT), 'players' => [$player], 'white' => 0, 'game' => null, 'fails' => 0, 'failsAt' => 0, 'clock' => $clock], null];
             }
 
             return $this->join($room, $password, $player);
@@ -85,7 +114,7 @@ final readonly class ChessRooms
         [$room] = $this->change($name, false, function (?array $room) use ($userId): array {
             $seat = self::requireSeat($room, $userId);
 
-            return [$this->seen($room, $seat), null];
+            return [$this->flagFall($this->seen($room, $seat)), null];
         });
 
         return $this->view($room, $userId);
@@ -101,19 +130,26 @@ final readonly class ChessRooms
     {
         [$room] = $this->change($name, false, function (?array $room) use ($userId, $action, $move): array {
             $seat = self::requireSeat($room, $userId);
-            $room = $this->seen($room, $seat);
+            $room = $this->flagFall($this->seen($room, $seat));
             $game = $room['game'];
             if ($game === null || $this->paused($room, $seat)) {
                 throw new HttpException(409, 'The game waits for the other player');
             }
+            $clock = $room['clock'] ?? null;
             if ($action === 'rematch') {
                 if ($game['status'] === 'play') {
                     throw new HttpException(409, 'This game is not over yet');
                 }
 
-                return [[...$room, 'white' => 1 - $room['white'], 'game' => ChessGame::start()], null];
+                return [[...$room, 'white' => 1 - $room['white'], 'game' => ChessGame::start(), 'clock' => $clock === null ? null : ChessClock::start($clock, ($this->nowMs)())], null];
             }
             $colour = self::colour($room, $seat);
+            if ($action === 'press') {
+                return [$this->press($room, $colour), null];
+            }
+            if ($action === 'move' && $clock !== null && $clock['running'] !== $colour) {
+                throw new HttpException(409, $game['status'] === 'play' ? 'Wait until the other player has pressed their clock' : 'This game is over');
+            }
             $room['game'] = match ($action) {
                 'move' => ChessGame::play($game, $colour, $move),
                 'resign' => ChessGame::resign($game, $colour),
@@ -122,12 +158,126 @@ final readonly class ChessRooms
                 'decline' => ChessGame::declineDraw($game, $colour),
                 default => throw new HttpException(422, 'Invalid action'),
             };
+            if ($clock !== null && $room['game']['status'] !== 'play') {
+                $room['clock'] = ChessClock::stop($clock, ($this->nowMs)());
+            }
 
             return [$room, null];
         });
         $this->mark($name);
 
         return $this->view($room, $userId);
+    }
+
+    /**
+     * What everybody in the hall sees of each chess table: null while it is free, else its players and their colours,
+     * the position, the last move, how the game stands and the clock.
+     *
+     * @return list<?array<string, mixed>>
+     */
+    public function tables(): array
+    {
+        $tables = [];
+        $nowMs = ($this->nowMs)();
+        for ($index = 0; $index < self::HALL_TABLES; $index++) {
+            $room = $this->read(self::hallRoom($index));
+            if ($room === null || $this->idle($room)) {
+                $tables[] = null;
+                continue;
+            }
+            $game = $room['game'];
+            $clock = $room['clock'] ?? null;
+            $tables[] = [
+                'players' => array_map(fn (array $player, int $seat): array => ['name' => $player['name'], 'colour' => $game === null ? null : self::colour($room, $seat)], $room['players'], array_keys($room['players'])),
+                'board' => $game['board'] ?? null,
+                'turn' => $game['turn'] ?? null,
+                'last' => ($game['last'] ?? null) === null ? null : array_map(ChessGame::name(...), $game['last']),
+                'status' => $game['status'] ?? null,
+                'winner' => $game['winner'] ?? null,
+                'clock' => $clock === null ? null : ['left' => ChessClock::left($clock, $nowMs), 'running' => $clock['running']],
+            ];
+        }
+
+        return $tables;
+    }
+
+    /**
+     * The player of $colour presses the clock: only theirs, and only after their move.
+     *
+     * @param Room $room
+     * @param 'w'|'b' $colour
+     * @return Room
+     */
+    private function press(array $room, string $colour): array
+    {
+        $clock = $room['clock'] ?? null;
+        $game = $room['game'];
+        if ($clock === null) {
+            throw new HttpException(422, 'This game has no clock');
+        }
+        if ($game === null || $game['status'] !== 'play' || $clock['running'] !== $colour || $game['turn'] === $colour) {
+            throw new HttpException(409, 'Press the clock after your move');
+        }
+        $room['clock'] = ChessClock::press($clock, $colour, ($this->nowMs)());
+
+        return $room;
+    }
+
+    /**
+     * A game whose running clock ran out is lost on time (ChessGame::flagged), and its clock stops.
+     *
+     * @param Room $room
+     * @return Room
+     */
+    private function flagFall(array $room): array
+    {
+        $clock = $room['clock'] ?? null;
+        $nowMs = ($this->nowMs)();
+        $fallen = $clock === null ? null : ChessClock::fallen($clock, $nowMs);
+        if ($clock === null || $fallen === null || $room['game'] === null || $room['game']['status'] !== 'play') {
+            return $room;
+        }
+
+        return [...$room, 'game' => ChessGame::flagged($room['game'], $fallen), 'clock' => ChessClock::stop($clock, $nowMs)];
+    }
+
+    /**
+     * Whether none of a room's players was heard of for HALL_FREE_SEC (a hall table is free then).
+     *
+     * @param Room $room
+     */
+    private function idle(array $room): bool
+    {
+        $last = max(array_column($room['players'], 'seen') ?: [0]);
+
+        return ($this->now)() - $last > self::HALL_FREE_SEC;
+    }
+
+    /**
+     * The room as it is now, read under a shared lock and not written (null: none, or of an older format).
+     *
+     * @return ?Room
+     */
+    private function read(string $name): ?array
+    {
+        $path = $this->path($name);
+        $file = is_file($path) ? fopen($path, 'r') : false;
+        if ($file === false) {
+            return null;
+        }
+        try {
+            if (!flock($file, LOCK_SH)) {
+                throw new RuntimeException('Could not lock the chess room file for reading');
+            }
+            $json = (string) stream_get_contents($file);
+        } finally {
+            flock($file, LOCK_UN);
+            fclose($file);
+        }
+        $room = $json === '' ? null : json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+
+        /** @var ?Room written by change() */
+        return is_array($room) && ($room['format'] ?? 0) === self::FORMAT ? $room : null;
     }
 
     /**
@@ -177,6 +327,8 @@ final readonly class ChessRooms
             $room['players'][] = $player;
             $room['white'] = ($this->randomInt)(0, 1) === 1 ? 1 : 0;
             $room['game'] = ChessGame::start();
+            $clock = $room['clock'] ?? null;
+            $room['clock'] = $clock === null ? null : ChessClock::start($clock, ($this->nowMs)());
         } else {
             $room['players'][$seat] = $player;
         }
@@ -210,6 +362,7 @@ final readonly class ChessRooms
         $paused = $this->paused($room, $seat);
         $game = $room['game'];
         $colour = $game === null ? null : self::colour($room, $seat);
+        $clock = $room['clock'] ?? null;
 
         return [
             'you' => $seat,
@@ -226,7 +379,15 @@ final readonly class ChessRooms
                 'status' => $game['status'],
                 'winner' => $game['winner'],
                 'offer' => $game['offer'],
-                'moves' => $paused || $game['turn'] !== $colour ? [] : ChessGame::moves($game),
+                'moves' => $paused || $game['turn'] !== $colour || ($clock !== null && $clock['running'] !== $colour) ? [] : ChessGame::moves($game),
+            ],
+            // The times as the server has them now; the page counts down from them until the next answer.
+            'clock' => $clock === null ? null : [
+                'base' => $clock['base'],
+                'inc' => $clock['inc'],
+                'left' => ChessClock::left($clock, ($this->nowMs)()),
+                'running' => $clock['running'],
+                'press' => $game !== null && $game['status'] === 'play' && $clock['running'] === $colour && $game['turn'] !== $colour,
             ],
         ];
     }
@@ -249,7 +410,8 @@ final readonly class ChessRooms
     {
         $other = $room['players'][1 - $seat] ?? null;
 
-        return $other !== null && ($this->now)() - $other['seen'] > self::ONLINE_SEC;
+        // On a clock nobody waits: the absent player's time runs.
+        return ($room['clock'] ?? null) === null && $other !== null && ($this->now)() - $other['seen'] > self::ONLINE_SEC;
     }
 
     /**
