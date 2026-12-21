@@ -883,6 +883,14 @@ async function sidestep( who, key, done ) {
 	}, { intervals: [ 0 ], timeout: 120_000, message: `${ key } to the place` } ).toBe( true );
 }
 
+/**
+ * Waits until a table of the game room is free: on a retry the first attempt's players still hold it until the server
+ * has not heard of them for a minute (DominoRooms / ChessRooms HALL_FREE_SEC).
+ */
+async function tableFree( who, game, index ) {
+	await expect.poll( async () => ( await ( await who.page.request.get( `/api/${ game }/tables` ) ).json() ).tables[ index ], { timeout: 150_000, intervals: [ 5000 ], message: `${ game } table ${ index + 1 } is free` } ).toBeNull();
+}
+
 /** Walks ahead until the hall offers that chair. */
 async function walkTo( who, offer ) {
 	await who.canvas.focus();
@@ -897,6 +905,7 @@ test( 'the game room\'s domino tables: a watcher\'s chair looks on, the first pl
 	const stamp = `${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }`;
 	const [ ana, bob ] = await Promise.all( [ 'ana', 'bob' ].map( ( name ) => player( browser, `${ name }_${ stamp }` ) ) );
 	const seen = ( watcher, name ) => watcher.page.locator( '[data-room-people] li', { hasText: `${ name }_${ stamp }` } );
+	await tableFree( ana, 'dominoes', 1 );
 	for ( const who of [ ana, bob ] ) {
 		await openMenu( who.page );
 		await who.page.getByRole( 'button', { name: 'Games' } ).click();
@@ -955,7 +964,8 @@ test( 'the game room\'s domino tables: a watcher\'s chair looks on, the first pl
 	expect( tables[ 1 ].players ).toEqual( [ `ana_${ stamp }`, `bob_${ stamp }` ] );
 	expect( [ tables[ 1 ].size, tables[ 1 ].round.hands ] ).toEqual( [ 9, [ 10, 10 ] ] );
 	expect( JSON.stringify( tables[ 1 ] ) ).not.toContain( 'hand"' );
-	await expect( seen( ana, 'bob' ) ).toHaveText( `bob_${ stamp }: sits at domino table 2` );
+	// A page drawn in software at a frame a second hears a new sitter late: up to a few of its heartbeats.
+	await expect( seen( ana, 'bob' ) ).toHaveText( `bob_${ stamp }: sits at domino table 2`, { timeout: 90_000 } );
 
 	// Stand up closes the game; the figure stands beside the table again.
 	await play( ana ).getByRole( 'button', { name: 'Stand up' } ).click();
@@ -969,6 +979,7 @@ test( 'the game room\'s chess tables: the first player sets the password and the
 	test.setTimeout( 480_000 );
 	const stamp = `${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }`;
 	const [ cara, dan ] = await Promise.all( [ 'cara', 'dan' ].map( ( name ) => player( browser, `${ name }_${ stamp }` ) ) );
+	await tableFree( cara, 'chess', 1 );
 	for ( const who of [ cara, dan ] ) {
 		await openMenu( who.page );
 		await who.page.getByRole( 'button', { name: 'Games' } ).click();
