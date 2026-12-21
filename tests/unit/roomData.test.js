@@ -131,7 +131,7 @@ test( 'a picture shows the room of the eye and the rooms behind the doors it see
 	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'sports', 'cards' ], 'close to the tombola door, at a slant, the sports door shows through it' );
 	roomsSeen( out, [ 30, 2, -40 ], all );
 	assert.deepEqual( keys(), [ 'tombola', 'sports' ], 'from the sports room the roulette door is not seen through its own' );
-	roomsSeen( out, [ 0, 2, -30 ], ( [ x, , z ] ) => z === -16 && x === 0 );
+	roomsSeen( out, [ 0, 2, -30 ], ( door ) => door.between[ 1 ] === 'tombola' && door.between[ 0 ] === 'roulette' );
 	assert.deepEqual( keys(), [ 'roulette', 'tombola' ], 'only the door to the roulette room is in the picture' );
 	roomsSeen( out, [ 30, 2, 0 ], none );
 	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'sports', 'cards' ], 'outside every room: all of them' );

@@ -27,7 +27,8 @@ export const DOOR = Object.freeze( { width: 3, height: 2.8, jamb: 0.22 } );
 
 /**
  * The doors: the rooms they join (keys and indices), their wall's line (`along` x: the wall lies at z = `at`; along
- * z: at x = `at`), the middle of the opening along it, and `middle`: that point at half the door's height (x, y, z).
+ * z: at x = `at`), the middle of the opening along it, `middle`: that point at half the door's height (x, y, z), and
+ * `corners`: the opening's four corners.
  */
 export const DOORS = Object.freeze( [
 	[ 'roulette', 'tombola', 'x', -16, 0 ],
@@ -40,6 +41,7 @@ export const DOORS = Object.freeze( [
 	at,
 	centre,
 	middle: Object.freeze( along === 'x' ? [ centre, DOOR.height / 2, at ] : [ at, DOOR.height / 2, centre ] ),
+	corners: Object.freeze( [ [ -1, 0 ], [ 1, 0 ], [ 1, DOOR.height ], [ -1, DOOR.height ] ].map( ( [ side, y ] ) => Object.freeze( along === 'x' ? [ centre + side * DOOR.width / 2, y, at ] : [ at, y, centre + side * DOOR.width / 2 ] ) ) ),
 } ) ) );
 
 /** Where one comes into each room (the view buttons put one there): a spot of free floor and the yaw looking in. */
@@ -236,7 +238,6 @@ export function isFree( x, z, radius, colliders = COLLIDERS ) {
 
 // The rooms seen through a door are found from the door that showed them (roomsSeen): none yet = -1.
 const SEEN_THROUGH = new Int8Array( ROOMS.length );
-const DOOR_REACH = Math.hypot( DOOR.width / 2, DOOR.height / 2 ); // a ball round a door's middle holds its opening
 
 /** Whether the way from the eye (x, z) to a door's opening (its middle or either end) passes through another door. */
 function through( eye, door, entry ) {
@@ -260,7 +261,7 @@ function through( eye, door, entry ) {
  *
  * @param {boolean[]} out
  * @param {number[]} eye the camera's [x, y, z]
- * @param {function(number[], number): boolean} sees whether a ball (middle, radius) may be in the picture
+ * @param {function(Object): boolean} sees whether a door's opening (its `corners`) may be in the picture
  */
 export function roomsSeen( out, eye, sees ) {
 	const here = roomIndexAt( eye[ 0 ], eye[ 2 ] );
@@ -276,7 +277,7 @@ export function roomsSeen( out, eye, sees ) {
 			const door = DOORS[ index ];
 			const [ one, other ] = door.rooms;
 			const from = out[ one ] && ! out[ other ] ? one : ( out[ other ] && ! out[ one ] ? other : -1 );
-			if ( from < 0 || ! sees( door.middle, DOOR_REACH ) || ( SEEN_THROUGH[ from ] >= 0 && ! through( eye, door, DOORS[ SEEN_THROUGH[ from ] ] ) ) ) {
+			if ( from < 0 || ! sees( door ) || ( SEEN_THROUGH[ from ] >= 0 && ! through( eye, door, DOORS[ SEEN_THROUGH[ from ] ] ) ) ) {
 				continue;
 			}
 			const beyond = from === one ? other : one;

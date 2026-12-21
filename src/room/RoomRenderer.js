@@ -321,6 +321,8 @@ export class RoomRenderer {
 		this.shapes.chips = this.#chips();
 		this.chipsPainted = false; // whether the atlas has the chips' pictures (paintChips)
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+		// Drawn in software (no graphics card, as in the tests), the corners cost more than the pixels: no depth pass.
+		this.software = /swiftshader|llvmpipe|software/i.test( gl.getParameter( gl.getExtension( 'WEBGL_debug_renderer_info' )?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER ) );
 		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
 		this.atlas = this.#texture( atlas );
 		gl.enable( gl.DEPTH_TEST );
@@ -354,10 +356,12 @@ export class RoomRenderer {
 		this.#people( this.feetCount );
 		// The depth of everything opaque first, with no colour: then each pixel is shaded once, by what is seen there
 		// (the rooms are filled with large surfaces that hide each other: ceilings in tiers, walls, the room behind a door).
-		gl.colorMask( false, false, false, false );
-		this.#depths( viewProjection );
-		gl.colorMask( true, true, true, true );
-		gl.depthFunc( gl.LEQUAL );
+		if ( ! this.software ) {
+			gl.colorMask( false, false, false, false );
+			this.#depths( viewProjection );
+			gl.colorMask( true, true, true, true );
+			gl.depthFunc( gl.LEQUAL );
+		}
 		for ( let index = 0; index < OPAQUE.length; index++ ) {
 			this.#material( OPAQUE[ index ], viewProjection, eye );
 		}

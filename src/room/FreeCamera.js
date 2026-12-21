@@ -177,6 +177,29 @@ export class FreeCamera {
 		return depth > -radius && Math.abs( at( 0 ) ) <= depth + reach && Math.abs( at( 1 ) ) <= depth + reach;
 	}
 
+	/**
+	 * Whether a flat four-cornered opening (a door, [x, y, z] corners) may be in the picture viewProjection() made last:
+	 * not when all its corners are behind the camera or all beyond the same edge of the picture. Allocates nothing.
+	 */
+	seesQuad( corners ) {
+		const { matrix } = this;
+		let [ behind, left, right, below, above ] = [ 0, 0, 0, 0, 0 ]; // how many corners lie beyond each plane
+		for ( let index = 0; index < corners.length; index++ ) {
+			const corner = corners[ index ];
+			// The corner on the picture's planes (clip space): x and y against its depth w, the same for any w.
+			const clipX = matrix[ 0 ] * corner[ 0 ] + matrix[ 4 ] * corner[ 1 ] + matrix[ 8 ] * corner[ 2 ] + matrix[ 12 ];
+			const clipY = matrix[ 1 ] * corner[ 0 ] + matrix[ 5 ] * corner[ 1 ] + matrix[ 9 ] * corner[ 2 ] + matrix[ 13 ];
+			const depth = matrix[ 3 ] * corner[ 0 ] + matrix[ 7 ] * corner[ 1 ] + matrix[ 11 ] * corner[ 2 ] + matrix[ 15 ];
+			behind += depth <= FreeCamera.NEAR ? 1 : 0;
+			left += clipX < -depth ? 1 : 0;
+			right += clipX > depth ? 1 : 0;
+			below += clipY < -depth ? 1 : 0;
+			above += clipY > depth ? 1 : 0;
+		}
+		const all = corners.length;
+		return behind < all && left < all && right < all && below < all && above < all;
+	}
+
 	/** One column of the matrix: a column of the view (what is to the right, up, back; 1 in the last) in perspective. */
 	#column( at, aspect, right, up, back, one ) {
 		const focal = 1 / Math.tan( FreeCamera.FOV / 2 );

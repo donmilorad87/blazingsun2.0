@@ -94,6 +94,18 @@ test( 'it tells what may be in its picture: a ball in front of it, not one behin
 	assert.equal( camera.sees( [ 0, 1.6, 0.3 ], 0.6 ), true );
 } );
 
+test( 'it tells whether a flat opening (a door) may be in its picture, also one wider than the picture, never one behind it', () => {
+	const camera = new FreeCamera();
+	camera.place( { position: [ 0, 1.6, 0 ], yaw: 0, pitch: 0 } ); // looks along -z
+	camera.viewProjection( 1.6 );
+	const door = ( x, z, half ) => [ [ x - half, 0, z ], [ x + half, 0, z ], [ x + half, 2.8, z ], [ x - half, 2.8, z ] ];
+	assert.equal( camera.seesQuad( door( 0, -10, 1.5 ) ), true, 'in front' );
+	assert.equal( camera.seesQuad( door( 0, 0.8, 1.5 ) ), false, 'just behind the back: the ball of sees() would say yes' );
+	assert.equal( camera.seesQuad( door( 30, -5, 1.5 ) ), false, 'far to the right' );
+	assert.equal( camera.seesQuad( door( 0, -1, 50 ) ), true, 'wider than the picture: its corners all outside it' );
+	assert.equal( camera.seesQuad( [ [ -1, 0, 1 ], [ 1, 0, 1 ], [ 1, 2.8, -3 ], [ -1, 2.8, -3 ] ] ), true, 'reaching from behind into the picture' );
+} );
+
 test( 'a view square down on a leaning table: its far and near edges where they are asked for, or all of its breadth in the picture', () => {
 	// A table that rises towards -x, looked at from its +x end; 0.4 m broad (along z).
 	const [ far, close ] = [ [ 2.35, 1.13, 0 ], [ 3, 1, 0 ] ];

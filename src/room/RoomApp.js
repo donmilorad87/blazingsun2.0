@@ -60,7 +60,7 @@ export class RoomApp {
 		this.camera = new FreeCamera();
 		this.camera.place( HALL_VIEW );
 		this.seen = ROOMS.map( () => true ); // which rooms the next picture shows (roomsSeen)
-		this.sees = ( middle, radius ) => this.camera.sees( middle, radius );
+		this.sees = ( door ) => this.camera.seesQuad( door.corners );
 		this.keys = { forward: 0, right: 0, up: 0, turn: 0 };
 		this.spins = TABLES.map( () => null ); // each table's last known number and its throw
 		this.beats = TABLES.map( () => null ); // and the beat of its rounds: [a throw's moment, a round's length]
