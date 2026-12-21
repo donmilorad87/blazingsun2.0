@@ -308,7 +308,8 @@ With `?fps` in the address, the frame meter shows the channels, how they go (`vi
 `relay`: through the TURN server), their round trip and how many moves of the others came which way; `?relay` forces
 the TURN server as well (it is already the only way whenever one is configured). With `?fps`, `&scale=1` (or 0.85,
 0.7, 0.6, 0.5) draws the hall at that part of its full size for good, without the step down of slow frames: a size is
-measured as it is.
+measured as it is; `&off=glass,light,depth` (names of materials, `KIND` in `roomGeometry.js`, or `depth` for the
+depth pass) leaves those out of every picture, to find what a picture costs.
 
 **Local TURN server:** `docker compose up -d coturn` (official `coturn/coturn` image, host network, UDP/TCP 3478 and
 relay ports 49160–49200/udp, relaying only to 192.168.0.x and only over UDP: `--no-tcp-relay` keeps the host's

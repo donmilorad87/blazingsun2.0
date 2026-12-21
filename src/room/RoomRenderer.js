@@ -323,11 +323,25 @@ export class RoomRenderer {
 		this.second = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
 		// Drawn in software (no graphics card, as in the tests), the corners cost more than the pixels: no depth pass.
 		this.software = /swiftshader|llvmpipe|software/i.test( gl.getParameter( gl.getExtension( 'WEBGL_debug_renderer_info' )?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER ) );
+		this.off = new Set(); // what is left out of every picture (switchOff): the meter's ?off=, to find what costs
 		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
 		this.atlas = this.#texture( atlas );
 		gl.enable( gl.DEPTH_TEST );
 		gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA ); // the glass, drawn last, comes with its colour already faded
 		gl.clearColor( 0.05, 0.03, 0.03, 1 );
+	}
+
+	/**
+	 * Leaves parts out of every picture, to measure what they cost: materials by their name in KIND (glass, light,
+	 * wood…) and `depth` (the depth pass). Unknown names are passed over.
+	 *
+	 * @param {string[]} names
+	 * @return {string[]} the names it took
+	 */
+	switchOff( names ) {
+		const taken = names.filter( ( name ) => name === 'depth' || Object.hasOwn( KIND, name ) );
+		taken.forEach( ( name ) => this.off.add( name === 'depth' ? name : KIND[ name ] ) );
+		return taken;
 	}
 
 	/**
@@ -356,14 +370,16 @@ export class RoomRenderer {
 		this.#people( this.feetCount );
 		// The depth of everything opaque first, with no colour: then each pixel is shaded once, by what is seen there
 		// (the rooms are filled with large surfaces that hide each other: ceilings in tiers, walls, the room behind a door).
-		if ( ! this.software ) {
+		if ( ! this.software && ! this.off.has( 'depth' ) ) {
 			gl.colorMask( false, false, false, false );
 			this.#depths( viewProjection );
 			gl.colorMask( true, true, true, true );
 			gl.depthFunc( gl.LEQUAL );
 		}
 		for ( let index = 0; index < OPAQUE.length; index++ ) {
-			this.#material( OPAQUE[ index ], viewProjection, eye );
+			if ( ! this.off.has( OPAQUE[ index ] ) ) {
+				this.#material( OPAQUE[ index ], viewProjection, eye );
+			}
 		}
 		gl.depthFunc( gl.LESS );
 		gl.enable( gl.BLEND ); // a wheel's colours come faded too, where it is seen through
@@ -372,7 +388,9 @@ export class RoomRenderer {
 		}
 		this.#own();
 		gl.depthMask( false );
-		this.#material( KIND.glass, viewProjection, eye );
+		if ( ! this.off.has( KIND.glass ) ) {
+			this.#material( KIND.glass, viewProjection, eye );
+		}
 		gl.depthMask( true );
 		gl.disable( gl.BLEND );
 	}
