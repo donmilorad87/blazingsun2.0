@@ -11,24 +11,25 @@ export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, pic
 
 /**
  * The atlas of pictures (roomTextures.js draws it): a square of `size` pixels, a strip `strip` high for every table,
- * and in each strip the wheel from above, the layout of a terminal and the sign: [x, y, width, height]. In the first
- * strip only, the chips the seats' terminals stack (roomChips.js): [x, y, a chip's square, chips in a row].
+ * and in each strip the layout of a terminal and the sign: [x, y, width, height]. In the first
+ * strip only, the chips the seats' terminals stack (roomChips.js): [x, y, a chip's square, chips in a row]. The
+ * column left of the layouts (x 0 to 512, all strips) holds the props' pictures (roomProps.js PROP_PICTURES).
  */
 export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 836, 512 ], sign: [ 1536, 0, 512, 128 ], chips: [ 1536, 128, 96, 5 ] } );
 
 const HALF_SIDE = Math.PI / SEATS_PER_TABLE; // from the middle of a side of the octagon to its corner
 const NO_PICTURE = [ -1, -1 ];
-const made = ( colour, kind ) => [ ...colour, kind ];
-const WOOD_RED = made( [ 0.44, 0.12, 0.055 ], KIND.wood );
-const WOOD_PANEL = made( [ 0.66, 0.25, 0.09 ], KIND.wood );
-const WOOD_DARK = made( [ 0.2, 0.06, 0.035 ], KIND.wood );
-const WOOD_ORANGE = made( [ 0.74, 0.33, 0.09 ], KIND.wood );
-const WOOD_RIB = made( [ 0.3, 0.08, 0.04 ], KIND.wood );
-const BRASS = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
-const BLACK = made( [ 0.03, 0.03, 0.035 ], KIND.paint );
-const GLASS_BLACK = made( [ 0.012, 0.012, 0.016 ], KIND.screen );
-const LEATHER = made( [ 0.3, 0.035, 0.05 ], KIND.leather );
-const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
+export const made = ( colour, kind ) => [ ...colour, kind ];
+export const WOOD_RED = made( [ 0.44, 0.12, 0.055 ], KIND.wood );
+export const WOOD_PANEL = made( [ 0.66, 0.25, 0.09 ], KIND.wood );
+export const WOOD_DARK = made( [ 0.2, 0.06, 0.035 ], KIND.wood );
+export const WOOD_ORANGE = made( [ 0.74, 0.33, 0.09 ], KIND.wood );
+export const WOOD_RIB = made( [ 0.3, 0.08, 0.04 ], KIND.wood );
+export const BRASS = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
+export const BLACK = made( [ 0.03, 0.03, 0.035 ], KIND.paint );
+export const GLASS_BLACK = made( [ 0.012, 0.012, 0.016 ], KIND.screen );
+export const LEATHER = made( [ 0.3, 0.035, 0.05 ], KIND.leather );
+export const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
 const WALL = made( [ 0.4, 0.1, 0.11 ], KIND.paint );
 const CEILING = made( [ 0.075, 0.05, 0.05 ], KIND.paint );
 
@@ -59,10 +60,10 @@ export function terminalPoint( seat, across, down ) {
 }
 const FOOTREST = { apothem: 1.43, y: 0.24, half: 0.46 };
 
-const empty = () => ( { vertices: [], indices: [] } );
+export const empty = () => ( { vertices: [], indices: [] } );
 
 /** A flat polygon with its own normal; uvs: one [u, v] for every corner, or none. */
-function polygon( mesh, corners, paint, uvs = null ) {
+export function polygon( mesh, corners, paint, uvs = null ) {
 	const edge = ( to ) => corners[ to ].map( ( value, axis ) => value - corners[ 0 ][ axis ] );
 	const normal = normalize( cross( edge( 1 ), edge( 2 ) ) );
 	const first = mesh.vertices.length / STRIDE;
@@ -73,7 +74,7 @@ function polygon( mesh, corners, paint, uvs = null ) {
 }
 
 /** A solid between four corners below and the four above them (a box that may lean or slope). */
-function solid( mesh, below, above, paint ) {
+export function solid( mesh, below, above, paint ) {
 	polygon( mesh, above, paint );
 	polygon( mesh, [ ...below ].reverse(), paint );
 	for ( let index = 0; index < 4; index++ ) {
@@ -83,7 +84,7 @@ function solid( mesh, below, above, paint ) {
 }
 
 /** A box along the axes: its middle and half its sizes. */
-function box( mesh, [ x, y, z ], [ hx, hy, hz ], paint ) {
+export function box( mesh, [ x, y, z ], [ hx, hy, hz ], paint ) {
 	const level = ( at ) => [ [ x - hx, at, z - hz ], [ x + hx, at, z - hz ], [ x + hx, at, z + hz ], [ x - hx, at, z + hz ] ];
 	solid( mesh, level( y - hy ), level( y + hy ), paint );
 }
@@ -107,7 +108,7 @@ function band( mesh, [ fromApothem, fromY ], [ toApothem, toY ], paint ) {
 }
 
 /** A round bar from one point to another. */
-function tube( mesh, from, to, radius, paint, sides = 8 ) {
+export function tube( mesh, from, to, radius, paint, sides = 8 ) {
 	const along = normalize( to.map( ( value, axis ) => value - from[ axis ] ) );
 	const across = normalize( cross( along, Math.abs( along[ 1 ] ) < 0.9 ? [ 0, 1, 0 ] : [ 1, 0, 0 ] ) );
 	const other = cross( along, across );
@@ -126,7 +127,7 @@ function tube( mesh, from, to, radius, paint, sides = 8 ) {
 }
 
 /** A shape of shapes3d.js (a turned profile, a ball) put into a mesh: so much larger, there, and with this paint. */
-function shaped( mesh, { vertices, indices }, paint, { scale = 1, at = [ 0, 0, 0 ], picture = null } = {} ) {
+export function shaped( mesh, { vertices, indices }, paint, { scale = 1, at = [ 0, 0, 0 ], picture = null } = {} ) {
 	const first = mesh.vertices.length / STRIDE;
 	for ( let index = 0; index < vertices.length; index += 8 ) {
 		const uv = picture ? [ ( picture[ 0 ] + vertices[ index + 6 ] * picture[ 2 ] ) / ATLAS.size, ( picture[ 1 ] + vertices[ index + 7 ] * picture[ 3 ] ) / ATLAS.size ] : NO_PICTURE;
@@ -135,18 +136,18 @@ function shaped( mesh, { vertices, indices }, paint, { scale = 1, at = [ 0, 0, 0
 	indices.forEach( ( index ) => mesh.indices.push( first + index ) );
 }
 
-/** Adds a part to a mesh, turned round the axis by an angle. */
-function add( mesh, part, angle = 0 ) {
+/** Adds a part to a mesh, turned round the axis by an angle, then moved by `at`. */
+export function add( mesh, part, angle = 0, at = [ 0, 0, 0 ] ) {
 	const first = mesh.vertices.length / STRIDE;
 	for ( let index = 0; index < part.vertices.length; index += STRIDE ) {
 		const vertex = part.vertices.slice( index, index + STRIDE );
-		mesh.vertices.push( ...turned( vertex.slice( 0, 3 ), angle ), ...turned( vertex.slice( 3, 6 ), angle ), ...vertex.slice( 6 ) );
+		mesh.vertices.push( ...turned( vertex.slice( 0, 3 ), angle ).map( ( value, axis ) => value + at[ axis ] ), ...turned( vertex.slice( 3, 6 ), angle ), ...vertex.slice( 6 ) );
 	}
 	part.indices.forEach( ( index ) => mesh.indices.push( first + index ) );
 }
 
 /** The rectangle of the atlas as the uv of a picture's four corners: top left, top right, bottom right, bottom left. */
-function pictureCorners( [ x, y, width, height ] ) {
+export function pictureCorners( [ x, y, width, height ] ) {
 	const inset = 2; // pixels kept from the neighbouring pictures
 	const [ left, right, top, bottom ] = [ x + inset, x + width - inset, y + inset, y + height - inset ].map( ( pixel ) => pixel / ATLAS.size );
 	return [ [ left, top ], [ right, top ], [ right, bottom ], [ left, bottom ] ];

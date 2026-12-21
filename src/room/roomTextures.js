@@ -1,6 +1,7 @@
 // The pictures of the hall of roulettes, drawn once on one canvas (the atlas, see ATLAS in roomGeometry.js): for
-// every table the betting layout its terminals show and the sign with its name.
+// every table the betting layout its terminals show and the sign with its name, and the pictures of the props.
 import { ATLAS } from './roomGeometry.js';
+import { PROP_PICTURES } from './roomProps.js';
 import { TABLES } from './roomData.js';
 import { layoutCells } from './roomWheel.js';
 
@@ -52,8 +53,243 @@ function drawSign( context, name, [ x, y, width, height ] ) {
 	context.fillText( name.toUpperCase(), x + width / 2, y + height / 2 + size * 0.04 );
 }
 
+/** A gold frame inside a rectangle. */
+function goldFrame( context, [ x, y, width, height ], inset, line ) {
+	context.strokeStyle = GOLD;
+	context.lineWidth = line;
+	context.strokeRect( x + inset, y + inset, width - 2 * inset, height - 2 * inset );
+}
+
+/** Text in a box, set smaller where it would not fit `width`. */
+function fitted( context, text, x, y, width, size, weight = 700 ) {
+	context.font = `${ weight } ${ size }px ${ SERIF }`;
+	const scaled = Math.floor( size * Math.min( 1, width / context.measureText( text ).width ) );
+	context.font = `${ weight } ${ scaled }px ${ SERIF }`;
+	context.fillText( text, x, y );
+}
+
+/** The tombola's board: the numbers 1 to 90 in ivory on deep red, some already drawn lit in gold. */
+function drawNumbers( context, [ x, y, width, height ] ) {
+	const ground = context.createLinearGradient( 0, y, 0, y + height );
+	ground.addColorStop( 0, '#3a0610' );
+	ground.addColorStop( 1, '#180206' );
+	context.fillStyle = ground;
+	context.fillRect( x, y, width, height );
+	goldFrame( context, [ x, y, width, height ], 5, 4 );
+	context.textAlign = 'center';
+	context.textBaseline = 'middle';
+	context.fillStyle = GOLD;
+	fitted( context, 'TOMBOLA', x + width / 2, y + 26, width - 40, 30 );
+	const [ left, upper, cell, row ] = [ x + 16, y + 50, ( width - 32 ) / 10, ( height - 62 ) / 9 ];
+	for ( let number = 1; number <= 90; number++ ) {
+		const [ column, line ] = [ ( number - 1 ) % 10, Math.floor( ( number - 1 ) / 10 ) ];
+		const [ cx, cy ] = [ left + ( column + 0.5 ) * cell, upper + ( line + 0.5 ) * row ];
+		const drawn = number % 7 === 3 || number % 11 === 5;
+		if ( drawn ) {
+			context.fillStyle = GOLD;
+			context.beginPath();
+			context.arc( cx, cy, row * 0.46, 0, Math.PI * 2 );
+			context.fill();
+		}
+		context.fillStyle = drawn ? '#2a0508' : '#f4e6c4';
+		context.font = `700 ${ Math.round( row * 0.6 ) }px ${ SERIF }`;
+		context.fillText( String( number ), cx, cy + 1 );
+	}
+}
+
+/** A match on the televisions: a striped pitch with its lines and the score over it. */
+function drawScoreboard( context, [ x, y, width, height ] ) {
+	for ( let stripe = 0; stripe < 10; stripe++ ) {
+		context.fillStyle = stripe % 2 ? '#2f8a3a' : '#277a32';
+		context.fillRect( x + stripe * width / 10, y, width / 10 + 1, height );
+	}
+	const [ left, upper, wide, high ] = [ x + 24, y + 58, width - 48, height - 80 ];
+	context.strokeStyle = 'rgba(255,255,255,0.85)';
+	context.lineWidth = 3;
+	context.strokeRect( left, upper, wide, high );
+	context.beginPath();
+	context.moveTo( left + wide / 2, upper );
+	context.lineTo( left + wide / 2, upper + high );
+	context.stroke();
+	context.beginPath();
+	context.arc( left + wide / 2, upper + high / 2, high * 0.2, 0, Math.PI * 2 );
+	context.stroke();
+	for ( const side of [ 0, 1 ] ) {
+		context.strokeRect( side ? left + wide - wide * 0.14 : left, upper + high * 0.22, wide * 0.14, high * 0.56 );
+	}
+	context.fillStyle = 'rgba(8,8,12,0.88)';
+	context.fillRect( x + 70, y + 8, width - 140, 40 );
+	goldFrame( context, [ x + 70, y + 8, width - 140, 40 ], 2, 2 );
+	context.fillStyle = '#fff';
+	context.textAlign = 'center';
+	context.textBaseline = 'middle';
+	fitted( context, 'HOME  2 : 1  AWAY    67\'', x + width / 2, y + 29, width - 170, 24 );
+}
+
+/** Green felt, a little lighter in its middle. */
+function felt( context, [ x, y, width, height ] ) {
+	const ground = context.createRadialGradient( x + width / 2, y + height / 2, 10, x + width / 2, y + height / 2, width * 0.6 );
+	ground.addColorStop( 0, '#127034' );
+	ground.addColorStop( 1, '#08431d' );
+	context.fillStyle = ground;
+	context.fillRect( x, y, width, height );
+	context.textAlign = 'center';
+	context.textBaseline = 'middle';
+}
+
+/** The blackjack layout: the dealer's straight edge at the top, the arcs, the words and seven betting boxes. */
+function drawBlackjack( context, picture ) {
+	const [ x, y, width, height ] = picture;
+	felt( context, picture );
+	const [ cx, rx, ry ] = [ x + width / 2, width / 2, height ];
+	context.strokeStyle = GOLD;
+	context.lineWidth = 3;
+	for ( const scale of [ 0.42, 0.62 ] ) {
+		context.beginPath();
+		context.ellipse( cx, y, rx * scale, ry * scale, 0, 0, Math.PI );
+		context.stroke();
+	}
+	context.fillStyle = GOLD;
+	fitted( context, 'BLACKJACK PAYS 3 TO 2', cx, y + height * 0.2, width * 0.5, 20 );
+	context.fillStyle = '#e9dfb8';
+	fitted( context, 'Dealer must stand on all 17s', cx, y + height * 0.32, width * 0.55, 13, 400 );
+	for ( let seat = 0; seat < 7; seat++ ) {
+		const angle = Math.PI * ( 0.13 + 0.74 * seat / 6 );
+		context.strokeStyle = GOLD;
+		context.lineWidth = 2;
+		context.strokeRect( cx + Math.cos( angle ) * rx * 0.8 - 14, y + Math.sin( angle ) * ry * 0.8 - 11, 28, 22 );
+	}
+}
+
+/** The poker layout: the oval betting line in gold and the casino's name. */
+function drawPoker( context, picture ) {
+	const [ x, y, width, height ] = picture;
+	felt( context, picture );
+	context.strokeStyle = GOLD;
+	context.lineWidth = 3;
+	context.beginPath();
+	context.ellipse( x + width / 2, y + height / 2, width * 0.36, height * 0.34, 0, 0, Math.PI * 2 );
+	context.stroke();
+	context.fillStyle = GOLD;
+	fitted( context, 'BLAZING SUN', x + width / 2, y + height / 2 - 8, width * 0.4, 26 );
+	context.fillStyle = '#e9dfb8';
+	fitted( context, 'TEXAS HOLD\'EM', x + width / 2, y + height / 2 + 18, width * 0.3, 12, 400 );
+}
+
+/** The craps layout: the same at both ends (pass line, come, field), the proposition bets in the middle. */
+function drawCraps( context, picture ) {
+	const [ x, y, width, height ] = picture;
+	felt( context, picture );
+	for ( const end of [ 1, -1 ] ) {
+		context.save();
+		context.translate( x + width / 2, y );
+		context.scale( end, 1 );
+		context.strokeStyle = GOLD;
+		context.lineWidth = 2;
+		const half = width / 2;
+		context.strokeRect( half * 0.32, height * 0.12, half * 0.58, height * 0.22 );
+		context.strokeRect( half * 0.32, height * 0.36, half * 0.58, height * 0.26 );
+		context.strokeRect( half * 0.32, height * 0.64, half * 0.58, height * 0.22 );
+		context.scale( end, 1 ); // the words read the right way round at both ends
+		context.fillStyle = '#f4e6c4';
+		const middle = end * half * 0.61;
+		fitted( context, 'COME', middle, height * 0.23, half * 0.5, 18 );
+		fitted( context, 'FIELD  2 · 3 · 4 · 9 · 10 · 11 · 12', middle, height * 0.49, half * 0.54, 14 );
+		fitted( context, 'PASS LINE', middle, height * 0.75, half * 0.5, 18 );
+		context.restore();
+	}
+	context.fillStyle = '#7a0c18';
+	context.fillRect( x + width * 0.4, y + height * 0.2, width * 0.2, height * 0.6 );
+	goldFrame( context, [ x + width * 0.4, y + height * 0.2, width * 0.2, height * 0.6 ], 0, 2 );
+	context.fillStyle = GOLD;
+	fitted( context, 'ANY SEVEN', x + width / 2, y + height * 0.32, width * 0.17, 13 );
+	fitted( context, 'HARDWAYS', x + width / 2, y + height * 0.5, width * 0.17, 13 );
+	fitted( context, 'ANY CRAPS', x + width / 2, y + height * 0.68, width * 0.17, 13 );
+}
+
+/** A slot machine's reels: three ivory reels of symbols in a gold frame, the red pay line across them. */
+function drawReels( context, [ x, y, width, height ] ) {
+	context.fillStyle = '#12060a';
+	context.fillRect( x, y, width, height );
+	const symbols = [ [ '7', '#c8102e' ], [ 'BAR', '#111' ], [ '★', '#d4a017' ], [ '♦', '#1f4fbf' ], [ '♥', '#c8102e' ] ];
+	const [ reel, gap, upper, high ] = [ ( width - 64 ) / 3, 16, y + 20, height - 40 ];
+	for ( let column = 0; column < 3; column++ ) {
+		const left = x + 16 + column * ( reel + gap );
+		const shade = context.createLinearGradient( 0, upper, 0, upper + high );
+		shade.addColorStop( 0, '#8f877a' );
+		shade.addColorStop( 0.5, '#fbf6e8' );
+		shade.addColorStop( 1, '#8f877a' );
+		context.fillStyle = shade;
+		context.fillRect( left, upper, reel, high );
+		for ( let row = 0; row < 3; row++ ) {
+			const [ text, colour ] = symbols[ ( column * 2 + row ) % symbols.length ];
+			context.fillStyle = colour;
+			context.textAlign = 'center';
+			context.textBaseline = 'middle';
+			fitted( context, text, left + reel / 2, upper + ( row + 0.5 ) * high / 3, reel * 0.8, Math.round( high / 3 * 0.7 ) );
+		}
+	}
+	context.fillStyle = 'rgba(220,20,40,0.85)';
+	context.fillRect( x + 8, y + height / 2 - 3, width - 16, 6 );
+	goldFrame( context, [ x, y, width, height ], 4, 6 );
+}
+
+/** A slot machine's topper: JACKPOT in gold on a glowing red. */
+function drawTopper( context, [ x, y, width, height ] ) {
+	const ground = context.createRadialGradient( x + width / 2, y + height / 2, 10, x + width / 2, y + height / 2, width / 2 );
+	ground.addColorStop( 0, '#ff3a3a' );
+	ground.addColorStop( 1, '#5a0010' );
+	context.fillStyle = ground;
+	context.fillRect( x, y, width, height );
+	goldFrame( context, [ x, y, width, height ], 4, 5 );
+	context.fillStyle = '#ffe9a8';
+	context.textAlign = 'center';
+	context.textBaseline = 'middle';
+	fitted( context, '★ JACKPOT ★', x + width / 2, y + height / 2 + 3, width - 60, Math.round( height * 0.55 ) );
+}
+
+/** A leaf from its stalk (left) to its tip (right): green with a pale midrib and veins (`frond`: a palm's leaflets). */
+function drawLeaf( context, [ x, y, width, height ], frond ) {
+	const ground = context.createLinearGradient( 0, y, 0, y + height );
+	ground.addColorStop( 0, '#1d5a1c' );
+	ground.addColorStop( 0.5, '#3f8f2e' );
+	ground.addColorStop( 1, '#1d5a1c' );
+	context.fillStyle = ground;
+	context.fillRect( x, y, width, height );
+	context.strokeStyle = frond ? '#0d300e' : '#7fbf5a';
+	context.lineWidth = frond ? 3 : 1.5;
+	for ( let vein = 1; vein < ( frond ? 18 : 9 ); vein++ ) {
+		const along = x + vein * width / ( frond ? 18 : 9 );
+		for ( const side of [ -1, 1 ] ) {
+			context.beginPath();
+			context.moveTo( along, y + height / 2 );
+			context.lineTo( along + width * 0.08, y + height / 2 + side * height * 0.5 );
+			context.stroke();
+		}
+	}
+	context.strokeStyle = '#b8d88a';
+	context.lineWidth = 3;
+	context.beginPath();
+	context.moveTo( x, y + height / 2 );
+	context.lineTo( x + width, y + height / 2 );
+	context.stroke();
+}
+
+/** The pictures of the casino floor's props (roomProps.js), each in its place of the atlas. */
+function drawProps( context ) {
+	drawNumbers( context, PROP_PICTURES.numbers );
+	drawScoreboard( context, PROP_PICTURES.scoreboard );
+	drawBlackjack( context, PROP_PICTURES.blackjack );
+	drawPoker( context, PROP_PICTURES.poker );
+	drawCraps( context, PROP_PICTURES.craps );
+	drawReels( context, PROP_PICTURES.reels );
+	drawTopper( context, PROP_PICTURES.topper );
+	drawLeaf( context, PROP_PICTURES.leaf, false );
+	drawLeaf( context, PROP_PICTURES.frond, true );
+}
+
 /**
- * The atlas: a canvas with the pictures of all four tables.
+ * The atlas: a canvas with the pictures of all four tables and of the props.
  *
  * @param {Object<string, string[]>} wheels wheel name (french, american, triple, mini) => its pockets in order
  * @return {HTMLCanvasElement}
@@ -74,5 +310,6 @@ export function drawAtlas( wheels ) {
 		drawLayout( context, order, moved( ATLAS.layout ) );
 		drawSign( context, table.name, moved( ATLAS.sign ) );
 	}
+	drawProps( context );
 	return canvas;
 }
