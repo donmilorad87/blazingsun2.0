@@ -744,7 +744,9 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( his.terminal ).toBeVisible();
 	await expect( his.others( 'straight-1' ) ).toHaveText( '1' ); // another seat's chips: his own of seat 5
 	await expect( his.mine( 'straight-1' ) ).toBeHidden();
-	await his.click( 'straight-2' );
+	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'betting' ); // the reloaded page knows the clock
+	await his.field( 'straight-2' ).focus();
+	await bob.page.keyboard.press( 'Enter' );
 	await expect( his.mine( 'straight-2' ) ).toHaveText( '10' );
 	await expect( his.bet ).toHaveText( '10' ); // the stake of this seat
 	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 6, 'straight-2:10x1' ) );
