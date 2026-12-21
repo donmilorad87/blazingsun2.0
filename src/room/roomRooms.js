@@ -11,7 +11,7 @@ import { CARD_TABLES, CEILING_DROP, COUNTERS, DOOR, DOORS, ROOMS, WALL, workersO
 import { FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { FURNITURE } from './roomFurniture.js';
 import { PROPS, counter } from './roomProps.js';
-import { ballMesh, lathe } from '../space/shapes3d.js';
+import { ballMesh, gridIndices, lathe } from '../space/shapes3d.js';
 
 // The large surfaces (the walls' faces, the ceilings' tiers) fill most of a picture: they are painted mahogany, the
 // cheapest material to shade (lamps only, no grain, gleam or mirrored ceiling); the trim, rails, pilasters and steps
@@ -166,39 +166,81 @@ function placed( mesh, part, yaw, x, z ) {
  * doors' openings ([from, to] along x) left out: mahogany, a dado under a gold rail, pilasters with lamps, gold-framed
  * panels between them, a cornice with a gold edge.
  */
+/** A gold frame of four thin bars on a wall (facing +z, standing out `out`): left, right, bottom, top. */
+function goldFrame( mesh, [ left, right, bottom, top ], out ) {
+	box( mesh, [ ( left + right ) / 2, bottom, out ], [ ( right - left ) / 2, 0.018, 0.012 ], GOLD );
+	box( mesh, [ ( left + right ) / 2, top, out ], [ ( right - left ) / 2, 0.018, 0.012 ], GOLD );
+	box( mesh, [ left, ( bottom + top ) / 2, out ], [ 0.018, ( top - bottom ) / 2, 0.012 ], GOLD );
+	box( mesh, [ right, ( bottom + top ) / 2, out ], [ 0.018, ( top - bottom ) / 2, 0.012 ], GOLD );
+}
+
+/** How bright the wall is at x, y from its sconces' light (1 far from them): baked into the face's corners. */
+const glowAt = ( sconces, x, y ) => 1 + Math.min( 2.4, sconces.reduce( ( sum, at ) => sum + 2.2 * Math.exp( -( ( x - at ) ** 2 + ( ( y - SCONCE_Y ) * 1.5 ) ** 2 ) / 1.1 ), 0 ) );
+const SCONCE_Y = 3.3;
+const FACE_ROWS = [ 1.1, 1.8, 2.5, 2.8, 3.05, 3.3, 3.55, 3.9, 4.4 ]; // the dado covers the face under the first
+
+/** The face of a wall from x `from` to `to`, `low` to `high`: a grid whose corners carry the sconces' warm light. */
+function glowingFace( mesh, [ from, to ], [ low, high ], sconces ) {
+	const rows = [ low, ...FACE_ROWS.filter( ( y ) => y > low + 0.05 && y < high - 0.05 ), high ];
+	const columns = Math.max( 1, Math.ceil( ( to - from ) / 0.5 ) );
+	const first = mesh.vertices.length / STRIDE;
+	for ( const y of rows ) {
+		for ( let column = 0; column <= columns; column++ ) {
+			const x = from + ( to - from ) * column / columns;
+			const glow = glowAt( sconces, x, y );
+			mesh.vertices.push( x, y, 0, 0, 0, 1, -1, -1, MAHOGANY[ 0 ] * glow, MAHOGANY[ 1 ] * glow, MAHOGANY[ 2 ] * glow, MAHOGANY[ 3 ] );
+		}
+	}
+	gridIndices( rows.length, columns ).forEach( ( index ) => mesh.indices.push( first + index ) );
+}
+
+/** A sconce on a pilaster: a gold back plate and arms, two lit shades. */
+function sconce( mesh, x ) {
+	box( mesh, [ x, SCONCE_Y - 0.05, 0.135 ], [ 0.08, 0.2, 0.015 ], GOLD );
+	for ( const side of [ -1, 1 ] ) {
+		tube( mesh, [ x, SCONCE_Y - 0.12, 0.15 ], [ x + side * 0.17, SCONCE_Y + 0.02, 0.24 ], 0.012, GOLD, 5 );
+		shaped( mesh, lathe( [ [ 0.035, -0.08 ], [ 0.07, 0.07 ], [ 0.05, 0.1 ], [ 0, 0.1 ] ], null, 10 ), LAMP, { at: [ x + side * 0.17, SCONCE_Y + 0.08, 0.24 ] } );
+	}
+}
+
 function wall( length, high, openings ) {
 	const mesh = empty();
 	const half = length / 2;
 	const near = ( x, reach ) => openings.some( ( [ from, to ] ) => x > from - reach && x < to + reach );
 	const stops = [ -half, ...openings.flat(), half ];
+	const pilasters = Math.round( length / 5.5 );
+	const bay = length / pilasters;
+	// A pilaster with its sconce in every bay's edge but the corners and the doors.
+	const sconces = Array.from( { length: pilasters - 1 }, ( _, index ) => -half + ( index + 1 ) * bay ).filter( ( x ) => ! near( x, 0.6 ) );
 	for ( let index = 0; index < stops.length; index += 2 ) {
 		const [ from, to ] = [ stops[ index ], stops[ index + 1 ] ];
 		const [ middle, width ] = [ ( from + to ) / 2, ( to - from ) / 2 ];
-		polygon( mesh, [ [ from, 0, 0 ], [ to, 0, 0 ], [ to, high, 0 ], [ from, high, 0 ] ], MAHOGANY );
+		polygon( mesh, [ [ from, 0, 0 ], [ to, 0, 0 ], [ to, 1.1, 0 ], [ from, 1.1, 0 ] ], MAHOGANY );
+		glowingFace( mesh, [ from, to ], [ 1.1, high ], sconces );
 		box( mesh, [ middle, 0.55, 0.03 ], [ width, 0.55, 0.03 ], MAHOGANY_DARK );
 		box( mesh, [ middle, 1.12, 0.04 ], [ width, 0.02, 0.04 ], GOLD );
+		// The wainscot's panels, each framed in gold.
+		const panels = Math.max( 1, Math.round( ( to - from ) / 1.3 ) );
+		for ( let panel = 0; panel < panels; panel++ ) {
+			const left = from + ( to - from ) * panel / panels;
+			goldFrame( mesh, [ left + 0.12, left + ( to - from ) / panels - 0.12, 0.2, 0.9 ], 0.065 );
+		}
 	}
 	for ( const [ from, to ] of openings ) {
-		polygon( mesh, [ [ from, DOOR.height, 0 ], [ to, DOOR.height, 0 ], [ to, high, 0 ], [ from, high, 0 ] ], MAHOGANY );
+		glowingFace( mesh, [ from, to ], [ DOOR.height, high ], sconces );
 	}
 	box( mesh, [ 0, high - 0.2, 0.06 ], [ half, 0.2, 0.06 ], MAHOGANY_DARK );
 	box( mesh, [ 0, high - 0.42, 0.07 ], [ half, 0.02, 0.03 ], GOLD );
-	const pilasters = Math.round( length / 5.5 );
-	const bay = length / pilasters;
+	for ( const x of sconces ) {
+		box( mesh, [ x, high / 2, 0.06 ], [ 0.28, high / 2, 0.06 ], MAHOGANY_RED );
+		sconce( mesh, x );
+	}
 	for ( let index = 0; index < pilasters; index++ ) {
 		const x = -half + index * bay;
-		if ( index > 0 && ! near( x, 0.6 ) ) { // none in the corners, none at a door
-			box( mesh, [ x, high / 2, 0.06 ], [ 0.28, high / 2, 0.06 ], MAHOGANY_RED );
-			box( mesh, [ x, 3.3, 0.16 ], [ 0.1, 0.24, 0.05 ], LAMP );
-			box( mesh, [ x, 3.02, 0.15 ], [ 0.13, 0.04, 0.07 ], GOLD );
-		}
 		// A gold frame on the panel of the bay, where no door is.
 		const [ left, right, bottom, top ] = [ x + 0.6, x + bay - 0.6, 1.5, high - 0.8 ];
 		if ( ! near( ( left + right ) / 2, ( right - left ) / 2 + 0.2 ) ) {
-			box( mesh, [ ( left + right ) / 2, bottom, 0.02 ], [ ( right - left ) / 2, 0.02, 0.015 ], GOLD );
-			box( mesh, [ ( left + right ) / 2, top, 0.02 ], [ ( right - left ) / 2, 0.02, 0.015 ], GOLD );
-			box( mesh, [ left, ( bottom + top ) / 2, 0.02 ], [ 0.02, ( top - bottom ) / 2, 0.015 ], GOLD );
-			box( mesh, [ right, ( bottom + top ) / 2, 0.02 ], [ 0.02, ( top - bottom ) / 2, 0.015 ], GOLD );
+			goldFrame( mesh, [ left, right, bottom, top ], 0.02 );
 		}
 	}
 	return mesh;
@@ -248,9 +290,28 @@ const BUILT = new Map(); // each kind of prop is built once and placed as often 
 /** A prop of roomProps.js, built once. */
 function built( kind ) {
 	if ( ! BUILT.has( kind ) ) {
-		BUILT.set( kind, PROPS[ kind ]() );
+		BUILT.set( kind, kind === 'tv' ? bigScreen( PROPS.tv() ) : PROPS[ kind ]() );
 	}
 	return BUILT.get( kind );
+}
+
+/**
+ * The sports room's screens fill its walls: the television made TV_SCALE larger round the middle of its screen
+ * (about 2.2 × 1.25 m of picture), and its picture brighter.
+ */
+export const TV_SCALE = 1.6;
+const TV_MIDDLE = 2.7; // the height of the television's middle (roomProps.js tv())
+function bigScreen( mesh ) {
+	for ( let index = 0; index < mesh.vertices.length; index += STRIDE ) {
+		mesh.vertices[ index ] *= TV_SCALE;
+		mesh.vertices[ index + 1 ] = TV_MIDDLE + ( mesh.vertices[ index + 1 ] - TV_MIDDLE ) * TV_SCALE;
+		if ( mesh.vertices[ index + 11 ] === KIND.light ) {
+			for ( let channel = 8; channel < 11; channel++ ) {
+				mesh.vertices[ index + channel ] *= 1.4;
+			}
+		}
+	}
+	return mesh;
 }
 
 /**

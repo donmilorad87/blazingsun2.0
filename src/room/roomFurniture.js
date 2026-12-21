@@ -42,11 +42,11 @@ export const FURNITURE = Object.freeze( {
 		...besideDoor( doorOf( 'roulette', 'tombola' ), -1 ), ...besideDoor( doorOf( 'tombola', 'sports' ), -1 ),
 		...corners( -22, 22, -56, -16 ),
 	],
-	// 8 televisions on the north and east walls, high tables before them, plants at the counter's ends.
+	// 8 large screens on the north and east walls, two rows of high tables with bar stools, plants at the counter's ends.
 	sports: [
-		...[ 28, 32, 36, 40 ].map( ( x ) => [ 'tv', x, -56 + WALL.half + FOOTPRINT.tv.z, SOUTH ] ),
-		...[ -50, -46, -42, -38 ].map( ( z ) => [ 'tv', 46 - WALL.half - FOOTPRINT.tv.z, z, EAST ] ),
-		...[ [ 32, -48 ], [ 40, -48 ], [ 32, -40 ], [ 40, -40 ] ].map( ( [ x, z ] ) => [ 'highTable', x, z, 0 ] ),
+		...[ 25.07, 31.02, 36.98, 42.93 ].map( ( x ) => [ 'tv', x, -56 + WALL.half + FOOTPRINT.tv.z, SOUTH ] ), // between the pilasters
+		...[ -53.12, -47.56, -42, -36.44 ].map( ( z ) => [ 'tv', 46 - WALL.half - FOOTPRINT.tv.z, z, EAST ] ),
+		...[ [ 32, -48 ], [ 40, -48 ], [ 32, -40 ], [ 40, -40 ], [ 30, -32.6 ], [ 34, -32.6 ], [ 38, -32.6 ], [ 42, -32.6 ] ].map( ( [ x, z ] ) => [ 'highTable', x, z, 0 ] ),
 		[ 'snakePlant', 31.6, -29.35, 0 ], [ 'snakePlant', 40.4, -29.35, 0 ],
 		...besideDoor( doorOf( 'tombola', 'sports' ), 1 ),
 		...corners( 22, 46, -56, -28 ),
