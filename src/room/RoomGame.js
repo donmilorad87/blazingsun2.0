@@ -576,7 +576,7 @@ export class RoomGame {
 		if ( unseen.length > 0 ) {
 			console.warn( '[Roulette room] fields the betting table does not show:', unseen.map( ( field ) => field.key ) );
 		}
-		this.table = { wheel: place.wheel, fields, buttons: new Map(), bets: new TableBets( place.key, this.id ), batch: new BetBatch() };
+		this.table = { wheel: place.wheel, fields, buttons: new Map(), bets: new TableBets( place.key, this.id, this.seatNo ), batch: new BetBatch() };
 		Object.assign( this, { round: null, landed: false, asked: -1 } );
 		if ( ! this.hud ) {
 			document.head.append( element( 'style', '', HUD_STYLE ) );
@@ -643,7 +643,7 @@ export class RoomGame {
 		this.round = null;
 		this.#stack(); // the chips I leave on the table are on my seat's terminal now
 		clearTimeout( this.timers.note );
-		parts.note.textContent = staked ? 'You stood up. Your bets stay on the table and are settled with the round; they cannot be taken back now.' : '';
+		parts.note.textContent = staked ? 'You stood up. Your bets stay on the table at this seat and are settled with the round; the seat stays yours until then.' : '';
 		this.timers.note = setTimeout( () => {
 			parts.note.textContent = '';
 		}, NOTE_MS );

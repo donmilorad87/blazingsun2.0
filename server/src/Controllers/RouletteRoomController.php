@@ -144,6 +144,7 @@ final readonly class RouletteRoomController
         $user = $this->accounts->require();
         $this->limitWrites($user['id']);
         $input = $request->json();
+        $this->room->settleDue(); // a seat is held by another's chips until their round is settled
         $seat = $this->hall->sit($user, $input['table'] ?? null, $input['seat'] ?? null, $input['figure'] ?? null);
         if ($seat['event'] !== null) {
             ($this->tell)($seat['event']);

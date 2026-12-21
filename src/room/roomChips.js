@@ -26,9 +26,9 @@ const whole = ( value ) => ( Number.isInteger( value ) && value > 0 ? value : 0 
 
 /**
  * The stacks on the seats' terminals: one for each seat and field, as high as all its chips there, showing the chip
- * put there last. Chips of two accounts that sat at one seat in the round are one stack.
+ * put there last. One account's chips at two seats are two stacks, each on its own seat.
  *
- * @param {Map<number, {seat: number, bets: Object[]}>} others account id => its seat and its bets (TableBets.others)
+ * @param {Map<string, {seat: number, bets: Object[]}>} others "seat|account id" => the seat and its bets (TableBets.others)
  * @param {?number} skip a seat whose chips are not stacked (one's own: the live board shows them)
  * @return {{seat: number, key: string, chip: number, tokens: number}[]}
  */

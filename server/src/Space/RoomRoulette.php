@@ -23,10 +23,10 @@ use Closure;
  */
 final readonly class RoomRoulette
 {
-    /** The most one player can stake in one round of a table, in credits. */
+    /** The most one seat can stake in one round of a table, in credits (one account may play several seats). */
     public const int MAX_ROUND_STAKE = 100_000;
 
-    /** Bets in one request, and bet rows (a seat's chips of one worth on one field) of one player in one round. */
+    /** Bets in one request, and bet rows (chips of one worth on one field) of one seat in one round. */
     public const int MAX_REQUEST_BETS = 100;
     public const int MAX_ROUND_BETS = 500;
 
@@ -70,7 +70,8 @@ final readonly class RoomRoulette
 
     /**
      * The hall as the caller sees it: the server time (the page works out how far its own clock is off), the
-     * clock's constants, every table's round, last results, seats and chips, and the caller's credits, seat and bets.
+     * clock's constants, every table's round, last results, seats and chips, and the caller's credits, seat and bets
+     * (of every table's running round, each with the table and seat it was placed from).
      *
      * @param User $user
      * @return array<string, mixed>
@@ -83,17 +84,15 @@ final readonly class RoomRoulette
         $mine = $this->store->seat($user['id'], intdiv($now, 1000));
         $moments = self::moments($now);
         // One query for the chips of the whole hall; the caller's own bets are among them.
-        $placed = $this->store->hallBets(array_map(static fn (string $table, array $moment): array => [$table, $moment['round_no']], array_keys(RouletteGame::TABLES), $moments), self::HALL_BETS);
+        $rounds = array_map(static fn (string $table, array $moment): array => [$table, $moment['round_no']], array_keys(RouletteGame::TABLES), $moments);
+        $placed = $this->store->hallBets($rounds, self::HALL_BETS);
         $cut = count($placed) === self::HALL_BETS;
         if ($cut) {
             error_log(sprintf('[roulette-room] the state lists only the first %d bets of the running rounds', self::HALL_BETS));
         }
-        $bets = array_values(array_filter($placed, static fn (array $bet): bool => $mine !== null && $bet['table'] === $mine['table'] && $bet['user_id'] === $user['id']));
-        if ($cut && $mine !== null) {
-            // The list was cut: the caller's own bets are asked for by themselves.
-            $roundId = $this->store->roundId($mine['table'], $moments[self::index($mine['table'])]['round_no']);
-            $bets = $roundId === null ? [] : $this->store->bets($roundId, $user['id']);
-        }
+        // The list was cut: the caller's own bets are asked for by themselves.
+        // shortcut: at most HALL_BETS of them (500 rows a seat, so 4 full seats); list them per seat if anyone plays more.
+        $bets = $cut ? $this->store->hallBets($rounds, self::HALL_BETS, $user['id']) : array_values(array_filter($placed, static fn (array $bet): bool => $bet['user_id'] === $user['id']));
         $tables = [];
         foreach ($this->rounds($moments) as $round) {
             $table = $round['key'];
@@ -112,7 +111,7 @@ final readonly class RoomRoulette
             'limits' => ['chips' => RouletteGame::CHIPS, 'max_tokens' => RouletteGame::MAX_TOKENS, 'max_round_stake' => self::MAX_ROUND_STAKE],
             'tables' => $tables,
             // Read again: settling may just have paid the caller.
-            'me' => ['id' => $user['id'], 'credits' => $this->users->byId($user['id'])['credits'] ?? $user['credits'], 'seat' => $mine, 'bets' => array_map(self::shown(...), $bets)],
+            'me' => ['id' => $user['id'], 'credits' => $this->users->byId($user['id'])['credits'] ?? $user['credits'], 'seat' => $mine, 'bets' => array_map(static fn (array $bet): array => ['table' => $bet['table'], 'seat' => $bet['seat']] + self::shown($bet), $bets)],
         ];
     }
 
@@ -189,11 +188,11 @@ final readonly class RoomRoulette
     }
 
     /**
-     * Places bets on the running round of the table the caller sits at, and takes their stake at once.
+     * Places bets on the running round from the seat the caller sits at, and takes their stake at once.
      *
      * @param User $user
      * @param mixed $raw the bets as the roulette's page sends them (RouletteGame::bets())
-     * @return array{round_no: int, credits: int, stake: int, bets: list<array<string, mixed>>} stake, bets: all of the caller's in this round
+     * @return array{round_no: int, credits: int, stake: int, bets: list<array<string, mixed>>} stake, bets: all of the caller's in this round at this seat
      */
     public function placeBets(array $user, string $table, mixed $raw): array
     {
@@ -207,14 +206,15 @@ final readonly class RoomRoulette
 
         $answer = $this->store->transaction(function () use ($user, $table, $bets, $stake, $seat, $roundNo, $roundId): array {
             $this->lockOpenRound($table, $roundNo, $roundId);
-            $placed = $this->store->bets($roundId, $user['id']);
-            self::checkLimits($placed, $bets, $seat);
+            $this->lockSeat($user['id'], $table, $seat);
+            $placed = $this->store->bets($roundId, [$user['id'], $seat]);
+            self::checkLimits($placed, $bets);
             $note = sprintf('Roulette Room: staked %s at %s, round %d', number_format($stake), $table, $roundNo);
             $credits = $this->users->changeCredits($user['id'], self::CREDIT_KIND, $stake, 0, $note, Accounts::CREDIT_CAP) ?? throw new HttpException(400, 'Not enough credits for this bet.');
             foreach ($bets as $bet) {
                 $this->store->addBet($roundId, $user['id'], $seat, $bet);
             }
-            $all = $this->store->bets($roundId, $user['id']);
+            $all = $this->store->bets($roundId, [$user['id'], $seat]);
 
             return ['round_no' => $roundNo, 'credits' => $credits, 'stake' => array_sum(array_column($all, 'stake')), 'bets' => array_map(self::shown(...), $all)];
         });
@@ -228,7 +228,8 @@ final readonly class RoomRoulette
     }
 
     /**
-     * Takes the caller's bets off the running round and gives their stake back; only while bets are open.
+     * Takes the caller's bets of the seat they sit at off the running round and gives their stake back; only while
+     * bets are open. What they placed from another seat stays there.
      *
      * @param User $user
      * @return array{round_no: int, credits: int, refunded: int}
@@ -238,9 +239,10 @@ final readonly class RoomRoulette
         self::wheel($table);
         [$seat, $roundNo, $roundId] = $this->seatAndRound($user['id'], $table);
 
-        $answer = $this->store->transaction(function () use ($user, $table, $roundNo, $roundId): array {
+        $answer = $this->store->transaction(function () use ($user, $table, $seat, $roundNo, $roundId): array {
             $this->lockOpenRound($table, $roundNo, $roundId);
-            $refund = $this->store->clearBets($roundId, $user['id']);
+            $this->lockSeat($user['id'], $table, $seat);
+            $refund = $this->store->clearBets($roundId, $user['id'], $seat);
             if ($refund === 0) {
                 return ['round_no' => $roundNo, 'credits' => $this->users->byId($user['id'])['credits'] ?? $user['credits'], 'refunded' => 0];
             }
@@ -261,7 +263,7 @@ final readonly class RoomRoulette
      * happened yet; refuses while the ball has not been thrown.
      *
      * @param User $user
-     * @return array{table: string, round_no: int, number: string, color: string, won: int, credits: int, drawn: bool} drawn: this call drew the number
+     * @return array{table: string, round_no: int, number: string, color: string, won: int, seats: list<array{seat: int, won: int}>, credits: int, drawn: bool} seats: what each seat won; drawn: this call drew the number
      */
     public function result(array $user, string $table, int $roundNo): array
     {
@@ -280,13 +282,15 @@ final readonly class RoomRoulette
             throw new HttpException(404, 'Nobody played this round.');
         }
         $settled = $this->settle($table, $roundNo, $roundId);
+        $seats = $this->store->won($roundId, $user['id']);
 
         return [
             'table' => $table,
             'round_no' => $roundNo,
             'number' => $settled['number'],
             'color' => RouletteGame::color($settled['number'], $wheel),
-            'won' => $this->store->won($roundId, $user['id']),
+            'won' => array_sum(array_column($seats, 'won')),
+            'seats' => $seats,
             'credits' => $this->users->byId($user['id'])['credits'] ?? $user['credits'],
             'drawn' => $settled['drawn'],
         ];
@@ -436,14 +440,24 @@ final readonly class RoomRoulette
     }
 
     /**
-     * The limits of one player in one round, over all of the requests that placed bets: chips on one field (whatever
-     * the page calls the field, whatever the chips are worth and whichever seat they came from), the number of bet
-     * rows and the total stake.
-     *
-     * @param list<StoredBet> $placed
-     * @param list<Bet> $bets what is asked for now, from $seat
+     * The seat is still the caller's, and stays so until the transaction ends: standing up waits for it, so nobody
+     * else sits down between the check and the chips (RoomHall::sit then sees them).
      */
-    private static function checkLimits(array $placed, array $bets, int $seat): void
+    private function lockSeat(int $userId, string $table, int $seat): void
+    {
+        if ($this->store->seat($userId, intdiv(($this->nowMs)(), 1000), true) !== ['table' => $table, 'seat' => $seat]) {
+            throw new HttpException(403, 'Take a seat at this table first.');
+        }
+    }
+
+    /**
+     * The limits of one seat in one round, over all of the requests that placed bets from it: chips on one field
+     * (whatever the page calls the field and whatever the chips are worth), the number of bet rows and the total stake.
+     *
+     * @param list<StoredBet> $placed the seat's
+     * @param list<Bet> $bets what is asked for now, from that seat
+     */
+    private static function checkLimits(array $placed, array $bets): void
     {
         $tokens = [];
         $rows = [];
@@ -451,7 +465,7 @@ final readonly class RoomRoulette
         foreach ([...$placed, ...$bets] as $bet) {
             $field = RoomRouletteStore::field($bet['type'], $bet['value'], $bet['targets']);
             $tokens[$field] = ($tokens[$field] ?? 0) + $bet['tokens'];
-            $rows[($bet['seat'] ?? $seat) . '|' . ($bet['chip'] ?? $bet['multiplier']) . '|' . $field] = true;
+            $rows[($bet['chip'] ?? $bet['multiplier']) . '|' . $field] = true;
             $stake += $bet['stake'];
             if ($tokens[$field] > RouletteGame::MAX_TOKENS) {
                 throw new HttpException(400, 'Maximum chips reached for one field.');
@@ -461,7 +475,7 @@ final readonly class RoomRoulette
             throw new HttpException(400, 'Too many bets in this round.');
         }
         if ($stake > self::MAX_ROUND_STAKE) {
-            throw new HttpException(400, sprintf('The most one player can stake in a round is %s credits.', number_format(self::MAX_ROUND_STAKE)));
+            throw new HttpException(400, sprintf('The most one seat can stake in a round is %s credits.', number_format(self::MAX_ROUND_STAKE)));
         }
     }
 

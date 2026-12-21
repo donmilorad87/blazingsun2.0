@@ -540,7 +540,7 @@ async function notesOf( { page } ) {
 // one real round, at the table whose bets close next. The rest of the round's logic is unit-tested (tests/unit/room*).
 test( 'two players bet at one table: each sees the other\'s chips, a bet after the lock is refused, and both see the ball land on the same number', async ( { browser, isMobile }, testInfo ) => {
 	test.skip( isMobile, 'runs once, in the desktop project' );
-	test.setTimeout( 600_000 ); // up to 100 s until the bets close, the spin, a minute to register; drawn in software
+	test.setTimeout( 720_000 ); // up to 100 s until the bets close, the spin, a minute to register; drawn in software
 	const stamp = `${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }`;
 	const [ ana, bob ] = await Promise.all( [ 'eve', 'max' ].map( ( name ) => player( browser, `${ name }_${ stamp }`, { viewport: { width: 960, height: 600 } } ) ) ); // small pages are drawn sooner
 	const hallState = async ( who ) => ( await who.page.request.get( '/api/roulette-room/state' ) ).json();
@@ -710,7 +710,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( ana.hall ).not.toHaveAttribute( 'data-seat-chips', stacked( 5, 'color-red:\\S+' ) );
 
 	// Bob bets and stands up with Escape from the terminal: it closes, the focus is back in the hall, and he is told his bets stay.
-	await openFor( his, 20_000 );
+	await openFor( his, 50_000 ); // the round lasts until he has bet at another seat too
 	await his.click( 'straight-1' );
 	await expect( his.mine( 'straight-1' ) ).toHaveText( '5' );
 	await his.field( 'straight-1' ).focus();
@@ -721,6 +721,26 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( hers.others( 'straight-1' ) ).toHaveText( '1' ); // and they do
 	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) ); // on the seat he left
 	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) ); // and he sees them there now
+
+	// He sits down at seat 6 and bets there too: his chips of seat 5 stay on seat 5's board, not on his new one, and
+	// Clear takes back only seat 6's.
+	expect( ( await bob.page.request.post( '/api/roulette-room/sit', { data: { table: table.key, seat: 6, figure: 'male' } } ) ).ok() ).toBe( true );
+	await bob.page.reload();
+	await expect( bob.hall ).toHaveAttribute( 'data-seated', table.key );
+	await expect( his.terminal ).toBeVisible();
+	await expect( his.others( 'straight-1' ) ).toHaveText( '1' ); // another seat's chips: his own of seat 5
+	await expect( his.mine( 'straight-1' ) ).toBeHidden();
+	await his.click( 'straight-2' );
+	await expect( his.mine( 'straight-2' ) ).toHaveText( '10' );
+	await expect( his.bet ).toHaveText( '10' ); // the stake of this seat
+	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 6, 'straight-2:10x1' ) );
+	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) );
+	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) );
+	await his.terminal.getByRole( 'button', { name: 'Clear' } ).click();
+	await expect( his.mine( 'straight-2' ) ).toBeHidden();
+	await expect( ana.hall ).not.toHaveAttribute( 'data-seat-chips', stacked( 6, '\\S+' ) );
+	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) );
+	expect( ( await hallState( bob ) ).me.bets.map( ( { seat, type, targets } ) => `${ seat } ${ type } ${ targets.join() }` ) ).toEqual( [ '5 straight 1' ] );
 	// Nothing went wrong but the refusals that were asked for (the browser logs a refused request).
 	expect( [ ...ana.errors, ...bob.errors ].filter( ( error ) => ! error.includes( 'status of 409' ) ) ).toEqual( [] );
 } );

@@ -99,7 +99,7 @@ account in a minute.
     "id": 12,
     "credits": 99990,
     "seat": {"table": "american", "seat": 0},
-    "bets": [{"type": "straight", "value": null, "targets": ["17"], "tokens": 1, "chip": 10, "stake": 10}]
+    "bets": [{"table": "american", "seat": 0, "type": "straight", "value": null, "targets": ["17"], "tokens": 1, "chip": 10, "stake": 10}]
   },
   "hall": {
     "min_x": -22, "max_x": 22, "min_z": -16, "max_z": 16,
@@ -109,7 +109,10 @@ account in a minute.
 ```
 
 `tables` always has the four tables in index order. `results`: the last 10, newest first. `seats`: the taken ones.
-`me.seat` is `null` without a seat; `me.bets` are the caller's bets in the running round of the table they sit at.
+`me.seat` is `null` without a seat; `me.bets` are the caller's bets in the running rounds of every table, each with
+the `table` and `seat` it was placed from (also after standing up). **A bet belongs to its seat**: one account may
+have chips on several seats in one round (it sits at one at a time and bets only from that one); they stay and are
+settled on the seat they were placed from, and a page draws each on its own seat's board.
 `id` is the account's id: the same number the live events carry (`me.id` tells a page which events are its own).
 `bets`: the chips on the table in its running round, one entry per seat and account, each exactly a `bets` event
 of the [live events](#live-events) (a page hands them to the code that takes the event): everything that seat
@@ -147,12 +150,12 @@ chips of the same worth on a field make that bet bigger (see "Chips are merged" 
 Answer:
 
 ```json
-{"round_no": 670001, "credits": 99980, "stake": 20, "bets": [ …all of the caller's bets in this round… ]}
+{"round_no": 670001, "credits": 99980, "stake": 20, "bets": [ …all of the caller's bets in this round from this seat… ]}
 ```
 
 | status | when |
 |---|---|
-| 400 | a bet the rules refuse, more than 100 bets in the request or 500 different bets (field and chip worth) in the round, more than 16 chips on one field (over all requests and chip worths), more than 100,000 credits staked in the round, not enough credits |
+| 400 | a bet the rules refuse, more than 100 bets in the request or 500 different bets (field and chip worth) of the seat in the round, more than 16 chips on one field of the seat (over all requests and chip worths), more than 100,000 credits staked from the seat in the round, not enough credits (the account's, over all seats) |
 | 403 | the caller has no (unexpired) seat at this table — the seat is always the caller's own, a `seat` in the body is ignored |
 | 404 | no such table |
 | 409 | `Bets are closed for this round.` (`t ≥ 119`) |
@@ -162,8 +165,8 @@ Nothing is placed and nothing is taken when a request is refused.
 
 ### `POST bets/clear`
 
-Body `{"table": "american"}`. Removes the caller's bets of the running round and refunds their stake; only while
-bets are open (same 403/404/409/429 as `bets`). Answer `{"round_no": 670001, "credits": 100000, "refunded": 20}`.
+Body `{"table": "american"}`. Removes the caller's bets of the running round **from the seat they sit at** (their
+chips on other seats stay) and refunds their stake; only while bets are open (same 403/404/409/429 as `bets`). Answer `{"round_no": 670001, "credits": 100000, "refunded": 20}`.
 
 ### `GET result?table=american&round=670001`
 
@@ -171,10 +174,11 @@ What the round threw, and what it paid the caller. The first request at or after
 (`random_int`) and settles the round; every other request gets the same number.
 
 ```json
-{"table": "american", "round_no": 670001, "number": "0", "color": "green", "won": 396, "credits": 100379}
+{"table": "american", "round_no": 670001, "number": "0", "color": "green", "won": 396, "seats": [{"seat": 0, "won": 396}], "credits": 100379}
 ```
 
-`won` is what the caller's bets paid back in total (stakes included), `0` without a winning bet.
+`won` is what the caller's bets paid back in total (stakes included), `0` without a winning bet; `seats` splits it
+by the seat the winning chips lay at (only seats that won).
 
 | status | when |
 |---|---|
@@ -229,6 +233,7 @@ the state no longer lists it, and a page drops a seated player it has not heard 
 | 404 | no such table |
 | 409 | `This seat is taken.` — of two requests for one seat exactly one wins (the table's primary key decides) |
 | 409 | `Stand up from your seat first.` — an account has one seat in the hall |
+| 409 | `This seat holds another player's chips until their round is settled.` — a seat with another account's chips of an unsettled round stays theirs (sitting down settles due rounds first) |
 | 422 | `seat` or `figure` is not one of the above |
 | 429 | more than 60 `sit` + `stand` + `bets` + `bets/clear` requests in a minute |
 
@@ -236,7 +241,8 @@ the state no longer lists it, and a page drops a seated player it has not heard 
 
 No body. Frees the caller's seat; answer `{"ok": true}` (also without a seat), and the hall hears `stand`.
 **Bets on the running round stay**: they were paid for, and they are settled with the round like every other bet.
-Without a seat they cannot be cleared any more (`bets/clear` answers 403), and the same holds for a seat that expired.
+Without a seat they cannot be cleared (`bets/clear` answers 403), and the same holds for a seat that expired; sitting
+down at that seat again (it stays the owner's until the round is settled) makes them clearable again.
 
 ### `POST move`
 

@@ -107,10 +107,13 @@ final readonly class RoomRouletteStore
         return $results;
     }
 
-    /** @return array{table: string, seat: int}|null where the account sits ($now: Unix time; an expired seat is no seat) */
-    public function seat(int $userId, int $now): ?array
+    /**
+     * @param bool $lock keep the seat's row locked until the transaction ends (standing up waits for it)
+     * @return array{table: string, seat: int}|null where the account sits ($now: Unix time; an expired seat is no seat)
+     */
+    public function seat(int $userId, int $now, bool $lock = false): ?array
     {
-        $row = $this->connection->select('SELECT table_key, seat FROM room_roulette_seats WHERE user_id = ? AND expires_at > ?', [$userId, $now])[0] ?? null;
+        $row = $this->connection->select('SELECT table_key, seat FROM room_roulette_seats WHERE user_id = ? AND expires_at > ?' . ($lock ? ' FOR UPDATE' : ''), [$userId, $now])[0] ?? null;
 
         return $row === null ? null : ['table' => (string) $row['table_key'], 'seat' => (int) $row['seat']];
     }
@@ -127,6 +130,21 @@ final readonly class RoomRouletteStore
         // The INSERT is the whole decision. A transaction of its own for the retry: two inserts that waited for the
         // seat's row to go (its owner standing up at that moment) deadlock, and the database ends one of them.
         return $this->connection->transaction(fn (): bool => $this->connection->execute('INSERT IGNORE INTO room_roulette_seats (table_key, seat, user_id, figure, expires_at) VALUES (?, ?, ?, ?, ?)', [$table, $seat, $userId, $figure, $expires]) === 1);
+    }
+
+    /** Whether a seat holds chips of another account than $userId on a round that is not settled yet. */
+    public function holdsOthersChips(string $table, int $seat, int $userId): bool
+    {
+        return $this->connection->scalar(
+            'SELECT 1 FROM room_roulette_rounds r JOIN room_roulette_bets b ON b.round_id = r.id WHERE r.settled_at IS NULL AND r.table_key = ? AND b.seat = ? AND b.user_id <> ? LIMIT 1',
+            [$table, $seat, $userId],
+        ) !== null;
+    }
+
+    /** Gives up a seat the account has just taken (it was not to be had after all). */
+    public function giveBackSeat(string $table, int $seat, int $userId): void
+    {
+        $this->connection->execute('DELETE FROM room_roulette_seats WHERE table_key = ? AND seat = ? AND user_id = ?', [$table, $seat, $userId]);
     }
 
     /** Keeps an account's seat until $expires. False: it has none (any more). */
@@ -194,15 +212,16 @@ final readonly class RoomRouletteStore
     }
 
     /**
-     * The bets of a round: everybody's, or one account's.
+     * The bets of a round: everybody's, or those one account placed from one seat.
      *
+     * @param array{int, int}|null $from account id and seat
      * @return list<StoredBet>
      */
-    public function bets(int $roundId, ?int $userId = null): array
+    public function bets(int $roundId, ?array $from = null): array
     {
-        $rows = $userId === null
+        $rows = $from === null
             ? $this->connection->select('SELECT id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? ORDER BY id', [$roundId])
-            : $this->connection->select('SELECT id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? AND user_id = ? ORDER BY id', [$roundId, $userId]);
+            : $this->connection->select('SELECT id, user_id, seat, bet_type, bet_value, targets_json, tokens, chip, stake FROM room_roulette_bets WHERE round_id = ? AND user_id = ? AND seat = ? ORDER BY id', [$roundId, ...$from]);
 
         return array_map(self::stored(...), $rows);
     }
@@ -212,15 +231,16 @@ final readonly class RoomRouletteStore
      * the table and the seat it was placed from: one query, whatever the number of tables, seats and bets.
      *
      * @param list<array{string, int}> $rounds table and round number
+     * @param int|null $userId only this account's
      * @return list<HallBet>
      */
-    public function hallBets(array $rounds, int $limit): array
+    public function hallBets(array $rounds, int $limit, ?int $userId = null): array
     {
         assert($rounds !== [] && $limit > 0, 'a bounded list of the bets of some rounds');
-        $where = implode(' OR ', array_fill(0, count($rounds), '(r.table_key = ? AND r.round_no = ?)'));
+        $where = '(' . implode(' OR ', array_fill(0, count($rounds), '(r.table_key = ? AND r.round_no = ?)')) . ')' . ($userId === null ? '' : ' AND b.user_id = ?');
         $rows = $this->connection->select(
             "SELECT r.table_key, b.seat, b.id, b.user_id, b.bet_type, b.bet_value, b.targets_json, b.tokens, b.chip, b.stake FROM room_roulette_rounds r JOIN room_roulette_bets b ON b.round_id = r.id WHERE $where ORDER BY b.id LIMIT ?",
-            [...array_merge(...$rounds), $limit],
+            [...array_merge(...$rounds), ...($userId === null ? [] : [$userId]), $limit],
         );
 
         return array_map(static fn (array $row): array => ['table' => (string) $row['table_key']] + self::stored($row), $rows);
@@ -245,12 +265,12 @@ final readonly class RoomRouletteStore
         ];
     }
 
-    /** Takes an account's bets off a round. Returns what they had cost. */
-    public function clearBets(int $roundId, int $userId): int
+    /** Takes the bets an account placed from one seat off a round. Returns what they had cost. */
+    public function clearBets(int $roundId, int $userId, int $seat): int
     {
         assert($this->connection->pdo->inTransaction(), 'the sum and the delete see the same bets');
-        $stake = (int) $this->connection->scalar('SELECT COALESCE(SUM(stake), 0) FROM room_roulette_bets WHERE round_id = ? AND user_id = ?', [$roundId, $userId]);
-        $this->connection->execute('DELETE FROM room_roulette_bets WHERE round_id = ? AND user_id = ?', [$roundId, $userId]);
+        $stake = (int) $this->connection->scalar('SELECT COALESCE(SUM(stake), 0) FROM room_roulette_bets WHERE round_id = ? AND user_id = ? AND seat = ?', [$roundId, $userId, $seat]);
+        $this->connection->execute('DELETE FROM room_roulette_bets WHERE round_id = ? AND user_id = ? AND seat = ?', [$roundId, $userId, $seat]);
 
         return $stake;
     }
@@ -299,9 +319,12 @@ final readonly class RoomRouletteStore
         );
     }
 
-    /** What a round paid an account. */
-    public function won(int $roundId, int $userId): int
+    /** @return list<array{seat: int, won: int}> what a round paid an account, per seat its winning chips lay at */
+    public function won(int $roundId, int $userId): array
     {
-        return (int) $this->connection->scalar('SELECT COALESCE(SUM(amount), 0) FROM room_roulette_winnings WHERE round_id = ? AND user_id = ?', [$roundId, $userId]);
+        return array_map(
+            static fn (array $row): array => ['seat' => (int) $row['seat'], 'won' => (int) $row['won']],
+            $this->connection->select('SELECT b.seat, SUM(w.amount) AS won FROM room_roulette_winnings w JOIN room_roulette_bets b ON b.id = w.bet_id WHERE w.round_id = ? AND w.user_id = ? GROUP BY b.seat ORDER BY b.seat', [$roundId, $userId]),
+        );
     }
 }

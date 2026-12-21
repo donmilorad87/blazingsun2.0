@@ -210,6 +210,35 @@ final class RoomHallTest extends DatabaseTestCase
         $this->sit('american', 2);
     }
 
+    public function testASeatWithAnotherAccountsChipsStaysTheirsUntilTheRoundIsSettled(): void
+    {
+        $this->sit('american', 2);
+        $bet = ['type' => 'straight', 'key' => 'straight-0', 'tokens' => 1, 'multiplier' => 10, 'targets' => ['0']];
+        self::assertSame(200, $this->call('POST', 'bets', ['table' => 'american', 'bets' => [$bet]])->status());
+        $this->call('POST', 'stand');
+
+        $this->login(2);
+        $held = $this->call('POST', 'sit', ['table' => 'american', 'seat' => 2, 'figure' => 'male']);
+        self::assertSame(409, $held->status());
+        self::assertSame("This seat holds another player's chips until their round is settled.", $held->payload()['error']);
+        self::assertSame([], $this->seats(), 'the refused seat was not kept');
+        self::assertSame([], array_filter($this->told, static fn (array $event): bool => $event['e'] === 'sit' && $event['id'] === 2));
+        // The seats beside it and the same seat of another table are free; the chips' owner may sit there again.
+        $this->sit('american', 3);
+        $this->call('POST', 'stand');
+        $this->sit('french', 2);
+        $this->call('POST', 'stand');
+        $this->login(1);
+        $this->sit('american', 2);
+        $this->call('POST', 'stand');
+
+        // Once the ball was thrown, sitting down settles the round first: the seat is free again.
+        $this->nowMs += 120_000;
+        $this->login(2);
+        $this->sit('american', 2);
+        self::assertSame(1, (int) $this->connection->scalar('SELECT COUNT(*) FROM room_roulette_rounds WHERE settled_at IS NOT NULL'));
+    }
+
     public function testASeatExpiresThirtySecondsAfterItsLastHeartbeat(): void
     {
         $this->sit('american', 0);

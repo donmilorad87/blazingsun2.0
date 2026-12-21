@@ -76,7 +76,10 @@ final readonly class RoomHall
     }
 
     /**
-     * Takes a seat: the caller's only one, and nobody else's (the table's keys decide a race).
+     * Takes a seat: the caller's only one, and nobody else's (the table's keys decide a race). A seat that holds
+     * another account's chips of a round that is not settled yet stays theirs: two players' chips never share a seat.
+     * It is asked after the insert, so a bet that was being placed from the seat at that moment is seen (its
+     * transaction locks the seat's row: RoomRoulette::lockSeat).
      *
      * @param User $user
      * @return array{table: string, seat: int, figure: string, event: array<string, mixed>|null} event: null when the caller sat there already
@@ -98,6 +101,10 @@ final readonly class RoomHall
         }
         if (!$won && $mine !== ['table' => $table, 'seat' => $seat]) {
             throw new HttpException(409, 'Stand up from your seat first.');
+        }
+        if ($won && $this->store->holdsOthersChips($table, $seat, $user['id'])) {
+            $this->store->giveBackSeat($table, $seat, $user['id']);
+            throw new HttpException(409, "This seat holds another player's chips until their round is settled.");
         }
         $this->remember(['seat' => $now]);
         $event = ['e' => 'sit', 'table' => $table, 'seat' => $seat, 'id' => $user['id'], 'nick' => $user['username'], 'figure' => $figure];

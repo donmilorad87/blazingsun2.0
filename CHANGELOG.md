@@ -14,6 +14,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room, card room: the poker tables are for any poker, not Texas Hold'em: nine numbered places at the chairs, the dealer's place and chip tray. The carpet's card suits are sharp, on aubergine and black instead of the roulette room's red.
 - Roulette Room: bunny hops: Space held jumps again at each landing, and a press just before landing is kept.
 - Roulette Room: walking, the mouse wheel brings the camera nearer or further behind the figure; all the way in it looks from the figure's eyes, and out again from behind.
+- Roulette Room: chips stay on the seat they were placed from. After moving to another seat (or table) your earlier chips stay on the old seat's board and are settled there, and you can play several seats in the same round. Limits count per seat, your credits are shared by all of them, "Clear" takes back only the chips of the seat you sit at, and a seat that still holds another player's chips can't be taken until their round is settled.
 
 ## [1.2.29] - 2026-12-21
 ### Added

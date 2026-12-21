@@ -1,6 +1,7 @@
 // The chips of one table of the hall of roulettes, as a seated player's terminal knows them (docs/roulette-room.md):
 // the chips just clicked and not yet sent (BetBatch), and what the server has said lies on the table (TableBets):
-// the player's own bets and credits from its answers, the other seats' chips from the state and the live events.
+// the player's own bets at the seat it sits at and credits from its answers, the other seats' chips (its own at other
+// seats among them: a bet stays on the seat it was placed from) from the state and the live events.
 // Nothing here is worked out about money: a stake and a balance are shown as the server gave them.
 import { betOf, fieldKeyOf } from './roomBoard.js';
 
@@ -48,14 +49,16 @@ const whole = ( value ) => ( Number.isInteger( value ) && value > 0 ? value : 0 
 export class TableBets {
 	/**
 	 * @param {string} table the table's key
-	 * @param {number} me the account's own id: its chips come from the server's answers, not from the events
+	 * @param {?number} me the account's own id, and the seat it sits at: the chips of that seat come from the
+	 * @param {?number} seat server's answers, not from the events (null: every seat's chips are the events')
 	 */
-	constructor( table, me ) {
+	constructor( table, me, seat = null ) {
 		this.table = table;
 		this.me = me;
+		this.seat = seat;
 		this.roundNo = -1; // the round the chips belong to
-		this.mine = []; // my bets of that round: { type, value, targets, tokens, chip, stake }
-		this.others = new Map(); // account id => { seat, bets: [{ type, value, targets, tokens, chip }] }
+		this.mine = []; // my bets of that round from my seat: { type, value, targets, tokens, chip, stake }
+		this.others = new Map(); // "seat|account id" => { seat, bets: [{ type, value, targets, tokens, chip }] }
 		this.credits = null; // as the server said last and the page may show; null: not told yet
 		this.held = false; // the ball rolls: what the round paid is kept back until it lies
 		this.kept = null; // the credits the server said meanwhile
@@ -92,7 +95,7 @@ export class TableBets {
 			for ( const seat of Array.isArray( table.bets ) ? table.bets : [] ) {
 				this.hear( seat );
 			}
-			this.mine = state.me?.seat?.table === this.table && Array.isArray( state.me.bets ) ? state.me.bets : [];
+			this.mine = ( Array.isArray( state.me?.bets ) ? state.me.bets : [] ).filter( ( bet ) => bet?.table === this.table && bet.seat === this.seat );
 		}
 		this.#credits( state.me );
 	}
@@ -116,13 +119,13 @@ export class TableBets {
 		this.#credits( answer );
 	}
 
-	/** The answer of GET result: the round's number and what it paid me, which is in the credits already. */
+	/** The answer of GET result: the round's number and what it paid me at this seat, which is in the credits already. */
 	paid( answer ) {
 		this.#credits( answer );
 		if ( ! answer || answer.round_no !== this.roundNo ) {
 			return; // an earlier round's, come late: its credits are news all the same
 		}
-		const won = whole( answer.won );
+		const won = Array.isArray( answer.seats ) ? whole( answer.seats.find( ( paid ) => paid?.seat === this.seat )?.won ) : whole( answer.won );
 		this.told = { number: String( answer.number ), color: answer.color, won };
 		if ( this.held && this.credits === null && Number.isFinite( answer.credits ) ) {
 			// A page loaded while the ball rolls: the credits as they were before the round paid, until it lies.
@@ -130,18 +133,19 @@ export class TableBets {
 		}
 	}
 
-	/** An event of the hall: another seat's chips ('bets': more of them; 'clear': all taken back). */
+	/** An event of the hall: another seat's chips ('bets': more of them; 'clear': all of that seat's taken back). */
 	hear( event ) {
-		if ( ! event || event.table !== this.table || ! Number.isInteger( event.id ) || event.id === this.me || ! Number.isInteger( event.round_no ) || event.round_no < this.roundNo ) {
+		if ( ! event || event.table !== this.table || ! Number.isInteger( event.id ) || ( event.id === this.me && event.seat === this.seat ) || ! Number.isInteger( event.round_no ) || event.round_no < this.roundNo ) {
 			return;
 		}
 		this.round( event.round_no );
+		const id = `${ event.seat }|${ event.id }`;
 		if ( event.e === 'clear' ) {
-			this.others.delete( event.id );
+			this.others.delete( id );
 		} else if ( event.e === 'bets' && Array.isArray( event.bets ) ) {
-			const seat = this.others.get( event.id ) ?? { seat: event.seat, bets: [] };
+			const seat = this.others.get( id ) ?? { seat: event.seat, bets: [] };
 			seat.bets.push( ...event.bets );
-			this.others.set( event.id, seat );
+			this.others.set( id, seat );
 		}
 	}
 
