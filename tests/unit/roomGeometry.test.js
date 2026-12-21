@@ -35,7 +35,7 @@ test( 'every mesh is whole: full vertices, unit normals, indices that fit 16 bit
 } );
 
 test( 'every room is as large as its data says: carpet, walls of mahogany with gold, a ceiling in tiers, its counter', () => {
-	for ( const room of ROOMS ) {
+	for ( const room of ROOMS.filter( ( { crawl } ) => ! crawl ) ) { // the duct is a tunnel of steel (roomCrawl.test.js)
 		const mesh = roomMesh( room );
 		const points = vertices( mesh );
 		// The carpet is the room's floor; only a door's frame reaches through the wall into the next room.
@@ -61,7 +61,7 @@ test( 'every room is as large as its data says: carpet, walls of mahogany with g
 		assert.ok( points.filter( ( point ) => point.y > 0.1 && point.y < DOOR.height - 0.1 && ( Math.abs( point.x ) < 1 && ( Math.abs( point.z + 16 ) < 0.2 || Math.abs( point.z - 16 ) < 0.2 ) ) ).length === 0, room.key );
 		// The people at the counter are in the room's own mesh (one paint: their clothes and hair); the lobby has none.
 		const workers = COUNTERS.filter( ( counter ) => counter.room === room.key ).reduce( ( sum, counter ) => sum + counter.workers.length, 0 );
-		assert.ok( ( workers > 0 ) === ( room.key !== 'lobby' ) && points.filter( ( point ) => point.kind === KIND.paint ).length > 0, room.key );
+		assert.ok( ( workers > 0 ) === ! [ 'lobby', 'secret' ].includes( room.key ) && points.filter( ( point ) => point.kind === KIND.paint ).length > 0, room.key );
 	}
 } );
 
@@ -71,7 +71,7 @@ test( 'every room has its own tone of dark wood on its walls and its own ceiling
 	for ( const part of [ 'wall', 'ceiling' ] ) {
 		assert.equal( new Set( ROOM_TONES.map( ( tone ) => key( tone[ part ] ) ) ).size, ROOMS.length, `${ part }: one colour a room` );
 	}
-	for ( const room of ROOMS ) {
+	for ( const room of ROOMS.filter( ( { crawl } ) => ! crawl ) ) {
 		const tone = ROOM_TONES[ room.index ];
 		const [ r, g, b ] = tone.wall;
 		assert.ok( r > b && r < 0.35 && 0.3 * r + 0.6 * g + 0.1 * b < 0.15, `${ room.key }: the walls are dark wood` );
@@ -91,7 +91,7 @@ test( 'every room has its own tone of dark wood on its walls and its own ceiling
 } );
 
 test( 'the dark beam along the top of every wall stands 15 cm out from it, a box with a front and a bottom', () => {
-	for ( const room of ROOMS ) {
+	for ( const room of ROOMS.filter( ( { crawl } ) => ! crawl ) ) {
 		const high = room.height - CEILING_DROP;
 		const face = room.minZ + WALL.half; // the north wall's face, towards the room
 		const beam = vertices( roomMesh( room ) ).filter( ( point ) => point.kind === KIND.wood && point.y >= high - 0.4 - 1e-9 && point.y <= high + 1e-9 && Math.abs( point.z - face ) < 0.5 ); // a box has its corners at the wall's ends only

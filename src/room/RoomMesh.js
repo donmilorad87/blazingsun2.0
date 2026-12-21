@@ -46,7 +46,7 @@ export function decodeMove( text ) {
 	if ( ! Number.isSafeInteger( seq ) || seq < 0 || ! [ x, z, dir ].every( Number.isFinite ) || ! Number.isInteger( figure ) || ! FIGURES[ figure ] || ! Number.isInteger( pose ) || ! POSES[ pose ] ) {
 		return null;
 	}
-	const [ inX, inZ ] = intoRooms( [ 0, 0 ], x, z );
+	const [ inX, inZ ] = intoRooms( [ 0, 0 ], x, z, 0, POSES[ pose ] === 'crawl' ); // only a crawler is in a duct
 	return { seq, x: inX, z: inZ, dir: clamp( dir, -MAX_DIR, MAX_DIR ), figure: FIGURES[ figure ], pose: POSES[ pose ] };
 }
 

@@ -21,7 +21,7 @@ final readonly class RoomHall
     public const int SEATS = 8;
     public const array FIGURES = ['male', 'female'];
     /** What a figure does, as src/room/roomWalk.js (POSES) has it; the first when none is sent. */
-    public const array POSES = ['stand', 'run', 'crouch', 'jump'];
+    public const array POSES = ['stand', 'run', 'crouch', 'jump', 'crawl'];
     /** Metres a second no move is faster than (a run is 6.4), and the metres it may be off by (requests that bunch up). */
     public const float MAX_PACE = 7.0;
     public const float PACE_SLACK = 1.5;
@@ -45,12 +45,17 @@ final readonly class RoomHall
 
     /**
      * The floor of the casino in metres, as src/room/roomData.js (ROOMS) draws it: the rooms as rectangles [min x,
-     * max x, min z, max z] (roulette, tombola, sports, cards, lobby). A position is on the floor of one of them; the walls
-     * between them and their doors are the page's (it walks only through the doors).
+     * max x, min z, max z] (roulette, tombola, sports, cards, lobby, secret). A position is on the floor of one of them;
+     * the walls between them and their doors are the page's (it walks only through the doors).
      */
-    public const array ROOMS = [[-22.0, 22.0, -16.0, 16.0], [-22.0, 22.0, -56.0, -16.0], [22.0, 46.0, 2.0, 46.0], [-22.0, 22.0, 16.0, 46.0], [22.0, 46.0, -56.0, 2.0]];
+    public const array ROOMS = [[-22.0, 22.0, -16.0, 16.0], [-22.0, 22.0, -56.0, -16.0], [22.0, 46.0, 2.0, 46.0], [-22.0, 22.0, 16.0, 46.0], [22.0, 46.0, -56.0, 2.0], [-54.0, -44.0, 25.0, 37.0]];
+    /**
+     * The ventilation ducts (roomData.js ROOMS with `crawl`), as rectangles too: 0.8 m high, a position in one is taken
+     * only from a figure that crawls, so that nobody walks in upright by a move of their own making.
+     */
+    public const array DUCTS = [[-44.0, -22.0, 30.5, 31.5]];
     /** The rectangle round all of them. */
-    public const float MIN_X = -22.0;
+    public const float MIN_X = -54.0;
     public const float MAX_X = 46.0;
     public const float MIN_Z = -56.0;
     public const float MAX_Z = 46.0;
@@ -155,10 +160,10 @@ final readonly class RoomHall
             throw new HttpException(422, 'Invalid pose.');
         }
         [$x, $z] = [self::within($input['x'] ?? null, self::MIN_X, self::MAX_X), self::within($input['z'] ?? null, self::MIN_Z, self::MAX_Z)];
-        if (!self::onTheFloor($x, $z)) {
+        if (!self::onTheFloor($x, $z, $pose)) {
             throw new HttpException(422, 'Invalid position.');
         }
-        [$x, $z] = self::paced($memory, $x, $z, $nowMs);
+        [$x, $z] = self::paced($memory, $x, $z, $nowMs, $pose);
         $event = [
             'e' => 'pos', 'id' => $user['id'], 'nick' => $user['username'], 'figure' => $figure, 'pose' => $pose,
             'x' => $x, 'z' => $z, 'dir' => self::within($input['dir'] ?? null, -self::MAX_DIR, self::MAX_DIR),
@@ -199,7 +204,7 @@ final readonly class RoomHall
      * @param array{x: float|null, z: float|null, t: int} $memory
      * @return array{0: float, 1: float}
      */
-    private static function paced(array $memory, float $x, float $z, int $nowMs): array
+    private static function paced(array $memory, float $x, float $z, int $nowMs, string $pose): array
     {
         if ($memory['x'] === null || $memory['z'] === null) {
             return [$x, $z];
@@ -212,13 +217,14 @@ final readonly class RoomHall
         $cut = [round($memory['x'] + ($x - $memory['x']) / $apart * $most, 2), round($memory['z'] + ($z - $memory['z']) / $apart * $most, 2)];
 
         // Cut short across a corner between two rooms, the way may end off their floors: then it stays where it was.
-        return self::onTheFloor(...$cut) ? $cut : [$memory['x'], $memory['z']];
+        return self::onTheFloor($cut[0], $cut[1], $pose) ? $cut : [$memory['x'], $memory['z']];
     }
 
-    /** Whether a point is on the floor of one of the rooms (their walls' lines included). */
-    private static function onTheFloor(float $x, float $z): bool
+    /** Whether a point is on the floor of one of the rooms (their walls' lines included), or of a duct for a crawler. */
+    private static function onTheFloor(float $x, float $z, string $pose): bool
     {
-        foreach (self::ROOMS as [$minX, $maxX, $minZ, $maxZ]) {
+        assert(in_array($pose, self::POSES, true), 'a pose that was checked');
+        foreach ($pose === 'crawl' ? [...self::ROOMS, ...self::DUCTS] : self::ROOMS as [$minX, $maxX, $minZ, $maxZ]) {
             if ($x >= $minX && $x <= $maxX && $z >= $minZ && $z <= $maxZ) {
                 return true;
             }

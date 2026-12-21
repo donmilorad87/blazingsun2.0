@@ -234,6 +234,13 @@ test( 'two players in the hall: one walks and the other sees it; one sits and th
 	await expect( pose ).toHaveAttribute( 'data-pose', 'stand' );
 	await ana.page.keyboard.down( 'Control' );
 	await expect( pose ).toHaveAttribute( 'data-pose', 'crouch' );
+	// Ctrl and Alt held together crawl; Alt let go, Ctrl alone crouches again.
+	await ana.page.keyboard.down( 'Alt' );
+	await expect( pose ).toHaveAttribute( 'data-pose', 'crawl' );
+	await ana.page.screenshot( { path: testInfo.outputPath( 'ana-crawls.png' ) } );
+	await bob.page.screenshot( { path: testInfo.outputPath( 'bob-sees-ana-crawl.png' ) } );
+	await ana.page.keyboard.up( 'Alt' );
+	await expect( pose ).toHaveAttribute( 'data-pose', 'crouch' );
 	await ana.page.keyboard.up( 'Control' );
 	await expect( pose ).toHaveAttribute( 'data-pose', 'stand' );
 	// A jump is over in 0.6 s: she jumps on until Bob has seen one.
@@ -375,6 +382,13 @@ test( 'on a touch screen the stick walks the figure, and a seat\'s betting table
 	await crouch.tap();
 	await expect( crouch ).toHaveAttribute( 'aria-pressed', 'false' );
 	await expect.poll( async () => ( await told() ).pose, { message: 'and stands up again' } ).toBe( 'stand' );
+	// The Crawl button crawls on all fours until it is pressed again.
+	const crawl = page.getByRole( 'button', { name: 'Crawl' } );
+	await crawl.tap();
+	await expect( crawl ).toHaveAttribute( 'aria-pressed', 'true' );
+	await expect.poll( async () => ( await told() ).pose, { message: 'the figure crawls' } ).toBe( 'crawl' );
+	await crawl.tap();
+	await expect.poll( async () => ( await told() ).pose, { message: 'and gets up again' } ).toBe( 'stand' );
 	// Nothing wider than the window, with the player's controls in it.
 	expect( await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth ) ).toBe( true );
 	// Seated (the server seats the account; the page learns it from the state), the bars take the stick's place and

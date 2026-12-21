@@ -7,7 +7,7 @@
 // step and a strip of light along it in the room's own colour. Their shapes differ: ovals over the roulettes, one
 // large dome-like coffer over the tombola's drum, long bands along the sports room's screens, rings over the card tables.
 import { ATLAS, KIND, STRIDE, add, box, empty, made, polygon, shaped, tube } from './roomGeometry.js';
-import { CARD_TABLES, CEILING_DROP, COUNTERS, DOOR, DOORS, ROOMS, SEATS, STOOL, TABLE, TABLES, WALL, workersOf } from './roomData.js';
+import { CARD_TABLES, CEILING_DROP, COUNTERS, DOORS, ROOMS, SEATS, STOOL, TABLE, TABLES, WALL, workersOf } from './roomData.js';
 import { FIGURE_MESHES, poseFigure } from './roomFigure.js';
 import { FURNITURE, OVERHEAD } from './roomFurniture.js';
 import { PROPS, counter } from './roomProps.js';
@@ -19,7 +19,7 @@ import { ballMesh, gridIndices, lathe, turned } from '../space/shapes3d.js';
  * material to shade, lamps only), the lacquered wood of its dado and cornice (`dark`) and pilasters (`red`), and the
  * paint of its ceiling, seen from below and lit from far under it, so lighter (`ceiling`). Roulette: mahogany under
  * warm mahogany; tombola: walnut under deep green; sports: wenge under navy; cards: rosewood under aubergine; lobby:
- * teak under ivory.
+ * teak under ivory; the duct: steel; the secret room: ebony under gold.
  */
 export const ROOM_TONES = Object.freeze( [
 	[ [ 0.23, 0.065, 0.04 ], [ 0.12, 0.032, 0.022 ], [ 0.34, 0.09, 0.048 ], [ 0.5, 0.16, 0.075 ] ],
@@ -27,6 +27,8 @@ export const ROOM_TONES = Object.freeze( [
 	[ [ 0.12, 0.075, 0.065 ], [ 0.06, 0.038, 0.034 ], [ 0.2, 0.12, 0.1 ], [ 0.15, 0.21, 0.38 ] ],
 	[ [ 0.21, 0.045, 0.065 ], [ 0.11, 0.022, 0.035 ], [ 0.32, 0.07, 0.09 ], [ 0.33, 0.12, 0.3 ] ],
 	[ [ 0.24, 0.11, 0.045 ], [ 0.13, 0.06, 0.024 ], [ 0.38, 0.18, 0.075 ], [ 0.62, 0.5, 0.34 ] ],
+	[ [ 0.3, 0.31, 0.33 ], [ 0.2, 0.21, 0.22 ], [ 0.4, 0.41, 0.43 ], [ 0.3, 0.31, 0.32 ] ],
+	[ [ 0.1, 0.045, 0.035 ], [ 0.05, 0.022, 0.018 ], [ 0.17, 0.07, 0.05 ], [ 0.55, 0.38, 0.14 ] ],
 ].map( ( [ wall, dark, red, ceiling ] ) => Object.freeze( { wall: made( wall, KIND.paint ), dark: made( dark, KIND.wood ), red: made( red, KIND.wood ), ceiling: made( ceiling, KIND.paint ) } ) ) );
 const GOLD = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
 const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
@@ -61,6 +63,10 @@ export const CEILINGS = Object.freeze( [
 	[ [ -22, -11 ], [ -11, 0 ], [ 0, 11 ], [ 11, 22 ] ].flatMap( ( [ minX, maxX ] ) => [ [ 16, 31 ], [ 31, 46 ] ].map( ( [ minZ, maxZ ] ) => [ [ minX, maxX, minZ, maxZ ], [ ( minX + maxX ) / 2, ( minZ + maxZ ) / 2 ], [ 4.6, 4.6 ], 2, 3 ] ) ),
 	// Lobby: a row of grand squared coffers in four tiers down its length, a chandelier in each.
 	[ -56, -44.4, -32.8, -21.2, -9.6 ].map( ( minZ ) => [ [ 22, 46, minZ, minZ + 11.6 ], [ 34, minZ + 5.8 ], [ 9.6, 4.6 ], 4, 4 ] ),
+	// The duct: none, a sheet of steel.
+	[],
+	// The secret room: one deep oval dome in five tiers over the private table.
+	[ [ [ -54, -44, 25, 37 ], [ -49, 31 ], [ 4, 4.9 ], 2, 5 ] ],
 ].map( ( coffers ) => Object.freeze( coffers.map( ( [ cell, centre, radii, power, steps ] ) => Object.freeze( { cell, centre, radii, power, steps } ) ) ) ) );
 
 /**
@@ -73,6 +79,8 @@ export const ROOM_LAMPS = Object.freeze( [
 	[ 28, 13, 40, 13, 28, 35, 40, 35 ],
 	[ -11, 23.5, 11, 23.5, -11, 38.5, 11, 38.5 ],
 	[ 34, -47, 34, -33, 34, -19, 34, -5 ],
+	[ -40, 31, -34, 31, -28, 31, -24, 31 ],
+	[ -51, 28, -47, 28, -51, 34, -47, 34 ],
 ] );
 
 /** A point of an oval: its corner `at` of ROUND, so far out (1 its rim). */
@@ -153,12 +161,12 @@ function coffer( mesh, spec, height, steps, paint ) {
 	polygon( mesh, points.map( ( [ x, z ] ) => [ x, height, z ] ), STARS, points.map( uv ) );
 }
 
-/** Where a room's chandeliers hang: over the card tables, and in the middle of every coffer of the lobby. */
+/** Where a room's chandeliers hang: over the card tables, and in the middle of every coffer of the lobby and the secret room. */
 const chandeliersOf = ( room ) => {
 	if ( room.key === 'cards' ) {
 		return CARD_TABLES.map( ( { x, z } ) => [ x, z ] );
 	}
-	return room.key === 'lobby' ? CEILINGS[ room.index ].map( ( { centre } ) => centre ) : [];
+	return room.key === 'lobby' || room.key === 'secret' ? CEILINGS[ room.index ].map( ( { centre } ) => centre ) : [];
 };
 
 /** A chandelier hanging from a recess: a gold rod, a gold ring with lights round it, a cluster of light in its middle. */
@@ -206,6 +214,7 @@ function goldFrame( mesh, [ left, right, bottom, top ], out ) {
 const glowAt = ( sconces, x, y ) => 1 + Math.min( 2.4, sconces.reduce( ( sum, at ) => sum + 2.2 * Math.exp( -( ( x - at ) ** 2 + ( ( y - SCONCE_Y ) * 1.5 ) ** 2 ) / 1.1 ), 0 ) );
 const SCONCE_Y = 3.3;
 const CORNICE = 0.15; // how far the beam under the ceiling stands out from its wall
+const DADO = 1.1; // the wainscot's height, under its gold rail
 const FACE_ROWS = [ 1.1, 1.8, 2.5, 2.8, 3.05, 3.3, 3.55, 3.9, 4.4 ]; // the dado covers the face under the first
 
 /** The face of a wall from x `from` to `to`, `low` to `high`: a grid whose corners carry the sconces' warm light. */
@@ -242,30 +251,44 @@ function sconcesAlong( length, openings ) {
 	return Array.from( { length: pilastersOf( length ) - 1 }, ( _, index ) => -length / 2 + ( index + 1 ) * bay ).filter( ( x ) => ! nearOpening( openings, x, 0.6 ) );
 }
 
+/** The dado of a wall from x `from` to `to`, `low` to `high`: its face, the dark wainscot, its panels framed in gold. */
+function dado( mesh, [ from, to ], [ low, high ], tone ) {
+	polygon( mesh, [ [ from, low, 0 ], [ to, low, 0 ], [ to, high, 0 ], [ from, high, 0 ] ], tone.wall );
+	box( mesh, [ ( from + to ) / 2, ( low + high ) / 2, 0.03 ], [ ( to - from ) / 2, ( high - low ) / 2, 0.03 ], tone.dark );
+	if ( low > 0 ) {
+		return; // over a grille: no panels
+	}
+	const panels = Math.max( 1, Math.round( ( to - from ) / 2.2 ) );
+	for ( let panel = 0; panel < panels; panel++ ) {
+		const left = from + ( to - from ) * panel / panels;
+		goldFrame( mesh, [ left + 0.12, left + ( to - from ) / panels - 0.12, 0.2, 0.9 ], 0.065 );
+	}
+}
+
 function wall( length, high, openings, tone ) {
 	const mesh = empty();
 	const half = length / 2;
 	const near = ( x, reach ) => nearOpening( openings, x, reach );
-	const stops = [ -half, ...openings.flat(), half ];
+	// A door's opening cuts the wall up to its lintel; a grille's (lower than the dado) only the dado.
+	const [ tall, low ] = [ openings.filter( ( [ , , up ] ) => up > DADO ), openings.filter( ( [ , , up ] ) => up <= DADO ) ];
+	const stops = [ -half, ...tall.flatMap( ( [ from, to ] ) => [ from, to ] ), half ];
 	const pilasters = pilastersOf( length );
 	const bay = length / pilasters;
 	const sconces = sconcesAlong( length, openings );
 	for ( let index = 0; index < stops.length; index += 2 ) {
 		const [ from, to ] = [ stops[ index ], stops[ index + 1 ] ];
 		const [ middle, width ] = [ ( from + to ) / 2, ( to - from ) / 2 ];
-		polygon( mesh, [ [ from, 0, 0 ], [ to, 0, 0 ], [ to, 1.1, 0 ], [ from, 1.1, 0 ] ], tone.wall );
-		glowingFace( mesh, [ from, to ], [ 1.1, high ], sconces, tone.wall );
-		box( mesh, [ middle, 0.55, 0.03 ], [ width, 0.55, 0.03 ], tone.dark );
-		box( mesh, [ middle, 1.12, 0.04 ], [ width, 0.02, 0.04 ], GOLD );
-		// The wainscot's panels, each framed in gold.
-		const panels = Math.max( 1, Math.round( ( to - from ) / 2.2 ) );
-		for ( let panel = 0; panel < panels; panel++ ) {
-			const left = from + ( to - from ) * panel / panels;
-			goldFrame( mesh, [ left + 0.12, left + ( to - from ) / panels - 0.12, 0.2, 0.9 ], 0.065 );
+		const inside = low.filter( ( [ left, right ] ) => left > from && right < to );
+		const pieces = [ from, ...inside.flatMap( ( [ left, right ] ) => [ left, right ] ), to ];
+		for ( let piece = 0; piece < pieces.length; piece += 2 ) {
+			dado( mesh, [ pieces[ piece ], pieces[ piece + 1 ] ], [ 0, DADO ], tone );
 		}
+		inside.forEach( ( [ left, right, up ] ) => dado( mesh, [ left, right ], [ up, DADO ], tone ) );
+		glowingFace( mesh, [ from, to ], [ DADO, high ], sconces, tone.wall );
+		box( mesh, [ middle, DADO + 0.02, 0.04 ], [ width, 0.02, 0.04 ], GOLD );
 	}
-	for ( const [ from, to ] of openings ) {
-		glowingFace( mesh, [ from, to ], [ DOOR.height, high ], sconces, tone.wall );
+	for ( const [ from, to, up ] of tall ) {
+		glowingFace( mesh, [ from, to ], [ up, high ], sconces, tone.wall );
 	}
 	// The cornice: a dark beam 15 cm out from the wall under the ceiling, a gold edge along its foot.
 	box( mesh, [ 0, high - 0.2, CORNICE / 2 ], [ half, 0.2, CORNICE / 2 ], tone.dark );
@@ -314,8 +337,7 @@ function wallSides( room ) {
 	return sides.map( ( [ along, at, length, yaw, [ x, z ], sense, middle ] ) => {
 		const doors = DOORS.filter( ( door ) => door.along === along && door.at === at && door.between.includes( room.key ) );
 		// The opening in the wall holds the door's frame too (its posts stand in it).
-		const reach = DOOR.width / 2 + DOOR.jamb;
-		const openings = doors.map( ( door ) => sense * ( door.centre - middle ) ).sort( ( a, b ) => a - b ).map( ( centre ) => [ centre - reach, centre + reach ] );
+		const openings = doors.map( ( door ) => [ sense * ( door.centre - middle ), door.width / 2 + door.jamb, door.height ] ).sort( ( a, b ) => a[ 0 ] - b[ 0 ] ).map( ( [ centre, reach, up ] ) => [ centre - reach, centre + reach, up ] );
 		return { length: length - 2 * WALL.half, yaw, x, z, openings };
 	} );
 }
@@ -325,10 +347,59 @@ function walls( mesh, room, high ) {
 	for ( const { length, yaw, x, z, openings } of wallSides( room ) ) {
 		placed( mesh, wall( length, high, openings, ROOM_TONES[ room.index ] ), yaw, x, z );
 	}
-	// A door's frame stands in its wall's plane, drawn by the first of its rooms.
+	frames( mesh, room );
+}
+
+/** The frames of the doors (and the grilles) a room draws, the first of their rooms: each in its wall's plane. */
+function frames( mesh, room ) {
 	for ( const door of DOORS.filter( ( { between } ) => between[ 0 ] === room.key ) ) {
-		add( mesh, built( 'doorFrame' ), door.along === 'x' ? 0 : Math.PI / 2, door.along === 'x' ? [ door.centre, 0, door.at ] : [ door.at, 0, door.centre ] );
+		add( mesh, door.kind === 'vent' ? ventFrame( door ) : built( 'doorFrame' ), door.along === 'x' ? 0 : Math.PI / 2, door.along === 'x' ? [ door.centre, 0, door.at ] : [ door.at, 0, door.centre ] );
 	}
+}
+
+const STEEL = made( [ 0.55, 0.57, 0.6 ], KIND.brass ); // brushed metal: shaded as a metal, grey
+const DUCT_SHEET = made( [ 0.3, 0.31, 0.33 ], KIND.paint );
+const DUCT_GLOW = made( [ 0.75, 0.85, 1 ], KIND.light );
+
+/** A grille's frame round its opening (in the wall's plane, z = 0), its grille swung open against the wall beside it. */
+function ventFrame( { width, height, jamb } ) {
+	const mesh = empty();
+	for ( const side of [ -1, 1 ] ) {
+		box( mesh, [ side * ( width / 2 + jamb / 2 ), ( height + jamb ) / 2, 0 ], [ jamb / 2, ( height + jamb ) / 2, WALL.half + 0.02 ], STEEL );
+	}
+	box( mesh, [ 0, height + jamb / 2, 0 ], [ width / 2 + jamb, jamb / 2, WALL.half + 0.02 ], STEEL );
+	// The grille, open: its slats standing out from the wall on the first room's side, right of the opening.
+	for ( let slat = 0; slat < 6; slat++ ) {
+		box( mesh, [ width / 2 + jamb + 0.03, 0.08 + slat * 0.11, -WALL.half - 0.02 - width / 2 ], [ 0.01, 0.025, width / 2 ], STEEL );
+	}
+	return mesh;
+}
+
+/** Where a duct's dim lamps are on its ceiling: every 3 m. */
+const ductLamps = ( { minX, maxX, minZ, maxZ } ) => Array.from( { length: Math.floor( ( maxX - minX - 1 ) / 3 ) }, ( _, index ) => [ minX + 2 + index * 3, ( minZ + maxZ ) / 2 ] );
+
+/**
+ * The duct: a low tunnel of steel sheets (floor, sides, ceiling) with seams, dim lights along its ceiling, open at its
+ * ends where the grilles are.
+ */
+function ductMesh( room ) {
+	const { minX, maxX, minZ, maxZ, height } = room;
+	const mesh = empty();
+	const [ near, far ] = [ minZ + WALL.half, maxZ - WALL.half ];
+	polygon( mesh, [ [ minX, 0, far ], [ maxX, 0, far ], [ maxX, 0, near ], [ minX, 0, near ] ], DUCT_SHEET );
+	polygon( mesh, [ [ minX, height, near ], [ maxX, height, near ], [ maxX, height, far ], [ minX, height, far ] ], DUCT_SHEET );
+	polygon( mesh, [ [ minX, 0, near ], [ maxX, 0, near ], [ maxX, height, near ], [ minX, height, near ] ], DUCT_SHEET );
+	polygon( mesh, [ [ maxX, 0, far ], [ minX, 0, far ], [ minX, height, far ], [ maxX, height, far ] ], DUCT_SHEET );
+	for ( let x = minX + 1; x < maxX; x += 2 ) {
+		box( mesh, [ x, height - 0.01, ( near + far ) / 2 ], [ 0.02, 0.01, ( far - near ) / 2 ], STEEL ); // a seam over the head
+		box( mesh, [ x, height / 2, near + 0.01 ], [ 0.02, height / 2, 0.01 ], STEEL );
+		box( mesh, [ x, height / 2, far - 0.01 ], [ 0.02, height / 2, 0.01 ], STEEL );
+	}
+	for ( const [ x, z ] of ductLamps( room ) ) {
+		box( mesh, [ x + 1, height - 0.015, z ], [ 0.12, 0.01, 0.05 ], DUCT_GLOW );
+	}
+	frames( mesh, room );
+	return mesh;
 }
 
 const BUILT = new Map(); // each kind of prop is built once and placed as often as it stands
@@ -367,6 +438,11 @@ function bigScreen( mesh ) {
  */
 export function roomMesh( room ) {
 	const { minX, maxX, minZ, maxZ, height } = room;
+	if ( room.crawl ) {
+		const duct = ductMesh( room );
+		bakeVertices( duct.vertices, ROOM_LIGHTS[ room.index ], [] );
+		return duct;
+	}
 	const mesh = empty();
 	polygon( mesh, [ [ minX, 0, maxZ ], [ maxX, 0, maxZ ], [ maxX, 0, minZ ], [ minX, 0, minZ ] ], CARPET );
 	const steps = stepPicture( room.index );
@@ -391,6 +467,9 @@ export const roomMeshes = () => ROOMS.map( roomMesh );
 
 /** The sconces of a room's walls as lights: in front of their shades, weak, throwing no figure's shadow. */
 function sconceLights( room ) {
+	if ( room.crawl ) {
+		return ductLamps( room ).map( ( [ x, z ] ) => Object.freeze( { x: x + 1, y: room.height - 0.05, z, power: 0.25, casts: false } ) );
+	}
 	return wallSides( room ).flatMap( ( { length, openings, yaw, x, z } ) => sconcesAlong( length, openings ).map( ( along ) => {
 		const [ lx, ly, lz ] = turned( [ along, SCONCE_Y + 0.08, 0.24 ], yaw );
 		return Object.freeze( { x: lx + x, y: ly, z: lz + z, power: 0.3, casts: false } );

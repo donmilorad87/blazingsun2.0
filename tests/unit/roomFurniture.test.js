@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COUNTERS, DOORS, ENTRIES, ROOMS, SEATS, isFree, roomIndexAt } from '../../src/room/roomData.js';
-import { FLOOR, FURNITURE } from '../../src/room/roomFurniture.js';
+import { CRAWL_FLOOR, FLOOR, FURNITURE } from '../../src/room/roomFurniture.js';
 import { FOOTPRINT, PROPS } from '../../src/room/roomProps.js';
 import { WALKER, walk } from '../../src/room/roomWalk.js';
 
@@ -19,7 +19,7 @@ test( 'each room has the furniture of the contract', () => {
 	assert.ok( count( 'lobby', 'sofa' ) >= 6, 'the lobby has sofas to sit on' );
 	assert.ok( count( 'lobby', 'coffeeTable' ) >= 3 );
 	assert.deepEqual( [ 'blackjackTable', 'pokerTable', 'crapsTable' ].map( ( kind ) => count( 'cards', kind ) ), [ 3, 3, 1 ] );
-	for ( const room of ROOMS ) {
+	for ( const room of ROOMS.filter( ( { crawl } ) => ! crawl ) ) {
 		assert.ok( count( room.key, 'pottedPalm' ) >= 4, `${ room.key }: palms in the corners and by the doors` );
 	}
 	for ( const [ room, kind ] of pieces ) {
@@ -44,7 +44,7 @@ test( 'every piece stands in its room, apart from the others, and leaves the doo
 		assert.ok( isFree( seat.x - seat.facing[ 0 ] * 0.6, seat.z - seat.facing[ 1 ] * 0.6, WALKER.radius, FLOOR ), `${ seat.table } ${ seat.seat }` );
 	}
 	for ( const door of DOORS ) {
-		assert.ok( isFree( door.middle[ 0 ], door.middle[ 2 ], WALKER.radius, FLOOR ), door.between.join( ' / ' ) );
+		assert.ok( isFree( door.middle[ 0 ], door.middle[ 2 ], WALKER.radius, door.kind === 'vent' ? CRAWL_FLOOR : FLOOR ), door.between.join( ' / ' ) );
 	}
 	for ( const [ key, { x, z } ] of Object.entries( ENTRIES ) ) {
 		assert.ok( isFree( x, z, WALKER.radius, FLOOR ), key );

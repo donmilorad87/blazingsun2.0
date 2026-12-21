@@ -115,7 +115,7 @@ export class FreeCamera {
 
 	/** Stands there, on the floor of the rooms (the nearest point of it) and under the ceiling. */
 	#stand( x, y, z ) {
-		intoRooms( PLACE, x, z );
+		intoRooms( PLACE, x, z, 0, false ); // a visitor's camera never goes into a duct
 		this.position[ 0 ] = PLACE[ 0 ];
 		this.position[ 1 ] = clamp( y, MARGIN, HALL.height - CEILING_DROP - MARGIN ); // under the ceiling's lowest tier
 		this.position[ 2 ] = PLACE[ 1 ];

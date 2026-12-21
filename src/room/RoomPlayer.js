@@ -6,8 +6,9 @@
 //   'roulette-room:seated'  detail: { table, seat }  (the table's key as the API names it, the seat 0–7)
 //   'roulette-room:stood'
 // and carries data-seated="<table key>" meanwhile; `link` (RoomLink) passes on the state and every event of the hall.
-import { ENTRIES, SEATS, TABLES, WALLS } from './roomData.js';
+import { ENTRIES, ROOMS, SEATS, TABLES, WALLS, roomIndexAt } from './roomData.js';
 import { FIGURES, FIGURE_MESHES, poseFigure } from './roomFigure.js';
+import { CRAWL_FLOOR, FLOOR } from './roomFurniture.js';
 import { MoveThrottle, RoomLink } from './RoomLink.js';
 import { RoomMesh } from './RoomMesh.js';
 import { RoomPeople } from './RoomPeople.js';
@@ -19,7 +20,7 @@ const VIEW_KEY = 'roulette-room-view'; // sessionStorage: first (person) or over
 const ENTRANCE = { x: 0, z: 13, spread: 3 }; // where one comes in: somewhere along the wall, not all on one spot
 const FRONT = 2.95; // a view's button puts one this far in front of its table's axis: within reach of a stool
 const BEHIND_STOOL = 0.75; // where one stands up to: behind the stool, clear of it
-const NAME_HEIGHT = { walking: 1.95, seated: 1.72, crouched: 0.4 }; // crouched: this much lower
+const NAME_HEIGHT = { walking: 1.95, seated: 1.72, crouched: 0.4, crawling: 1.15 }; // crouched, crawling: this much lower
 const STICK_RUN = 0.95; // the touch stick pushed this far out runs
 const TIDY_MS = 1000; // how often the silent are let go and the list of people is written anew
 const NO_SEAT = -1;
@@ -60,14 +61,15 @@ export class RoomPlayer {
 	constructor( app, id ) {
 		this.app = app;
 		const find = ( name ) => app.root.querySelector( `[data-room-${ name }]` );
-		this.parts = { figure: find( 'figure' ), message: find( 'message' ), sit: find( 'sit' ), stand: find( 'stand' ), stick: find( 'stick' ), knob: find( 'knob' ), names: find( 'names' ), people: find( 'people' ), jump: find( 'jump' ), crouch: find( 'crouch' ) };
+		this.parts = { figure: find( 'figure' ), message: find( 'message' ), sit: find( 'sit' ), stand: find( 'stand' ), stick: find( 'stick' ), knob: find( 'knob' ), names: find( 'names' ), people: find( 'people' ), jump: find( 'jump' ), crouch: find( 'crouch' ), crawl: find( 'crawl' ) };
 		if ( Object.values( this.parts ).includes( null ) ) {
 			throw new Error( 'the hall\'s page is missing a part of the player\'s controls' );
 		}
-		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure(), pose: POSES[ 0 ], crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
-		this.held = { run: false, crouch: false, jump: false }; // Shift, Ctrl and Space
+		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure(), pose: POSES[ 0 ], crouch: 0, crawl: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
+		this.held = { run: false, crouch: false, alt: false, jump: false }; // Shift, Ctrl, Alt (with Ctrl: crawls) and Space
 		this.crouched = false; // C and the crouch button: until pressed again
-		this.wants = { run: false, crouch: false, jump: false, moving: false }; // what the gait is asked, every frame
+		this.crawling = false; // the crawl button: until pressed again
+		this.wants = { run: false, crouch: false, crawl: false, jump: false, moving: false }; // what the gait is asked, every frame
 		// V: from one's own eyes or over one's shoulder. Until V is pressed, seated from the eyes and walking from behind.
 		this.chosenView = rememberedView();
 		this.behind = FOLLOW.behind; // how far behind the walker its camera is (the wheel), when not at the eyes
@@ -99,7 +101,7 @@ export class RoomPlayer {
 
 	/**
 	 * A key of the hall that is the player's own: E sits down, Escape stands up, Shift held runs, Ctrl held crouches,
-	 * C crouches or stands up again, Space jumps (held: one jump after another), V looks from one's own eyes or over one's shoulder.
+	 * Ctrl and Alt held crawl, C crouches or stands up again, Space jumps (held: one jump after another), V looks from one's own eyes or over one's shoulder.
 	 *
 	 * @return {boolean} whether it was one
 	 */
@@ -109,6 +111,9 @@ export class RoomPlayer {
 			this.held.run = down;
 		} else if ( code === 'ControlLeft' || code === 'ControlRight' ) {
 			this.held.crouch = down;
+			this.held.alt = event.altKey;
+		} else if ( code === 'AltLeft' || code === 'AltRight' ) {
+			this.held.alt = down;
 		} else if ( code === 'KeyC' || code === 'Space' || code === 'KeyV' ) {
 			this.held.jump = code === 'Space' ? down : this.held.jump; // held, it bunny hops
 			if ( down && ! event.repeat && code === 'KeyC' ) {
@@ -226,7 +231,7 @@ export class RoomPlayer {
 		for ( let index = 0; index < list.length; index++ ) {
 			const person = list[ index ];
 			const x = person.seat ? person.seat.x : person.x;
-			const y = person.seat ? NAME_HEIGHT.seated : NAME_HEIGHT.walking + person.lift - person.crouch * NAME_HEIGHT.crouched;
+			const y = person.seat ? NAME_HEIGHT.seated : NAME_HEIGHT.walking + person.lift - person.crouch * NAME_HEIGHT.crouched - ( person.crawl || 0 ) * NAME_HEIGHT.crawling;
 			const z = person.seat ? person.seat.z : person.z;
 			const depth = matrix[ 3 ] * x + matrix[ 7 ] * y + matrix[ 11 ] * z + matrix[ 15 ];
 			// Behind the camera or too far to read: no name.
@@ -272,13 +277,16 @@ export class RoomPlayer {
 		const forward = clamp( keys.forward + stick.forward, -1, 1 );
 		const right = clamp( keys.right + stick.right, -1, 1 );
 		wants.run = this.held.run || Math.hypot( stick.forward, stick.right ) >= STICK_RUN;
-		wants.crouch = this.held.crouch || this.crouched;
+		// Ctrl with Alt crawls, Ctrl alone crouches; in a duct one can do nothing but crawl.
+		const room = ROOMS[ roomIndexAt( me.x, me.z ) ];
+		wants.crawl = ( this.held.crouch && this.held.alt ) || this.crawling || Boolean( room?.crawl );
+		wants.crouch = ( this.held.crouch && ! this.held.alt ) || this.crouched;
 		wants.jump ||= this.held.jump && ! me.seat;
 		wants.moving = forward !== 0 || right !== 0;
 		me.pose = stepGait( me, wants, seconds );
 		wants.jump = false; // a jump is pressed once: not kept for later, not doubled in the air
 		stride( STEP, forward, right, camera.yaw, WALKER.speed * me.speed * seconds );
-		walk( PLACE, me.x, me.z, STEP[ 0 ], STEP[ 1 ] );
+		walk( PLACE, me.x, me.z, STEP[ 0 ], STEP[ 1 ], WALKER.radius, wants.crawl ? CRAWL_FLOOR : FLOOR ); // only a crawler passes a grille
 		const walked = Math.hypot( PLACE[ 0 ] - me.x, PLACE[ 1 ] - me.z );
 		me.x = PLACE[ 0 ];
 		me.z = PLACE[ 1 ];
@@ -370,6 +378,18 @@ export class RoomPlayer {
 	#crouch( on ) {
 		this.crouched = on;
 		this.parts.crouch.setAttribute( 'aria-pressed', String( on ) );
+		if ( on && this.crawling ) {
+			this.#crawl( false );
+		}
+	}
+
+	/** Crawls until told otherwise (the crawl button), or gets up again. */
+	#crawl( on ) {
+		this.crawling = on;
+		this.parts.crawl.setAttribute( 'aria-pressed', String( on ) );
+		if ( on && this.crouched ) {
+			this.#crouch( false );
+		}
 	}
 
 	#say( message ) {
@@ -572,8 +592,9 @@ export class RoomPlayer {
 		parts.jump.addEventListener( 'click', () => this.jump(), { signal } );
 		this.app.canvas.addEventListener( 'wheel', ( event ) => this.#wheel( event ), { signal, passive: false } );
 		parts.crouch.addEventListener( 'click', () => this.#crouch( ! this.crouched ), { signal } );
+		parts.crawl.addEventListener( 'click', () => this.#crawl( ! this.crawling ), { signal } );
 		// A key let go while the hall is not in focus is never heard as let go.
-		this.app.canvas.addEventListener( 'blur', () => Object.assign( this.held, { run: false, crouch: false, jump: false } ), { signal } );
+		this.app.canvas.addEventListener( 'blur', () => Object.assign( this.held, { run: false, crouch: false, alt: false, jump: false } ), { signal } );
 		this.#listenToStick( signal );
 	}
 

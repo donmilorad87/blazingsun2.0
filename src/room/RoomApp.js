@@ -255,9 +255,10 @@ export class RoomApp {
 		const { signal } = this.listeners;
 		const press = ( event, down ) => {
 			const key = KEYS[ event.code ];
-			// The browser's own shortcuts; but a player crouches with Ctrl held, and walks on with it (Ctrl+W, closing
-			// the tab, is the one the browser never lets a page keep: the up arrow walks then).
-			if ( event.metaKey || event.altKey || ( event.ctrlKey && ! this.player ) ) {
+			// The browser's own shortcuts; but a player crouches with Ctrl held (crawls with Ctrl and Alt), and walks on
+			// with it (Ctrl+W, closing the tab, is the one the browser never lets a page keep: the up arrow walks then).
+			const crawlKeys = this.player && ( event.ctrlKey || event.code.startsWith( 'Alt' ) || event.code.startsWith( 'Control' ) );
+			if ( event.metaKey || ( event.altKey && ! crawlKeys ) || ( event.ctrlKey && ! this.player ) ) {
 				return;
 			}
 			if ( this.player?.key( event, down ) ) {

@@ -124,13 +124,17 @@ test( 'every room has real lights where its lamps are drawn, and the ones that t
 	assert.equal( ROOM_LIGHTS.length, ROOMS.length );
 	ROOMS.forEach( ( room, index ) => {
 		const lights = ROOM_LIGHTS[ index ];
+		if ( room.crawl ) { // a duct: dim lamps along its ceiling, none casting
+			assert.ok( lights.length >= 5 && lights.every( ( { y, power, casts } ) => y < room.height && power < 0.5 && ! casts ), room.key );
+			return;
+		}
 		for ( const { x, y, z, power } of lights ) {
 			assert.ok( x > room.minX && x < room.maxX && z > room.minZ && z < room.maxZ && y > 2 && y < room.height && power > 0, `${ room.key }: ${ x }, ${ y }, ${ z }` );
 		}
-		assert.ok( lights.filter( ( { casts } ) => casts ).length >= 3, `${ room.key }: lights that cast` );
+		assert.ok( lights.filter( ( { casts } ) => casts ).length >= ( room.key === 'secret' ? 1 : 3 ), `${ room.key }: lights that cast` ); // the secret room: its one chandelier
 		// The sconces on the walls: weak, close to a wall, and none throws a figure's shadow.
 		const sconces = lights.filter( ( { casts, power } ) => ! casts && power < 0.5 );
-		assert.ok( sconces.length >= 6, `${ room.key }: sconces` );
+		assert.ok( sconces.length >= ( room.key === 'secret' ? 3 : 6 ), `${ room.key }: sconces` ); // the secret room is small
 		for ( const { x, z } of sconces ) {
 			assert.ok( Math.min( x - room.minX, room.maxX - x, z - room.minZ, room.maxZ - z ) < 0.5 );
 		}

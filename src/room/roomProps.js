@@ -389,6 +389,23 @@ export function sofa() {
 	return mesh;
 }
 
+/** A safe: a black steel box on a mahogany plinth, a brass dial, a handle and hinges, a gold edge round its door. */
+export function safe() {
+	const mesh = empty();
+	box( mesh, [ 0, 0.06, 0 ], [ 0.45, 0.06, 0.4 ], WOOD_RED );
+	box( mesh, [ 0, 0.125, -0.402 ], [ 0.44, 0.008, 0.004 ], BRASS );
+	box( mesh, [ 0, 0.62, 0 ], [ 0.4, 0.5, 0.36 ], BLACK );
+	frame( mesh, [ 0, 0.62, -0.365 ], [ 0.33, 0.42 ], [ 0.02, 0.006 ], BRASS );
+	tube( mesh, [ 0, 0.72, -0.36 ], [ 0, 0.72, -0.4 ], 0.085, BRASS, 18 ); // the dial
+	tube( mesh, [ 0, 0.72, -0.4 ], [ 0, 0.72, -0.43 ], 0.025, BLACK, 8 );
+	for ( const y of [ 0.3, 0.95 ] ) {
+		box( mesh, [ 0.36, y, -0.375 ], [ 0.012, 0.06, 0.012 ], BRASS );
+	}
+	tube( mesh, [ -0.2, 0.5, -0.37 ], [ -0.2, 0.5, -0.43 ], 0.012, BRASS, 6 );
+	tube( mesh, [ -0.2, 0.5, -0.43 ], [ -0.2, 0.38, -0.43 ], 0.012, BRASS, 6 );
+	return mesh;
+}
+
 /** A round low coffee table: a mahogany top with a gold edge on a turned dark pedestal and a brass foot. */
 export function coffeeTable() {
 	const mesh = empty();
@@ -519,7 +536,7 @@ export function topiary() {
 }
 
 /** Every builder without a parameter, by name. */
-export const PROPS = Object.freeze( { slotMachine, computerDesk, tombolaDrum, numberBoard, tv, blackjackTable, pokerTable, crapsTable, loungeTable, sofa, coffeeTable, doorFrame, pottedPalm, monstera, snakePlant, topiary } );
+export const PROPS = Object.freeze( { slotMachine, computerDesk, tombolaDrum, numberBoard, tv, blackjackTable, pokerTable, crapsTable, loungeTable, sofa, coffeeTable, safe, doorFrame, pottedPalm, monstera, snakePlant, topiary } );
 
 /** Half of each prop's size along x and z (its collider); a counter's depends on its length. */
 export const FOOTPRINT = Object.freeze( {
@@ -534,6 +551,7 @@ export const FOOTPRINT = Object.freeze( {
 	loungeTable: Object.freeze( { x: 0.97, z: 0.97 } ),
 	sofa: Object.freeze( { x: 1.06, z: 0.43 } ),
 	coffeeTable: Object.freeze( { x: 0.57, z: 0.57 } ),
+	safe: Object.freeze( { x: 0.45, z: 0.45 } ),
 	doorFrame: Object.freeze( { x: 1.84, z: 0.21 } ),
 	pottedPalm: Object.freeze( { x: 0.9, z: 1 } ),
 	monstera: Object.freeze( { x: 0.81, z: 0.8 } ),

@@ -43,6 +43,15 @@ the viewer, all 6.5 m high, ceilings in tiers down to 5.3 m). Models only: nothi
 | `sports` | Sports Betting | 22 … 46 | 2 … 46 | z = 2 at x = 34 → lobby; x = 22 at z = 31 → cards | east wall (opposite the card room's door), 7 m, 2 women |
 | `cards` | Card Games | −22 … 22 | 16 … 46 | x = 22 at z = 31 → sports | north wall, 5 m, 1 man |
 | `lobby` | Lobby | 22 … 46 | −56 … 2 | x = 22 at z = −42 → tombola; z = 2 at x = 34 → sports | none (sofas, chandeliers) |
+| `duct` | Ventilation duct (0.8 m high, `crawl`) | −44 … −22 | 30.5 … 31.5 | grilles (0.8 × 0.7 m) at x = −22 → cards and x = −44 → secret | none |
+| `secret` | Secret Room | −54 … −44 | 25 … 37 | through the duct only | none (a private poker table, a safe, sofas) |
+
+**The duct and the secret room.** A grille low in the card room's west wall opens into a steel duct 22 m long and
+0.8 m high that leads to a hidden room with a private poker table and a safe. Only a crawling figure gets in: the pose
+`crawl` (Ctrl and Alt held, or the Crawl button on a touch screen; Ctrl alone crouches) lets the walk pass the grilles
+(`CRAWL_FLOOR` leaves out their `grille` colliders), in the duct one can only crawl, a peer's move into the duct
+without `crawl` is put back on the nearest floor (`intoRooms( …, crawling )`), and the server takes a position in a
+duct (`RoomHall::DUCTS`) only with the pose `crawl` (422 otherwise). The free camera of a visitor stays out.
 
 The doors make a ring: roulette → tombola → lobby → sports → cards → roulette. The roulette room's east wall touches
 the lobby and the sports room but has no door. Entering the sports room from the card room one faces east, so the

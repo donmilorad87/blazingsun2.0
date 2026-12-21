@@ -57,7 +57,7 @@ export const FURNITURE = Object.freeze( {
 	// 3 blackjack, 3 poker and a craps table, each under its ring of the ceiling; plants by the walls.
 	cards: [
 		...CARD_TABLES.map( ( { kind, x, z } ) => [ `${ kind }Table`, x, z, 0 ] ),
-		[ 'monstera', 16.5, 38.5, 0 ], [ 'snakePlant', -3.2, 45.4, 0 ], [ 'snakePlant', 3.2, 45.4, 0 ], [ 'topiary', -21.45, 31, 0 ],
+		[ 'monstera', 16.5, 38.5, 0 ], [ 'snakePlant', -3.2, 45.4, 0 ], [ 'snakePlant', 3.2, 45.4, 0 ], // the west wall's middle: the duct's grille, bare
 		...besideDoor( doorOf( 'roulette', 'cards' ), 1 ), ...besideDoor( doorOf( 'cards', 'sports' ), -1 ),
 		...corners( -22, 22, 16, 46 ),
 	],
@@ -67,6 +67,14 @@ export const FURNITURE = Object.freeze( {
 		...[ 28, 40 ].flatMap( ( x ) => [ -50, -31, -13 ].flatMap( ( z ) => [ [ 'coffeeTable', x, z, 0 ], [ 'sofa', x, z + LOUNGE, 0 ], [ 'sofa', x, z - LOUNGE, SOUTH ] ] ) ),
 		...besideDoor( doorOf( 'tombola', 'lobby' ), 1 ), ...besideDoor( doorOf( 'lobby', 'sports' ), -1 ),
 		...corners( 22, 46, -56, 2 ),
+	],
+	duct: [],
+	// Behind the duct: a private poker table under its chandelier, a safe in the wall, two sofas, palms in the corners.
+	secret: [
+		[ 'pokerTable', -49, 31, 0 ],
+		[ 'safe', -54 + WALL.half + FOOTPRINT.safe.z + 0.05, 28, WEST ],
+		[ 'sofa', -49, 25 + WALL.half + FOOTPRINT.sofa.z + 0.05, SOUTH ], [ 'sofa', -49, 37 - WALL.half - FOOTPRINT.sofa.z - 0.05, 0 ],
+		...corners( -54, -44, 25, 37 ),
 	],
 } );
 
@@ -85,3 +93,6 @@ export const FLOOR = Object.freeze( [
 	...COLLIDERS,
 	...Object.values( FURNITURE ).flat().filter( ( [ kind ] ) => ! OVERHEAD.has( kind ) ).map( footprintBox ),
 ] );
+
+/** What a crawling walker goes round: the same, but it crawls through the grilles of the ducts. */
+export const CRAWL_FLOOR = Object.freeze( FLOOR.filter( ( { kind } ) => kind !== 'grille' ) );

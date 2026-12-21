@@ -2,8 +2,9 @@
 // the roulette room's floor is 0, 0, 0. What is drawn (roomGeometry.js) and what walks here (the avatars) both read it.
 
 /**
- * The rooms (docs/roulette-room.md, "The rooms"): each a rectangle between the middles of its walls, all as high.
- * The first is the roulette room, the hall the casino began with.
+ * The rooms (docs/roulette-room.md, "The rooms"): each a rectangle between the middles of its walls, its height. The
+ * first is the roulette room, the hall the casino began with. The duct is a room too, only 0.8 m high: only a
+ * crawling figure is in it (`crawl`), and it leads to the secret room.
  */
 export const ROOMS = Object.freeze( [
 	[ 'roulette', 'Roulette Room', -22, 22, -16, 16 ],
@@ -11,7 +12,9 @@ export const ROOMS = Object.freeze( [
 	[ 'sports', 'Sports Betting', 22, 46, 2, 46 ],
 	[ 'cards', 'Card Games', -22, 22, 16, 46 ],
 	[ 'lobby', 'Lobby', 22, 46, -56, 2 ],
-].map( ( [ key, name, minX, maxX, minZ, maxZ ], index ) => Object.freeze( { index, key, name, minX, maxX, minZ, maxZ, height: 6.5 } ) ) );
+	[ 'duct', 'Ventilation duct', -44, -22, 30.5, 31.5, 0.8 ],
+	[ 'secret', 'Secret Room', -54, -44, 25, 37 ],
+].map( ( [ key, name, minX, maxX, minZ, maxZ, height = 6.5 ], index ) => Object.freeze( { index, key, name, minX, maxX, minZ, maxZ, height, crawl: height < 1 } ) ) );
 
 /** The roulette room, as the hall was before there were more rooms. */
 export const HALL = ROOMS[ 0 ];
@@ -25,6 +28,8 @@ export const CEILING_DROP = 1.2;
  */
 export const WALL = Object.freeze( { half: 0.1 } );
 export const DOOR = Object.freeze( { width: 3, height: 2.8, jamb: 0.22 } );
+/** A ventilation grille: the opening low in a wall into a duct, as wide and high as a crawling figure needs. */
+export const VENT = Object.freeze( { width: 0.8, height: 0.7, jamb: 0.05 } );
 
 /**
  * The doors, a ring round the rooms: roulette, tombola, lobby, sports, cards and back to roulette (no door from the
@@ -38,14 +43,20 @@ export const DOORS = Object.freeze( [
 	[ 'tombola', 'lobby', 'z', 22, -42 ],
 	[ 'lobby', 'sports', 'x', 2, 34 ],
 	[ 'cards', 'sports', 'z', 22, 31 ],
-].map( ( [ one, other, along, at, centre ] ) => Object.freeze( {
+	[ 'cards', 'duct', 'z', -22, 31, VENT ],
+	[ 'duct', 'secret', 'z', -44, 31, VENT ],
+].map( ( [ one, other, along, at, centre, { width, height, jamb } = DOOR ] ) => Object.freeze( {
+	kind: width === DOOR.width ? 'door' : 'vent',
+	width,
+	height,
+	jamb,
 	between: Object.freeze( [ one, other ] ),
 	rooms: Object.freeze( [ one, other ].map( ( key ) => ROOMS.findIndex( ( room ) => room.key === key ) ) ),
 	along,
 	at,
 	centre,
-	middle: Object.freeze( along === 'x' ? [ centre, DOOR.height / 2, at ] : [ at, DOOR.height / 2, centre ] ),
-	corners: Object.freeze( [ [ -1, 0 ], [ 1, 0 ], [ 1, DOOR.height ], [ -1, DOOR.height ] ].map( ( [ side, y ] ) => Object.freeze( along === 'x' ? [ centre + side * DOOR.width / 2, y, at ] : [ at, y, centre + side * DOOR.width / 2 ] ) ) ),
+	middle: Object.freeze( along === 'x' ? [ centre, height / 2, at ] : [ at, height / 2, centre ] ),
+	corners: Object.freeze( [ [ -1, 0 ], [ 1, 0 ], [ 1, height ], [ -1, height ] ].map( ( [ side, y ] ) => Object.freeze( along === 'x' ? [ centre + side * width / 2, y, at ] : [ at, y, centre + side * width / 2 ] ) ) ),
 } ) ) );
 
 /** Where one comes into each room (the view buttons put one there): a spot of free floor and the yaw looking in. */
@@ -68,11 +79,17 @@ export function roomIndexAt( x, z ) {
 	return -1;
 }
 
-/** The point of the rooms nearest to x, z, kept `inset` from their lines: out = [x, z] (x, z itself inside one). */
-export function intoRooms( out, x, z, inset = 0 ) {
+/**
+ * The point of the rooms nearest to x, z, kept `inset` from their lines: out = [x, z] (x, z itself inside one). One
+ * who does not crawl (`crawling` false) is never put in a duct.
+ */
+export function intoRooms( out, x, z, inset = 0, crawling = true ) {
 	let least = Infinity;
 	for ( let index = 0; index < ROOMS.length; index++ ) {
-		const { minX, maxX, minZ, maxZ } = ROOMS[ index ];
+		const { minX, maxX, minZ, maxZ, crawl } = ROOMS[ index ];
+		if ( crawl && ! crawling ) {
+			continue;
+		}
 		const nx = Math.min( maxX - inset, Math.max( minX + inset, x ) );
 		const nz = Math.min( maxZ - inset, Math.max( minZ + inset, z ) );
 		const apart = Math.hypot( nx - x, nz - z );
@@ -190,12 +207,12 @@ const counterBox = ( counter ) => {
 /** The wall boxes of the rooms (each wall once), with the openings of the doors left out of them. */
 function wallBoxes() {
 	const boxes = new Map();
-	const jamb = DOOR.width / 2; // the posts of a door's frame are in its wall: the way through is the clear opening
+	// The posts of a door's frame are in its wall: the way through is the clear opening.
 	for ( const room of ROOMS ) {
 		const sides = [ [ 'x', room.minZ, room.minX, room.maxX ], [ 'x', room.maxZ, room.minX, room.maxX ], [ 'z', room.minX, room.minZ, room.maxZ ], [ 'z', room.maxX, room.minZ, room.maxZ ] ];
 		for ( const [ along, at, from, to ] of sides ) {
-			const gaps = DOORS.filter( ( door ) => door.along === along && door.at === at && door.centre > from && door.centre < to ).map( ( door ) => door.centre ).sort( ( a, b ) => a - b );
-			const stops = [ from - WALL.half, ...gaps.flatMap( ( centre ) => [ centre - jamb, centre + jamb ] ), to + WALL.half ];
+			const gaps = DOORS.filter( ( door ) => door.along === along && door.at === at && door.centre > from && door.centre < to ).sort( ( a, b ) => a.centre - b.centre );
+			const stops = [ from - WALL.half, ...gaps.flatMap( ( { centre, width } ) => [ centre - width / 2, centre + width / 2 ] ), to + WALL.half ];
 			for ( let index = 0; index < stops.length; index += 2 ) {
 				const [ low, high ] = [ stops[ index ], stops[ index + 1 ] ];
 				const middle = ( low + high ) / 2;
@@ -207,8 +224,11 @@ function wallBoxes() {
 	return [ ...boxes.values() ];
 }
 
-/** The walls alone: what a camera flying through the rooms is kept out of. */
-export const WALLS = Object.freeze( wallBoxes() );
+/** A grille in its opening: what keeps one who does not crawl out of a duct (the opening's width, a wall's depth). */
+const GRILLES = DOORS.filter( ( { kind } ) => kind === 'vent' ).map( ( { along, at, centre, width } ) => Object.freeze( along === 'x' ? { kind: 'grille', x: centre, z: at, hx: width / 2, hz: WALL.half } : { kind: 'grille', x: at, z: centre, hx: WALL.half, hz: width / 2 } ) );
+
+/** The walls alone, and the grilles: what a camera flying through the rooms is kept out of. */
+export const WALLS = Object.freeze( [ ...wallBoxes(), ...GRILLES ] );
 
 // A table's circle holds the corners of its top and the footrest in front of every side.
 const TABLE_RADIUS = TABLE.rimApothem / Math.cos( Math.PI / SEATS_PER_TABLE ) + 0.03;
@@ -223,6 +243,9 @@ export const COLLIDERS = Object.freeze( [
 	...WALLS,
 	...COUNTERS.map( counterBox ),
 ] );
+
+/** What a crawling walker goes round: the same but the grilles, which it crawls through. */
+export const CRAWL_COLLIDERS = Object.freeze( COLLIDERS.filter( ( { kind } ) => kind !== 'grille' ) );
 
 /** How far a circle at x, z is from a collider's edge (negative inside it). */
 export function clearance( collider, x, z ) {
@@ -248,11 +271,11 @@ const SEEN_THROUGH = new Int8Array( ROOMS.length );
 function through( eye, door, entry ) {
 	const [ ex, ez ] = [ eye[ 0 ], eye[ 2 ] ];
 	for ( let end = -1; end <= 1; end++ ) {
-		const along = door.centre + end * DOOR.width / 2;
+		const along = door.centre + end * door.width / 2;
 		const [ px, pz ] = door.along === 'x' ? [ along, door.at ] : [ door.at, along ];
 		const [ from, to, side, ahead ] = entry.along === 'x' ? [ ez, pz, ex, px ] : [ ex, px, ez, pz ];
 		const part = ( entry.at - from ) / ( to - from );
-		if ( part > 0 && part < 1 && Math.abs( side + ( ahead - side ) * part - entry.centre ) <= DOOR.width / 2 ) {
+		if ( part > 0 && part < 1 && Math.abs( side + ( ahead - side ) * part - entry.centre ) <= entry.width / 2 ) {
 			return true;
 		}
 	}

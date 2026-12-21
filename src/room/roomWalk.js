@@ -7,15 +7,15 @@ import { FLOOR } from './roomFurniture.js';
  * A walker: the circle it is on the floor, its pace, how fast it turns, from how far it reaches a stool, its gait,
  * and its pace running and crouched (as parts of the walking pace).
  */
-export const WALKER = Object.freeze( { radius: 0.3, speed: 3.2, turn: 1.8, reach: 1.3, cadence: 4.2, run: 2, crouched: 0.5 } );
+export const WALKER = Object.freeze( { radius: 0.3, speed: 3.2, turn: 1.8, reach: 1.3, cadence: 4.2, run: 2, crouched: 0.5, crawled: 0.3 } );
 /**
  * A jump: how high (metres), how long (seconds), how long one touches the floor before the next (long enough for the
  * peers to be told a landing between bunny hops: RoomMesh SEND_MS), and how long a press waits for the landing and that touch.
  */
 export const JUMP = Object.freeze( { height: 0.5, seconds: 0.6, rest: 0.1, buffer: 0.3 } );
 /** What a walker does, as the moves tell it (the server takes these). */
-export const POSES = Object.freeze( [ 'stand', 'run', 'crouch', 'jump' ] );
-const SETTLE = 8; // running and crouching come and go: this part of the way to them every second
+export const POSES = Object.freeze( [ 'stand', 'run', 'crouch', 'jump', 'crawl' ] );
+const SETTLE = 8; // running, crouching and crawling come and go: this part of the way to them every second
 
 const GAP = 1e-6; // kept from what is touched, so that rounding never puts the walker inside it
 const PASSES = 3; // pushed out of one circle, the walker may touch the next
@@ -149,22 +149,25 @@ export function jumpLift( seconds ) {
 }
 
 /**
- * One frame of a walker's gait, written into it (allocates nothing): `crouch` and `run` (0 to 1, eased), `air` (seconds
+ * One frame of a walker's gait, written into it (allocates nothing): `crouch`, `crawl` and `run` (0 to 1, eased), `air` (seconds
  * into a jump, -1 on the floor), `ground` (seconds on the floor since the last jump), `queued` (how long a press still
  * waits for the floor), `lift` (metres over the floor)
  * and `speed` (the part of the walking pace).
  *
  * @param {{crouch: number, run: number, air: number, ground: number, lift: number, speed: number}} walker
- * @param {{run: boolean, crouch: boolean, jump: boolean, moving: boolean}} wants what is pressed, and whether it walks
+ * @param {{run: boolean, crouch: boolean, crawl?: boolean, jump: boolean, moving: boolean}} wants what is pressed, and
+ *   whether it walks (crawling, one neither runs, crouches nor jumps)
  * @param {number} seconds
  * @return {string} the pose of POSES the others are told
  */
 export function stepGait( walker, wants, seconds ) {
 	if ( seconds > 0 ) {
 		const part = 1 - Math.exp( -SETTLE * seconds );
-		walker.crouch += ( ( wants.crouch ? 1 : 0 ) - walker.crouch ) * part;
-		walker.run += ( ( wants.run && ! wants.crouch ? 1 : 0 ) - walker.run ) * part;
-		walker.queued = wants.jump ? JUMP.buffer : Math.max( 0, ( walker.queued || 0 ) - seconds ); // a press waits a moment
+		const crawling = Boolean( wants.crawl );
+		walker.crouch += ( ( wants.crouch && ! crawling ? 1 : 0 ) - walker.crouch ) * part;
+		walker.crawl = ( walker.crawl || 0 ) + ( ( crawling ? 1 : 0 ) - ( walker.crawl || 0 ) ) * part;
+		walker.run += ( ( wants.run && ! wants.crouch && ! crawling ? 1 : 0 ) - walker.run ) * part;
+		walker.queued = wants.jump && ! crawling ? JUMP.buffer : Math.max( 0, ( walker.queued || 0 ) - seconds ); // a press waits a moment
 		if ( walker.air < 0 && walker.queued > 0 && walker.ground >= JUMP.rest ) {
 			walker.air = 0; // no jump from the air: only from the floor
 			walker.queued = 0;
@@ -179,10 +182,13 @@ export function stepGait( walker, wants, seconds ) {
 			walker.ground += seconds;
 		}
 		walker.lift = jumpLift( walker.air );
-		walker.speed = 1 + ( WALKER.run - 1 ) * walker.run - ( 1 - WALKER.crouched ) * walker.crouch;
+		walker.speed = 1 + ( WALKER.run - 1 ) * walker.run - ( 1 - WALKER.crouched ) * walker.crouch - ( 1 - WALKER.crawled ) * walker.crawl;
 	}
 	if ( walker.air >= 0 ) {
 		return 'jump';
+	}
+	if ( wants.crawl ) {
+		return 'crawl';
 	}
 	if ( wants.crouch ) {
 		return 'crouch';
@@ -197,17 +203,20 @@ export function stepGait( walker, wants, seconds ) {
 export const FOLLOW = Object.freeze( { behind: 4.8, height: 2.75, pitch: -0.3, crouched: 0.6, near: 1.2, far: 9 } );
 const WHEEL_FOLLOW = 0.0025; // per pixel of a wheel's turn: a notch (100 px) is about a quarter nearer or further
 const FIRST = Object.freeze( { forward: 0.12, crouched: 0.4 } );
+// Crawling, the camera comes down to a crawler's eyes (in a duct 0.8 m high) and close behind it.
+const CRAWLED = Object.freeze( { eyes: 0.5, height: 0.62, behind: 1.3 } );
 const EYES = Object.freeze( { wide: { height: 1.9, forward: 0.12, pitch: -0.72 }, upright: { height: 2.3, forward: -0.18, pitch: -0.68 } } );
 // Over the shoulder: not much higher than the head, so that the shoulder is seen beside the betting table and not
 // over it, and turned to look at the seat's terminal (`aim` in front of the stool).
 const OVER = Object.freeze( { behind: 0.75, side: 0.6, height: 2.05, pitch: -0.55, aim: 0.9 } );
 
 /**
- * Where the camera of a walker is: out = [x, y, z]. It looks where the walker looks (yaw); the crouch lowers it, and
+ * Where the camera of a walker is: out = [x, y, z]. It looks where the walker looks (yaw); the crouch lowers it (the
+ * crawl down to a crawler's eyes, close behind), and
  * from the eyes a jump lifts it (from behind it stays calm).
  *
  * @param {number[]} out
- * @param {{x: number, z: number, crouch: number, lift: number}} walker
+ * @param {{x: number, z: number, crouch: number, crawl?: number, lift: number}} walker
  * @param {number} yaw
  * @param {boolean} firstPerson
  * @param {number} eyes the eyes' height of the walker's figure, standing
@@ -215,10 +224,12 @@ const OVER = Object.freeze( { behind: 0.75, side: 0.6, height: 2.05, pitch: -0.5
  */
 export function walkerView( out, walker, yaw, firstPerson, eyes, behind = FOLLOW.behind ) {
 	const [ sin, cos ] = [ Math.sin( yaw ), Math.cos( yaw ) ];
-	const ahead = firstPerson ? FIRST.forward : -behind;
+	const crawl = walker.crawl || 0;
+	const ahead = firstPerson ? FIRST.forward : -( behind + ( Math.min( behind, CRAWLED.behind ) - behind ) * crawl );
 	out[ 0 ] = walker.x + sin * ahead;
 	// From behind, the further back the higher: as high as FOLLOW.height at the usual distance.
-	out[ 1 ] = firstPerson ? eyes + walker.lift - walker.crouch * FIRST.crouched : eyes + ( FOLLOW.height - eyes ) * behind / FOLLOW.behind - walker.crouch * FOLLOW.crouched;
+	const upright = firstPerson ? eyes + walker.lift - walker.crouch * FIRST.crouched : eyes + ( FOLLOW.height - eyes ) * behind / FOLLOW.behind - walker.crouch * FOLLOW.crouched;
+	out[ 1 ] = upright + ( ( firstPerson ? CRAWLED.eyes : CRAWLED.height ) - upright ) * crawl;
 	out[ 2 ] = walker.z - cos * ahead;
 	return out;
 }

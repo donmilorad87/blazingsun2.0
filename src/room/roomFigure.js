@@ -28,6 +28,9 @@ const GAIT = Object.freeze( {
 	runThigh: 0.35, runKnee: 0.6, runArm: 0.4, runBob: 0.03,
 	crouchThigh: 1.25, crouchShin: 0.95, crouchArm: 0.5, crouchStep: 0.5,
 	tuckThigh: 0.6, tuckShin: 0.5, tuckArm: 0.7, tuckAt: 0.2,
+	// Crawling, on all fours: the trunk tipped forward (crawlPitch), the thighs and arms straight down to the floor, the
+	// shins lying back along it; the limbs step a little (crawlStep of the walking swing).
+	crawlPitch: 1.45, crawlStep: 0.35, crawlKnee: 0.07, crawlFeet: 0.35,
 } );
 
 /**
@@ -219,25 +222,31 @@ function sink( figure, thigh, shin ) {
  */
 export function poseFigure( out, slot, figure, person, headless = false ) {
 	const { seat } = person;
-	const crouch = seat ? 0 : person.crouch || 0;
+	const crawl = seat ? 0 : person.crawl || 0;
+	const crouch = seat ? 0 : ( person.crouch || 0 ) * ( 1 - crawl );
 	const run = seat ? 0 : person.run || 0;
 	const lift = seat ? 0 : person.lift || 0;
 	const tuck = Math.min( 1, lift / GAIT.tuckAt );
-	const swing = seat ? 0 : Math.sin( person.phase ) * person.pace * ( 1 - crouch * GAIT.crouchStep );
+	const swing = seat ? 0 : Math.sin( person.phase ) * person.pace * ( 1 - crouch * GAIT.crouchStep ) * ( 1 - crawl * ( 1 - GAIT.crawlStep ) );
+	const pitch = crawl * GAIT.crawlPitch; // how far the whole figure tips forward round its hips
 	if ( seat ) {
 		leg( figure, PART.thighL, QUARTER, GAIT.seatedShin );
 		leg( figure, PART.thighR, QUARTER, GAIT.seatedShin );
 	} else {
 		const [ thigh, knee ] = [ GAIT.thigh + run * GAIT.runThigh, GAIT.knee + run * GAIT.runKnee ];
-		const bentThigh = crouch * GAIT.crouchThigh + tuck * GAIT.tuckThigh;
-		const bentShin = -crouch * GAIT.crouchShin - tuck * GAIT.tuckShin;
+		// Crawling, the angles are the figure's own: tipped forward by `pitch`, a thigh at `pitch` hangs straight down.
+		const bentThigh = crouch * GAIT.crouchThigh + tuck * GAIT.tuckThigh + pitch;
+		const bentShin = -crouch * GAIT.crouchShin - tuck * GAIT.tuckShin + crawl * ( GAIT.crawlPitch - QUARTER - GAIT.crawlFeet ); // the feet a little raised
 		leg( figure, PART.thighL, bentThigh + swing * thigh, bentShin + swing * thigh - Math.max( 0, -swing ) * knee );
 		leg( figure, PART.thighR, bentThigh - swing * thigh, bentShin - swing * thigh - Math.max( 0, swing ) * knee );
 	}
-	const arm = seat ? GAIT.seatedArm : crouch * GAIT.crouchArm + tuck * GAIT.tuckArm;
+	// Crawling, the arms reach forward as far as puts the hands on the floor from the shoulders' height.
+	const shoulder = figure.thigh + GAIT.crawlKnee + ( figure.joints[ PART.armL * 3 + 1 ] - figure.hip ) * Math.cos( GAIT.crawlPitch );
+	const reach = Math.acos( Math.min( 1, ( shoulder - 0.045 ) / ARM_LENGTH ) );
+	const arm = seat ? GAIT.seatedArm : crouch * GAIT.crouchArm + tuck * GAIT.tuckArm + crawl * ( GAIT.crawlPitch + reach );
 	const armSwing = swing * ( GAIT.arm + run * GAIT.runArm );
 	turn( PART.body, 0, 0, 0 );
-	turn( PART.head, 0, figure.joints[ PART.head * 3 + 1 ], 0 );
+	turn( PART.head, -pitch * 0.2, figure.joints[ PART.head * 3 + 1 ], 0 ); // crawling, the face still looks ahead
 	turn( PART.lap, seat && figure.flows ? QUARTER : 0, figure.hip, 0 );
 	turn( PART.armL, arm - armSwing, figure.joints[ PART.armL * 3 + 1 ], 0 );
 	turn( PART.armR, arm + armSwing, figure.joints[ PART.armR * 3 + 1 ], 0 );
@@ -250,7 +259,10 @@ export function poseFigure( out, slot, figure, person, headless = false ) {
 	// Seated, the thighs lie on the stool; walking, the body rises and sinks a little with every step (more running),
 	// crouched it sinks on its bent legs, and a jump lifts it.
 	const bob = Math.abs( Math.cos( person.phase ) ) * person.pace * ( GAIT.bob + run * GAIT.runBob );
-	const placeY = seat ? STOOL.seatY + 0.08 - figure.hip : bob + lift - sink( figure, crouch * GAIT.crouchThigh, -crouch * GAIT.crouchShin );
+	const upright = seat ? STOOL.seatY + 0.08 - figure.hip : bob + lift - sink( figure, crouch * GAIT.crouchThigh, -crouch * GAIT.crouchShin );
+	// On all fours the hips are a thigh and a knee over the floor.
+	const placeY = upright + ( figure.thigh + GAIT.crawlKnee - figure.hip - upright ) * crawl;
+	const [ tipSin, tipCos ] = [ Math.sin( -pitch ), Math.cos( -pitch ) ];
 	const { rest, part, joints } = figure;
 	let to = slot * figure.count * STRIDE;
 	for ( let vertex = 0, from = 0; vertex < figure.count; vertex++, from += STRIDE, to += STRIDE ) {
@@ -259,10 +271,15 @@ export function poseFigure( out, slot, figure, person, headless = false ) {
 		const sin = SIN[ piece ] * kept;
 		const cos = COS[ piece ] * kept;
 		const x = rest[ from ] * kept + joints[ piece * 3 ];
-		const y = rest[ from + 1 ] * cos - rest[ from + 2 ] * sin + JOINT_Y[ piece ];
-		const z = rest[ from + 1 ] * sin + rest[ from + 2 ] * cos + JOINT_Z[ piece ];
-		const normalY = rest[ from + 4 ] * cos - rest[ from + 5 ] * sin;
-		const normalZ = rest[ from + 4 ] * sin + rest[ from + 5 ] * cos;
+		const upY = rest[ from + 1 ] * cos - rest[ from + 2 ] * sin + JOINT_Y[ piece ] - figure.hip;
+		const upZ = rest[ from + 1 ] * sin + rest[ from + 2 ] * cos + JOINT_Z[ piece ];
+		const upNormalY = rest[ from + 4 ] * cos - rest[ from + 5 ] * sin;
+		const upNormalZ = rest[ from + 4 ] * sin + rest[ from + 5 ] * cos;
+		// The whole figure tipped forward round its hips (crawling; nothing turns otherwise).
+		const y = upY * tipCos - upZ * tipSin + figure.hip;
+		const z = upY * tipSin + upZ * tipCos;
+		const normalY = upNormalY * tipCos - upNormalZ * tipSin;
+		const normalZ = upNormalY * tipSin + upNormalZ * tipCos;
 		out[ to ] = x * cosYaw - z * sinYaw + placeX;
 		out[ to + 1 ] = y + placeY;
 		out[ to + 2 ] = x * sinYaw + z * cosYaw + placeZ;

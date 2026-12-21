@@ -273,6 +273,6 @@ test( 'from room to room a walker goes only through the doors, and never through
 	assert.ok( Math.abs( at[ 1 ] + 2.4 ) < 1e-9, 'nothing but walls in its way' );
 } );
 
-test( 'a pose is one of the four the server takes', () => {
-	assert.deepEqual( POSES, [ 'stand', 'run', 'crouch', 'jump' ] );
+test( 'a pose is one of the five the server takes', () => {
+	assert.deepEqual( POSES, [ 'stand', 'run', 'crouch', 'jump', 'crawl' ] );
 } );

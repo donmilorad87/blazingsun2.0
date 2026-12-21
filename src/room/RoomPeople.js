@@ -11,7 +11,7 @@ export const SEATED_SILENCE_MS = 30_000; // as long as the server keeps a seat
 const EASE = 8; // this part of the way to where a figure was heard of, every second
 const LEAP = 6; // metres: further than this it is not walked, the figure is simply there
 const NICK_LENGTH = 40;
-const WANTS = { run: false, crouch: false, jump: false, moving: true }; // what a person's pose asks of the gait: reused every frame
+const WANTS = { run: false, crouch: false, crawl: false, jump: false, moving: true }; // what a person's pose asks of the gait: reused every frame
 
 /** The place of a seat in SEATS, or -1. */
 function seatIndex( tableKey, seat ) {
@@ -116,6 +116,7 @@ export class RoomPeople {
 			person.pace += ( Math.min( 1, walked / seconds / WALKER.speed * 2 ) - person.pace ) * part;
 			WANTS.run = person.pose === 'run';
 			WANTS.crouch = person.pose === 'crouch';
+			WANTS.crawl = person.pose === 'crawl';
 			WANTS.jump = person.hop;
 			stepGait( person, WANTS, seconds );
 			person.hop &&= person.air < 0;
@@ -134,7 +135,7 @@ export class RoomPeople {
 			}
 			// Somebody new stands where they are first heard of.
 			const at = [ x, z, dir ].map( ( value ) => Number.isFinite( value ) ? value : 0 );
-			person = { id, nick: '', figure: FIGURES[ 0 ], x: at[ 0 ], z: at[ 1 ], dir: at[ 2 ], tx: at[ 0 ], tz: at[ 1 ], tdir: at[ 2 ], phase: 0, pace: 0, seat: null, heardMs: nowMs, pose: POSES[ 0 ], hop: false, crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
+			person = { id, nick: '', figure: FIGURES[ 0 ], x: at[ 0 ], z: at[ 1 ], dir: at[ 2 ], tx: at[ 0 ], tz: at[ 1 ], tdir: at[ 2 ], phase: 0, pace: 0, seat: null, heardMs: nowMs, pose: POSES[ 0 ], hop: false, crouch: 0, crawl: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
 			this.byId.set( id, person );
 			this.list.push( person );
 		}

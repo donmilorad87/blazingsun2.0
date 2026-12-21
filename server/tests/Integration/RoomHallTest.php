@@ -340,7 +340,7 @@ final class RoomHallTest extends DatabaseTestCase
             self::assertSame(200, $this->call('POST', 'move', ['x' => RoomHall::MAX_X, 'z' => RoomHall::MIN_Z, 'dir' => 0, 'pose' => $pose])->status());
             self::assertSame($pose, $this->told($index + 1)['pose']);
         }
-        self::assertSame(['stand', 'run', 'crouch', 'jump'], RoomHall::POSES, 'as src/room/roomWalk.js (POSES) has them');
+        self::assertSame(['stand', 'run', 'crouch', 'jump', 'crawl'], RoomHall::POSES, 'as src/room/roomWalk.js (POSES) has them');
     }
 
     public function testAPositionIsOnTheFloorOfOneOfTheRooms(): void
@@ -360,6 +360,34 @@ final class RoomHallTest extends DatabaseTestCase
         }
         self::assertCount(11, $this->told, 'nothing off the floor is told');
         self::assertSame(RoomHall::ROOMS, RoomHall::LIMITS['rooms']);
+    }
+
+    public function testTheDuctIsFloorOnlyForAFigureThatCrawls(): void
+    {
+        $at = fn (): array => [$this->told[count($this->told) - 1]['x'], $this->told[count($this->told) - 1]['z']];
+        // Upright (in any pose but crawling) the duct is no floor, whatever the move says.
+        foreach (['stand', 'run', 'crouch', 'jump'] as $pose) {
+            $this->nowMs += 60_000;
+            self::assertSame(422, $this->call('POST', 'move', ['x' => -30, 'z' => 31, 'dir' => 0, 'pose' => $pose])->status(), $pose);
+        }
+        self::assertCount(0, $this->told, 'nothing is told of a move into the duct upright');
+        // Crawling, it is; and so is the secret room behind it, in any pose. Beside the duct is still no floor.
+        $this->nowMs += 60_000;
+        self::assertSame(200, $this->call('POST', 'move', ['x' => -30, 'z' => 31, 'dir' => 0, 'pose' => 'crawl'])->status());
+        self::assertSame([-30.0, 31.0], $at());
+        $this->nowMs += 60_000;
+        self::assertSame(200, $this->call('POST', 'move', ['x' => -50, 'z' => 31, 'dir' => 0, 'pose' => 'stand'])->status());
+        self::assertSame([-50.0, 31.0], $at());
+        foreach ([[-30, 33], [-30, 29], [-55, 31]] as [$x, $z]) {
+            $this->nowMs += 60_000;
+            self::assertSame(422, $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0, 'pose' => 'crawl'])->status(), "$x, $z");
+        }
+        // A leap cut short that would end in the duct upright stays where it was.
+        $this->nowMs += 60_000;
+        $this->call('POST', 'move', ['x' => -21, 'z' => 31, 'dir' => 0]);
+        $this->nowMs += 1000;
+        self::assertSame(200, $this->call('POST', 'move', ['x' => -50, 'z' => 31, 'dir' => 0])->status());
+        self::assertSame([-21.0, 31.0], $at(), 'cut short in the duct, upright: not moved');
     }
 
     public function testAMoveGoesNoFurtherThanARunCarriesInTheTimeSinceTheLast(): void
