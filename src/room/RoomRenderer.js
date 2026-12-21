@@ -18,8 +18,8 @@ const CROWD = MAX_PEOPLE + 1; // the others and oneself
 
 const number = ( value ) => value.toFixed( 4 ); // a number as GLSL wants it (never "6" for a float)
 
-// What a material's program works out: the lamps' light on it (LAMPS), their gleam (SHINE; GLEAM: the lamp itself,
-// small), the lit ceiling mirrored in it (ABOVE), more of all that at a flat angle (FRESNEL), the floor's shade under
+// What a material's program works out: the lamps' light on it (LAMPS), their gleam (SHINE),
+// the lit ceiling mirrored in it (ABOVE), more of all that at a flat angle (FRESNEL), the floor's shade under
 // the tables (SHADE), its picture from the atlas (PICTURE).
 const NEEDS = Object.freeze( {
 	[ KIND.paint ]: [ 'LAMPS' ],
@@ -30,7 +30,7 @@ const NEEDS = Object.freeze( {
 	[ KIND.light ]: [ 'PICTURE' ],
 	[ KIND.screen ]: [ 'LAMPS', 'SHINE', 'ABOVE', 'FRESNEL' ],
 	[ KIND.leather ]: [ 'LAMPS', 'SHINE' ],
-	[ KIND.glass ]: [ 'SHINE', 'GLEAM', 'ABOVE', 'FRESNEL' ],
+	[ KIND.glass ]: [ 'ABOVE', 'FRESNEL' ], // no lamps: a dome seen close fills the picture, twice over (seen through)
 } );
 // The order the materials that hide what is behind them are drawn in: what stands in front first (the tables), the
 // hall's large and far surfaces last (its walls and ceiling are paint, its floor the carpet). The glass comes after.
@@ -205,8 +205,8 @@ void main() {
 	// A lamp hangs over every table (the lit underside of its sign); the lit ceiling fills the hall.
 	float lamps = 0.0;
 	float shine = 0.0;
-	float gleam = 0.0;
 	float shade = 1.0;
+#if defined(LAMPS) || defined(SHINE)
 	for (int lamp = 0; lamp < ${ LAMPS }; lamp++) {
 		vec3 toLamp = vec3(uLamps[lamp].x, ${ number( TABLE.signY ) }, uLamps[lamp].y) - vPosition;
 		float apart = dot(toLamp, toLamp);
@@ -219,10 +219,8 @@ void main() {
 		float towards = max(dot(normal, normalize(toLamp + toEye)), 0.0);
 		shine += pow(towards, 70.0) * reach;
 #endif
-#ifdef GLEAM
-		gleam += pow(towards, 900.0) * reach; // the lamp itself, small, in clear glass
-#endif
 	}
+#endif
 #ifdef SHADE
 	// The floor is darker under a table and its stools.
 	for (int table = 0; table < ${ TABLES.length }; table++) {
@@ -239,8 +237,8 @@ void main() {
 	vec3 light = vec3(0.27, 0.23, 0.21) + vec3(1.0, 0.9, 0.74) * lamps * 1.55 + vec3(0.85, 0.8, 0.76) * (0.5 + 0.5 * normal.y) * 0.6;
 	colour = vPaint.rgb * light;
 #if KIND == ${ KIND.glass }
-	// Clear glass: seen through, but for what it mirrors (most at its edge) and the lamps' gleam.
-	float glint = fresnel * 0.45 + above * (0.2 + fresnel) + shine * 0.12 + gleam * 1.5;
+	// Clear glass: seen through, but for what it mirrors (most at its edge) (no lamps: it is cheap where a dome fills the picture).
+	float glint = fresnel * 0.45 + above * (0.2 + fresnel);
 	alpha = clamp(0.08 + glint, 0.0, 0.95);
 	colour = vec3(0.92, 0.96, 1.0) * (0.3 + glint);
 #elif KIND == ${ KIND.leather }
@@ -542,9 +540,12 @@ export class RoomRenderer {
 				for ( let index = 0; index < TABLES.length; index++ ) {
 					this.#draw( shapes.table, shapes.table.runs[ kind ], TABLES[ index ].x, TABLES[ index ].z, 0, index );
 				}
+				// A dome's glass only from outside (its inside faces away): a dome seen close is shaded once, not twice.
+				gl.enable( gl.CULL_FACE );
 				for ( let index = 0; index < TABLES.length; index++ ) {
 					this.#draw( shapes.dome, shapes.dome.runs[ kind ], TABLES[ index ].x, TABLES[ index ].z, 0, index );
 				}
+				gl.disable( gl.CULL_FACE );
 				this.#draw( shapes.chips, shapes.chips.runs[ kind ], 0, 0, 0, 0 );
 			}
 			if ( place === 0 ) {
@@ -554,27 +555,19 @@ export class RoomRenderer {
 		}
 	}
 
-	/** The depth pass: every opaque shape the picture shows, each in one call (all its materials but the glass). */
+	/** The depth pass: every room shape the picture shows, each in one call (all its materials but the glass). */
 	#depths( viewProjection ) {
-		const { gl, shapes } = this;
+		const { gl } = this;
 		gl.useProgram( this.programs.depth.program );
 		this.uniforms = this.programs.depth.uniforms;
 		gl.uniformMatrix4fv( this.uniforms.uViewProjection, false, viewProjection );
+		// Only the rooms' own shapes, whose large surfaces hide each other; a table seen close fills the picture with
+		// little hidden behind it, and its depth would cost more than it saves.
 		for ( let place = 0; place < this.roomsDrawn; place++ ) {
 			const room = this.order[ place ];
-			if ( ! this.seen[ room ] ) {
-				continue;
+			if ( this.seen[ room ] ) {
+				this.#draw( this.rooms[ room ], solid( this.rooms[ room ] ), 0, 0, 0, 0 );
 			}
-			if ( room === 0 ) {
-				for ( let index = 0; index < TABLES.length; index++ ) {
-					this.#draw( shapes.table, solid( shapes.table ), TABLES[ index ].x, TABLES[ index ].z, 0, index );
-				}
-				this.#draw( shapes.chips, solid( shapes.chips ), 0, 0, 0, 0 );
-			}
-			if ( place === 0 ) {
-				this.#draw( shapes.crowd, solid( shapes.crowd ), 0, 0, 0, 0 );
-			}
-			this.#draw( this.rooms[ room ], solid( this.rooms[ room ] ), 0, 0, 0, 0 );
 		}
 	}
 
