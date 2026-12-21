@@ -8,6 +8,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 - Roulette Room: the furniture for the new casino rooms, in the hall's mahogany, brass and leather: slot machines with lit reels and a glowing jackpot topper, computer desks, a gold-and-glass tombola drum with its lit board of the numbers 1 to 90, televisions showing a match in gold frames, counters of any length, blackjack, poker and craps tables with their felt layouts and chairs, high tables with bar stools, door frames, and potted palms, monsteras, snake plants and topiaries.
 
 ### Changed
+- Roulette Room: nothing on the page can be selected or dragged: a click, a drag or a long press never marks text or pictures by accident.
 - Roulette Room on a phone: at a seat the betting table is no longer turned; it stands upright as on the single roulettes, scaled to fit the screen's width. Two fingers zoom it (up to 3x) and one finger drags it while zoomed; on a computer the mouse wheel over the table zooms it round the pointer. A tap still bets on the field under the finger at every zoom (a drag or a pinch never bets), and a double tap off the fields or the new Fit table button shows the whole table again.
 
 ## [1.2.27] - 2026-12-21

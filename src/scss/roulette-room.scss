@@ -27,6 +27,16 @@ body {
 	color: var(--text);
 	font-family: var(--font-sans);
 	line-height: 1.5;
+
+	// A game, not a document: a click, drag or long press never selects or drags text or pictures
+	user-select: none;
+	-webkit-user-select: none; // stylelint-disable-line property-no-vendor-prefix -- Safari knows only this one; there is no autoprefixer
+	-webkit-touch-callout: none;
+}
+
+img,
+canvas {
+	-webkit-user-drag: none;
 }
 
 [hidden] {
