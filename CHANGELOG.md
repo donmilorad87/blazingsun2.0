@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Fixed
+- Roulette Room and chat: a peer-to-peer connection that failed or dropped is made again (after 10 s) while the other page is still there, instead of never; the hall gives a connection 45 s to open, so slow pages still connect.
 
 ## [1.2.30] - 2026-12-21
 ### Added

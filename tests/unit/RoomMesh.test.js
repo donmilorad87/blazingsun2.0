@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { POSES } from '../../src/room/roomWalk.js';
-import { Allowance, MAX_TEXT, PEER_RATE, POLL_MS, RETRY_MS, RoomMesh, SEND_MS, STILL_MS, decodeMove, encodeMove, needsRelay } from '../../src/room/RoomMesh.js';
+import { Allowance, CONNECT_MS, MAX_TEXT, PEER_RATE, POLL_MS, RETRY_MS, RoomMesh, SEND_MS, STILL_MS, decodeMove, encodeMove, needsRelay } from '../../src/room/RoomMesh.js';
 
 test( 'a move goes over a channel and comes back as it was sent, rounded to the centimetre', () => {
 	const text = encodeMove( 7, 1.23456, -3.5, 1.5707963, 'female', 'crouch' );
@@ -118,6 +118,7 @@ test( 'the mesh starts with an unordered channel that does not resend; without a
 	// A STUN server would put this page's public address into the offers every other account reads: host only (the LAN).
 	assert.deepEqual( fake.options.iceServers, [] );
 	assert.deepEqual( fake.options.channel, { ordered: false, maxRetransmits: 0 } );
+	assert.equal( fake.options.connectMs, CONNECT_MS, 'slow pages get longer to open a channel' );
 	assert.equal( fake.options.selfId, 'aaaaaaaaaaaaaaaa' );
 	assert.equal( fake.options.pollMs, POLL_MS );
 	assert.equal( fake.options.policy, 'all' );

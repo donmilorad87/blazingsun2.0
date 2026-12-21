@@ -16,6 +16,8 @@ export const SEND_MS = 50; // between two moves told to the peers while walking:
 export const STILL_MS = 1000; // standing still: told this often, so a newcomer's channel soon shows where one is
 export const PEER_RATE = 30; // moves taken from one peer in a second (and at once); more are dropped
 export const POLL_MS = 4000; // how often the server is asked for newcomers and their offers
+// An offer and its answer each wait for a poll (and their addresses), on pages that may draw 1 frame a second.
+export const CONNECT_MS = 45_000; // a channel not open after this has failed (and is tried again: PeerMesh.RETRY_MS)
 export const RETRY_MS = 15_000; // a mesh that could not start, or was closed by the server, is tried again after this
 export const MAX_TEXT = 120; // the longest move taken from a peer
 const KIND = 'm';
@@ -136,7 +138,7 @@ export class RoomMesh extends EventTarget {
 			if ( this.stopped ) {
 				return;
 			}
-			this.mesh = new this.Mesh( { signaling: this.signaling, room: 'hall', selfId, iceServers, channel: CHANNEL, pollMs: POLL_MS, policy: this.relay || relayOnly ? 'relay' : 'all' } );
+			this.mesh = new this.Mesh( { signaling: this.signaling, room: 'hall', selfId, iceServers, channel: CHANNEL, pollMs: POLL_MS, connectMs: CONNECT_MS, policy: this.relay || relayOnly ? 'relay' : 'all' } );
 			this.mesh.addEventListener( 'peer', ( { detail } ) => this.#peer( detail ) );
 			this.mesh.addEventListener( 'message', ( { detail } ) => this.#heard( detail, performance.now() ) );
 			this.mesh.addEventListener( 'closed', () => this.#restart() );

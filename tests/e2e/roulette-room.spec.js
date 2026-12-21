@@ -10,7 +10,17 @@ const expect = baseExpect.configure( { timeout: 30_000 } );
 /** What the page writes to the console as an error, and what it throws. */
 function problems( page ) {
 	const seen = [];
-	page.on( 'console', ( message ) => message.type() === 'error' && seen.push( message.text() ) );
+	page.on( 'console', ( message ) => {
+		const { url } = message.location();
+		// A page the mesh's server dropped (it polled too late, as a page drawn in software at 1 frame/s may) hears 404
+		// or 410 and joins the mesh again (src/room/RoomMesh.js): its channels coming up is checked, not the browser's line.
+		const rejoins = /\/api\/roulette-room\/mesh\/(poll|signal)\b/.test( url ) && /status of 4(04|10)\b/.test( message.text() );
+		if ( rejoins ) {
+			console.warn( `[mesh] rejoined after: ${ message.text() } (${ new URL( url ).pathname })` ); // for the CI log
+		} else if ( message.type() === 'error' ) {
+			seen.push( `${ message.text() }${ url ? ` (${ new URL( url ).pathname })` : '' }` );
+		}
+	} );
 	page.on( 'pageerror', ( error ) => seen.push( error.message ) );
 	return seen;
 }

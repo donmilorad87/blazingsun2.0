@@ -14,6 +14,9 @@ export class PeerMesh extends EventTarget {
 
 	static CONNECT_TIMEOUT_MS = 25_000;
 
+	/** A peer that failed, or whose channel closed, is connected afresh after this while the server still lists it. */
+	static RETRY_MS = 10_000;
+
 	/** Addresses are sent in one go with the offer/answer (fewer requests); stop waiting for slow ones after this. */
 	static ICE_WAIT_MS = 2500;
 
@@ -31,11 +34,12 @@ export class PeerMesh extends EventTarget {
 	 * @param {RTCIceServer[]} options.iceServers
 	 * @param {RTCDataChannelInit} options.channel how the data channel delivers (default: reliable, in order)
 	 * @param {number} options.pollMs how often the server is asked for newcomers and signals
+	 * @param {number} options.connectMs how long a connection may take to open before it counts as failed
 	 * @param {RTCIceTransportPolicy} options.policy 'relay': only through a TURN server (to test one)
 	 */
-	constructor( { signaling, room, selfId, key = null, media = false, stream = null, iceServers = PeerMesh.ICE_SERVERS, channel = {}, pollMs = PeerMesh.POLL_MS, policy = 'all' } ) {
+	constructor( { signaling, room, selfId, key = null, media = false, stream = null, iceServers = PeerMesh.ICE_SERVERS, channel = {}, pollMs = PeerMesh.POLL_MS, connectMs = PeerMesh.CONNECT_TIMEOUT_MS, policy = 'all' } ) {
 		super();
-		Object.assign( this, { signaling, room, selfId, key, media, stream, iceServers, channel, pollMs, policy } );
+		Object.assign( this, { signaling, room, selfId, key, media, stream, iceServers, channel, pollMs, connectMs, policy } );
 		this.peers = new Map();
 		this.screen = null; // a shared screen track, sent instead of the camera while set
 		this.stopped = false;
@@ -79,6 +83,11 @@ export class PeerMesh extends EventTarget {
 				return;
 			}
 			const listed = new Set( peers.map( ( peer ) => peer.id ) );
+			for ( const peer of this.peers.values() ) {
+				if ( peer.endedAt <= Date.now() - PeerMesh.RETRY_MS && listed.has( peer.id ) ) {
+					this.peers.delete( peer.id ); // a slow page or a dropped link: try again (re-added just below)
+				}
+			}
 			peers.filter( ( peer ) => ! this.peers.has( peer.id ) ).forEach( ( peer ) => this.#add( peer ) );
 			for ( const signal of signals ) {
 				await this.#receive( signal );
@@ -104,7 +113,7 @@ export class PeerMesh extends EventTarget {
 
 	#add( { id, nick } ) {
 		const pc = new RTCPeerConnection( { iceServers: this.iceServers, iceTransportPolicy: this.policy } );
-		const peer = { id, nick, pc, channel: null, state: 'connecting', stream: null, timer: 0 };
+		const peer = { id, nick, pc, channel: null, state: 'connecting', stream: null, timer: 0, endedAt: Infinity };
 		this.peers.set( id, peer );
 		this.stream?.getTracks().forEach( ( track ) => pc.addTrack( ( track.kind === 'video' && this.screen ) || track, this.stream ) );
 		pc.ontrack = ( event ) => {
@@ -117,12 +126,13 @@ export class PeerMesh extends EventTarget {
 				this.#end( peer, peer.state === 'connected' ? 'left' : 'failed' );
 			}
 		};
-		peer.timer = setTimeout( () => this.#end( peer, 'failed' ), PeerMesh.CONNECT_TIMEOUT_MS );
+		peer.timer = setTimeout( () => this.#end( peer, 'failed' ), this.connectMs );
 		this.#announce( peer );
 		// Of two peers exactly one calls the other: the one with the lower id.
 		if ( this.selfId < id ) {
 			this.#call( peer ).catch( ( error ) => this.#fail( peer, error ) );
 		}
+		return peer;
 	}
 
 	async #call( peer ) {
@@ -150,12 +160,21 @@ export class PeerMesh extends EventTarget {
 	}
 
 	async #receive( { from, data } ) {
-		const peer = this.peers.get( from );
-		if ( ! peer || peer.state !== 'connecting' ) {
+		let peer = this.peers.get( from );
+		if ( ! peer ) {
 			return;
 		}
 		try {
 			const description = this.key ? await ChatCrypto.open( this.key, data ) : JSON.parse( data );
+			if ( description.type === 'offer' && ( this.selfId < from || this.stopped ) ) {
+				return; // the lower id calls: this side never takes an offer from a higher one
+			}
+			if ( description.type === 'offer' && ( peer.state !== 'connecting' || peer.pc.remoteDescription ) ) {
+				peer = this.#renew( peer ); // the caller started over (its side failed or closed): a new connection
+			}
+			if ( peer.state !== 'connecting' ) {
+				return;
+			}
 			await peer.pc.setRemoteDescription( description );
 			if ( description.type === 'offer' ) {
 				await this.#describe( peer );
@@ -163,6 +182,15 @@ export class PeerMesh extends EventTarget {
 		} catch ( error ) {
 			this.#fail( peer, error );
 		}
+	}
+
+	/** Drops a peer's connection without an event and makes a new one, which waits for the caller's offer. */
+	#renew( peer ) {
+		clearTimeout( peer.timer );
+		peer.state = 'left'; // so its closing channel ends nothing
+		peer.pc.close();
+		this.peers.delete( peer.id );
+		return this.#add( peer );
 	}
 
 	#useChannel( peer, channel ) {
@@ -181,13 +209,14 @@ export class PeerMesh extends EventTarget {
 		this.#end( peer, 'failed' );
 	}
 
-	/** Final state of a peer (failed or left). It stays in the map so the same id is never called again. */
+	/** Final state of a peer (failed or left). It stays in the map until RETRY_MS later, so it is not called on every poll. */
 	#end( peer, state ) {
 		if ( peer.state === 'failed' || peer.state === 'left' ) {
 			return;
 		}
 		clearTimeout( peer.timer );
 		peer.state = state;
+		peer.endedAt = Date.now();
 		peer.pc.close();
 		this.#announce( peer );
 	}
