@@ -10,7 +10,7 @@ const pieces = Object.entries( FURNITURE ).flatMap( ( [ room, list ] ) => list.m
 
 test( 'each room has the furniture of the contract', () => {
 	assert.ok( count( 'roulette', 'slotMachine' ) >= 20 );
-	assert.equal( count( 'tombola', 'computerDesk' ), 30 );
+	assert.equal( count( 'tombola', 'computerDesk' ), 45, 'three blocks of 3 × 5' );
 	assert.equal( count( 'tombola', 'tombolaDrum' ), 1 );
 	assert.equal( count( 'tombola', 'numberBoard' ), 1 );
 	assert.equal( count( 'sports', 'tv' ), 8 );
@@ -51,6 +51,17 @@ test( 'every piece stands in its room, apart from the others, and leaves the doo
 	}
 } );
 
+test( 'the tombola room: three blocks of computers with aisles from the door to the drum between them', () => {
+	const desks = FURNITURE.tombola.filter( ( [ kind ] ) => kind === 'computerDesk' );
+	assert.deepEqual( [ ...new Set( desks.map( ( [ , x ] ) => x ) ) ].sort( ( a, b ) => a - b ), [ -13, -10.5, -8, -2.5, 0, 2.5, 8, 10.5, 13 ] );
+	// Each aisle is free all the way from the door's row to the drum.
+	for ( const x of [ -5.25, 5.25 ] ) {
+		for ( let z = -18; z >= -42; z -= 0.5 ) {
+			assert.ok( isFree( x, z, WALKER.radius, FLOOR ), `the aisle at ${ x }, ${ z }` );
+		}
+	}
+} );
+
 test( 'the sports room: its counter faces the door from the card room, its door to the lobby is in its north wall', () => {
 	const fromCards = DOORS.find( ( { between } ) => between.join() === 'cards,sports' );
 	const toLobby = DOORS.find( ( { between } ) => between.join() === 'lobby,sports' );
@@ -64,7 +75,7 @@ test( 'the sports room: its counter faces the door from the card room, its door 
 test( 'one walks round the ring of rooms and back round the furniture', () => {
 	// The way of a visitor: past the tombola's computers into the lobby, down it into sports, on into the card room
 	// and back into the roulette room.
-	const legs = [ [ 0, 13 ], [ 0, -14 ], [ 0, -18 ], [ 0, -40 ], [ 20, -42 ], [ 26, -42 ], [ 34, -36 ], [ 34, -1 ], [ 34, 4 ], [ 34, 24 ], [ 24, 31 ], [ 14, 31 ], [ 0, 31 ], [ 0, 18 ], [ 0, 14 ], [ 0, 0 ] ];
+	const legs = [ [ 0, 13 ], [ 0, -14 ], [ 0, -18 ], [ -5.25, -20 ], [ -5.25, -36 ], [ 0, -40 ], [ 20, -42 ], [ 26, -42 ], [ 34, -36 ], [ 34, -1 ], [ 34, 4 ], [ 34, 24 ], [ 24, 31 ], [ 14, 31 ], [ 0, 31 ], [ 0, 18 ], [ 0, 14 ], [ 0, 0 ] ];
 	const at = [ ...legs[ 0 ] ];
 	for ( const [ x, z ] of legs.slice( 1 ) ) {
 		for ( let step = 0; step < 400 && Math.hypot( x - at[ 0 ], z - at[ 1 ] ) > 0.05; step++ ) {

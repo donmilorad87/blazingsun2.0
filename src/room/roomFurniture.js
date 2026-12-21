@@ -34,9 +34,10 @@ export const FURNITURE = Object.freeze( {
 		...besideDoor( doorOf( 'roulette', 'tombola' ), 1 ), ...besideDoor( doorOf( 'roulette', 'cards' ), -1 ),
 		...corners( -22, 22, -16, 16 ),
 	],
-	// 30 computer desks in two blocks of three columns and five rows facing the board, the drum under the dome.
+	// 45 computer desks in three blocks of three columns and five rows facing the board (the aisles between them lead
+	// from the door to the drum), the drum under the dome.
 	tombola: [
-		...[ -13, -10.5, -8, 8, 10.5, 13 ].flatMap( ( x ) => [ -21, -24, -27, -30, -33 ].map( ( z ) => [ 'computerDesk', x, z, SOUTH ] ) ),
+		...[ -13, -10.5, -8, -2.5, 0, 2.5, 8, 10.5, 13 ].flatMap( ( x ) => [ -21, -24, -27, -30, -33 ].map( ( z ) => [ 'computerDesk', x, z, SOUTH ] ) ),
 		[ 'tombolaDrum', 0, -48.5, SOUTH ],
 		[ 'numberBoard', 0, -56 + WALL.half + FOOTPRINT.numberBoard.z, SOUTH ],
 		[ 'snakePlant', -21.35, -41.3, WEST ], [ 'snakePlant', -21.35, -30.7, WEST ], [ 'topiary', -3.2, -54.5, 0 ], [ 'topiary', 3.2, -54.5, 0 ],
