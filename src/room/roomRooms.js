@@ -7,11 +7,12 @@
 // step and a strip of light along it in the room's own colour. Their shapes differ: ovals over the roulettes, one
 // large dome-like coffer over the tombola's drum, long bands along the sports room's screens, rings over the card tables.
 import { ATLAS, KIND, STRIDE, add, box, empty, made, polygon, shaped, tube } from './roomGeometry.js';
-import { CARD_TABLES, CEILING_DROP, COUNTERS, DOOR, DOORS, ROOMS, WALL, workersOf } from './roomData.js';
+import { CARD_TABLES, CEILING_DROP, COUNTERS, DOOR, DOORS, ROOMS, SEATS, STOOL, TABLE, TABLES, WALL, workersOf } from './roomData.js';
 import { FIGURE_MESHES, poseFigure } from './roomFigure.js';
-import { FURNITURE } from './roomFurniture.js';
+import { FURNITURE, OVERHEAD } from './roomFurniture.js';
 import { PROPS, counter } from './roomProps.js';
-import { ballMesh, gridIndices, lathe } from '../space/shapes3d.js';
+import { bakeFloor, bakeVertices } from './roomShadows.js';
+import { ballMesh, gridIndices, lathe, turned } from '../space/shapes3d.js';
 
 // The large surfaces (the walls' faces, the ceilings' tiers) fill most of a picture: they are painted mahogany, the
 // cheapest material to shade (lamps only, no grain, gleam or mirrored ceiling); the trim, rails, pilasters and steps
@@ -215,15 +216,24 @@ function sconce( mesh, x ) {
 	}
 }
 
+/** Whether x along a wall is within `reach` of one of its doors' openings ([from, to] along it). */
+const nearOpening = ( openings, x, reach ) => openings.some( ( [ from, to ] ) => x > from - reach && x < to + reach );
+const pilastersOf = ( length ) => Math.round( length / 5.5 );
+
+/** Where along a wall (its middle 0) its sconces are: a pilaster with its sconce in every bay's edge but the corners and the doors. */
+function sconcesAlong( length, openings ) {
+	const bay = length / pilastersOf( length );
+	return Array.from( { length: pilastersOf( length ) - 1 }, ( _, index ) => -length / 2 + ( index + 1 ) * bay ).filter( ( x ) => ! nearOpening( openings, x, 0.6 ) );
+}
+
 function wall( length, high, openings ) {
 	const mesh = empty();
 	const half = length / 2;
-	const near = ( x, reach ) => openings.some( ( [ from, to ] ) => x > from - reach && x < to + reach );
+	const near = ( x, reach ) => nearOpening( openings, x, reach );
 	const stops = [ -half, ...openings.flat(), half ];
-	const pilasters = Math.round( length / 5.5 );
+	const pilasters = pilastersOf( length );
 	const bay = length / pilasters;
-	// A pilaster with its sconce in every bay's edge but the corners and the doors.
-	const sconces = Array.from( { length: pilasters - 1 }, ( _, index ) => -half + ( index + 1 ) * bay ).filter( ( x ) => ! near( x, 0.6 ) );
+	const sconces = sconcesAlong( length, openings );
 	for ( let index = 0; index < stops.length; index += 2 ) {
 		const [ from, to ] = [ stops[ index ], stops[ index + 1 ] ];
 		const [ middle, width ] = [ ( from + to ) / 2, ( to - from ) / 2 ];
@@ -273,8 +283,8 @@ function worker( mesh, { figure, x, z, yaw } ) {
 	shape.indices.forEach( ( index ) => mesh.indices.push( first + index ) );
 }
 
-/** The walls of a room: each side turned to face the room and moved there, with its doors' openings. */
-function walls( mesh, room, high ) {
+/** The walls of a room: each side's length, its turn to face the room, where it stands, its doors' openings. */
+function wallSides( room ) {
 	const { minX, maxX, minZ, maxZ } = room;
 	const [ midX, midZ ] = [ ( minX + maxX ) / 2, ( minZ + maxZ ) / 2 ];
 	// [along, at, length, yaw, where its face is, which way along the wall local x runs]
@@ -284,12 +294,19 @@ function walls( mesh, room, high ) {
 		[ 'z', minX, maxZ - minZ, -Math.PI / 2, [ minX + WALL.half, midZ ], -1, midZ ],
 		[ 'z', maxX, maxZ - minZ, Math.PI / 2, [ maxX - WALL.half, midZ ], 1, midZ ],
 	];
-	for ( const [ along, at, length, yaw, [ x, z ], sense, middle ] of sides ) {
+	return sides.map( ( [ along, at, length, yaw, [ x, z ], sense, middle ] ) => {
 		const doors = DOORS.filter( ( door ) => door.along === along && door.at === at && door.between.includes( room.key ) );
 		// The opening in the wall holds the door's frame too (its posts stand in it).
 		const reach = DOOR.width / 2 + DOOR.jamb;
 		const openings = doors.map( ( door ) => sense * ( door.centre - middle ) ).sort( ( a, b ) => a - b ).map( ( centre ) => [ centre - reach, centre + reach ] );
-		placed( mesh, wall( length - 2 * WALL.half, high, openings ), yaw, x, z );
+		return { length: length - 2 * WALL.half, yaw, x, z, openings };
+	} );
+}
+
+/** The walls of a room: each side turned to face the room and moved there, with its doors' openings. */
+function walls( mesh, room, high ) {
+	for ( const { length, yaw, x, z, openings } of wallSides( room ) ) {
+		placed( mesh, wall( length, high, openings ), yaw, x, z );
 	}
 	// A door's frame stands in its wall's plane, drawn by the first of its rooms.
 	for ( const door of DOORS.filter( ( { between } ) => between[ 0 ] === room.key ) ) {
@@ -350,8 +367,88 @@ export function roomMesh( room ) {
 	for ( const [ kind, x, z, yaw ] of FURNITURE[ room.key ] ) {
 		add( mesh, built( kind ), yaw, [ x, 0, z ] );
 	}
+	bakeVertices( mesh.vertices, ROOM_LIGHTS[ room.index ], roomOccluders( room ) );
 	return mesh;
 }
 
 /** Every room's mesh, by ROOMS' order. */
 export const roomMeshes = () => ROOMS.map( roomMesh );
+
+/** The sconces of a room's walls as lights: in front of their shades, weak, throwing no figure's shadow. */
+function sconceLights( room ) {
+	return wallSides( room ).flatMap( ( { length, openings, yaw, x, z } ) => sconcesAlong( length, openings ).map( ( along ) => {
+		const [ lx, ly, lz ] = turned( [ along, SCONCE_Y + 0.08, 0.24 ], yaw );
+		return Object.freeze( { x: lx + x, y: ly, z: lz + z, power: 0.3, casts: false } );
+	} ) );
+}
+
+/**
+ * The lights of every room (by ROOMS' order), where they are drawn: the signs over the roulettes, the chandeliers of
+ * the card room, the coves of every coffer (the strips of light along its steps, as one light in its middle) and the
+ * sconces. The people's shadows are thrown by the signs and the chandeliers, or by the coves where a room has neither.
+ * The shader's four lamps (ROOM_LAMPS) stay what lights the surfaces; these are what throws the shadows.
+ */
+export const ROOM_LIGHTS = Object.freeze( ROOMS.map( ( room ) => {
+	const lamp = ( x, y, z ) => Object.freeze( { x, y, z, power: 1, casts: true } );
+	const lamps = [
+		...( room.index === 0 ? TABLES.map( ( { x, z } ) => lamp( x, TABLE.signY, z ) ) : [] ),
+		...( room.key === 'cards' ? CARD_TABLES.map( ( { x, z } ) => lamp( x, room.height - 1.9, z ) ) : [] ),
+	];
+	const coves = CEILINGS[ room.index ].map( ( { centre: [ x, z ] } ) => Object.freeze( { x, y: room.height - CEILING_DROP, z, power: 0.7, casts: lamps.length === 0 } ) );
+	return Object.freeze( [ ...lamps, ...coves, ...sconceLights( room ) ] );
+} ) );
+
+// How much light passes through a plant's leaves (its pot stops all of it); everything else is solid.
+const LEAVES = Object.freeze( { pottedPalm: 0.35, monstera: 0.45, snakePlant: 0.6, topiary: 0.75 } );
+const POT_TOP = 0.45; // a plant's pot ends about here
+
+/** The box round a mesh's vertices that `keep` (by its height) keeps, turned by `yaw` and moved to x, z. */
+function boundsOf( { vertices }, yaw, x, z, keep = () => true ) {
+	const [ min, max ] = [ [ Infinity, Infinity, Infinity ], [ -Infinity, -Infinity, -Infinity ] ];
+	for ( let index = 0; index < vertices.length; index += STRIDE ) {
+		if ( keep( vertices[ index + 1 ] ) ) {
+			const point = turned( [ vertices[ index ], vertices[ index + 1 ], vertices[ index + 2 ] ], yaw );
+			for ( let axis = 0; axis < 3; axis++ ) {
+				min[ axis ] = Math.min( min[ axis ], point[ axis ] );
+				max[ axis ] = Math.max( max[ axis ], point[ axis ] );
+			}
+		}
+	}
+	return { min: [ min[ 0 ] + x, min[ 1 ], min[ 2 ] + z ], max: [ max[ 0 ] + x, max[ 1 ], max[ 2 ] + z ] };
+}
+
+/** A piece of furniture as boxes: one round it, or a plant's pot and its leaves. */
+function furnitureOccluders( [ kind, x, z, yaw ] ) {
+	const mesh = built( kind );
+	if ( LEAVES[ kind ] === undefined ) {
+		return [ { ...boundsOf( mesh, yaw, x, z ), opacity: 1 } ];
+	}
+	return [ { ...boundsOf( mesh, yaw, x, z, ( y ) => y <= POT_TOP ), opacity: 0.9 }, { ...boundsOf( mesh, yaw, x, z, ( y ) => y > POT_TOP ), opacity: LEAVES[ kind ] } ];
+}
+
+/**
+ * What casts a static shadow in a room (roomShadows.js): the roulettes and their stools as cylinders, the counters,
+ * their workers and the furniture on the floor as boxes. The walls cast none: a room is a rectangle lit from inside.
+ *
+ * @param {Object} room one of ROOMS
+ * @return {Object[]}
+ */
+export function roomOccluders( room ) {
+	const tables = room.index === 0 ? [
+		...TABLES.map( ( { x, z } ) => ( { x, z, radius: TABLE.rimApothem, low: 0, high: TABLE.rimY + 0.1, opacity: 1 } ) ),
+		...SEATS.map( ( { x, z } ) => ( { x, z, radius: STOOL.radius, low: 0.05, high: STOOL.seatY, opacity: 0.6 } ) ),
+	] : [];
+	const counters = COUNTERS.filter( ( spec ) => spec.room === room.key ).flatMap( ( spec ) => [
+		{ ...boundsOf( counter( spec.length ), spec.yaw, spec.x, spec.z ), opacity: 1 },
+		...workersOf( spec ).map( ( { x, z } ) => ( { x, z, radius: 0.22, low: 0, high: 1.75, opacity: 1 } ) ),
+	] );
+	const furniture = FURNITURE[ room.key ].filter( ( [ kind ] ) => ! OVERHEAD.has( kind ) ).flatMap( furnitureOccluders );
+	return [ ...tables, ...counters, ...furniture ];
+}
+
+/**
+ * A room's floor baked: how bright each texel of it is in the shadows of its occluders from its lights (roomShadows.js).
+ *
+ * @param {Object} room one of ROOMS
+ */
+export const roomFloor = ( room ) => bakeFloor( room, ROOM_LIGHTS[ room.index ], roomOccluders( room ) );

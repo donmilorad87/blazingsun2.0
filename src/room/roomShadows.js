@@ -18,13 +18,25 @@ const BLUR = 2; // texels: the soft edge of a shadow on the floor (a light is no
 const RAYS_PER_VERTEX = 4; // a corner is tested against its strongest lights only; the weak rest count as lit
 const LIFT = 0.02; // a ray leaves a surface this far off it
 const EDGE = 1e-9;
+const FAINT = 0.08; // a light is baked only where it gives at least this part of its power: the bake stays bounded
 
-/** How much a light gives a point with this normal (both sides lit, as the shader lights them). */
-function weightOf( light, x, y, z, normal ) {
-	const [ dx, dy, dz ] = [ light.x - x, light.y - y, light.z - z ];
+/** How far a light is baked (where FAINT of its power is left), squared. */
+const reachOf = ( light ) => ( 1 / FAINT - 1 ) / FALLOFF * Math.min( 1, light.power );
+
+/**
+ * How much a light gives a point with this normal (both sides lit, as the shader lights them), tapered to nothing at
+ * the light's reach, so that leaving a light out beyond it leaves no edge.
+ */
+function weightOf( light, x, y, z, normal, reach = reachOf( light ) ) {
+	const dx = light.x - x;
+	const dy = light.y - y;
+	const dz = light.z - z;
 	const apart = dx * dx + dy * dy + dz * dz;
+	if ( apart >= reach ) {
+		return 0;
+	}
 	const facing = Math.abs( normal[ 0 ] * dx + normal[ 1 ] * dy + normal[ 2 ] * dz ) / Math.sqrt( apart || 1 );
-	return light.power * facing / ( 1 + apart * FALLOFF );
+	return light.power * facing / ( 1 + apart * FALLOFF ) * ( 1 - apart / reach );
 }
 
 /** Whether a point is inside an occluder. */
@@ -48,6 +60,7 @@ function slab( range, start, change, low, high ) {
 }
 
 const RANGE = [ 0, 1 ]; // reused: the rays are many
+const UP = Object.freeze( [ 0, 1, 0 ] ); // the floor's normal
 
 /** Whether the segment from → to passes through an occluder. */
 function hits( occluder, from, to ) {
@@ -75,6 +88,37 @@ function hits( occluder, from, to ) {
 	return RANGE[ 0 ] <= RANGE[ 1 ] && slab( RANGE, from[ 1 ], dy, occluder.low, occluder.high );
 }
 
+/** The boxes round the occluders, six numbers each (low x, high x, low y, high y, low z, high z): for the quick test. */
+function boundsOfAll( occluders ) {
+	const bounds = new Float64Array( occluders.length * 6 );
+	occluders.forEach( ( occluder, index ) => {
+		const [ min, max ] = cornersOf( occluder );
+		bounds.set( [ min[ 0 ], max[ 0 ], min[ 1 ], max[ 1 ], min[ 2 ], max[ 2 ] ], index * 6 );
+	} );
+	return bounds;
+}
+
+/** transmitted(), with the occluders' boxes at hand: an occluder whose box the segment's box misses is passed over at once. */
+function through( occluders, bounds, from, to, list = null ) {
+	const [ lowX, highX ] = from[ 0 ] < to[ 0 ] ? [ from[ 0 ], to[ 0 ] ] : [ to[ 0 ], from[ 0 ] ];
+	const [ lowY, highY ] = from[ 1 ] < to[ 1 ] ? [ from[ 1 ], to[ 1 ] ] : [ to[ 1 ], from[ 1 ] ];
+	const [ lowZ, highZ ] = from[ 2 ] < to[ 2 ] ? [ from[ 2 ], to[ 2 ] ] : [ to[ 2 ], from[ 2 ] ];
+	let passed = 1;
+	const count = list ? list.length : occluders.length;
+	for ( let place = 0; place < count && passed > 0; place++ ) {
+		const index = list ? list[ place ] : place;
+		const at = index * 6;
+		if ( highX < bounds[ at ] || lowX > bounds[ at + 1 ] || highY < bounds[ at + 2 ] || lowY > bounds[ at + 3 ] || highZ < bounds[ at + 4 ] || lowZ > bounds[ at + 5 ] ) {
+			continue;
+		}
+		const occluder = occluders[ index ];
+		if ( ! inside( occluder, from ) && hits( occluder, from, to ) ) {
+			passed *= 1 - occluder.opacity;
+		}
+	}
+	return passed;
+}
+
 /**
  * How much of the light from `from` reaches `to` past the occluders: 1 clear, 0 stopped. An occluder the ray starts
  * in is passed over (a surface of a prop lies inside the prop's box).
@@ -84,16 +128,7 @@ function hits( occluder, from, to ) {
  * @param {number[]} to [x, y, z]
  * @return {number}
  */
-export function transmitted( occluders, from, to ) {
-	let through = 1;
-	for ( let index = 0; index < occluders.length && through > 0; index++ ) {
-		const occluder = occluders[ index ];
-		if ( ! inside( occluder, from ) && hits( occluder, from, to ) ) {
-			through *= 1 - occluder.opacity;
-		}
-	}
-	return through;
-}
+export const transmitted = ( occluders, from, to ) => through( occluders, boundsOfAll( occluders ), from, to );
 
 /** An occluder's corners (a cylinder's as its box's), for the floor its shadow can reach. */
 function cornersOf( occluder ) {
@@ -136,17 +171,19 @@ function spanOf( { room, columns, rows }, lowX, highX, lowZ, highZ, more ) {
 function castFloor( grid, seen, light, occluders ) {
 	const from = [ 0, 0.01, 0 ];
 	const to = [ light.x, light.y, light.z ];
-	const single = [ null ];
+	const reach = Math.sqrt( reachOf( light ) );
+	const [ nearColumn, farColumn, nearRow, farRow ] = spanOf( grid, light.x - reach, light.x + reach, light.z - reach, light.z + reach, 0 );
 	for ( const occluder of occluders ) {
-		const [ firstColumn, lastColumn, firstRow, lastRow ] = shadowSpan( grid, light, occluder );
-		single[ 0 ] = occluder;
+		const span = shadowSpan( grid, light, occluder );
+		const [ firstColumn, lastColumn, firstRow, lastRow ] = [ Math.max( span[ 0 ], nearColumn ), Math.min( span[ 1 ], farColumn ), Math.max( span[ 2 ], nearRow ), Math.min( span[ 3 ], farRow ) ];
 		for ( let row = firstRow; row <= lastRow; row++ ) {
 			for ( let column = firstColumn; column <= lastColumn; column++ ) {
 				from[ 0 ] = grid.room.minX + ( column + 0.5 ) * FLOOR_CELL;
 				from[ 2 ] = grid.room.minZ + ( row + 0.5 ) * FLOOR_CELL;
 				// The floor under a thing standing on it is in its shadow (the ray would start inside it).
-				const under = inside( occluder, from );
-				seen[ row * grid.columns + column ] *= under ? 1 - occluder.opacity : transmitted( single, from, to );
+				if ( inside( occluder, from ) || hits( occluder, from, to ) ) {
+					seen[ row * grid.columns + column ] *= 1 - occluder.opacity;
+				}
 			}
 		}
 	}
@@ -213,23 +250,34 @@ export function bakeFloor( room, lights, occluders ) {
 	const grid = { room, columns: Math.ceil( ( room.maxX - room.minX ) / FLOOR_CELL - EDGE ), rows: Math.ceil( ( room.maxZ - room.minZ ) / FLOOR_CELL - EDGE ) };
 	const size = grid.columns * grid.rows;
 	const [ full, direct, seen ] = [ new Float32Array( size ), new Float32Array( size ), new Float32Array( size ) ];
-	const up = [ 0, 1, 0 ];
 	for ( const light of lights ) {
-		seen.fill( 1 );
+		const reachSquared = reachOf( light );
+		const reach = Math.sqrt( reachSquared );
+		const [ firstColumn, lastColumn, firstRow, lastRow ] = spanOf( grid, light.x - reach, light.x + reach, light.z - reach, light.z + reach, 0 );
+		for ( let row = firstRow; row <= lastRow; row++ ) {
+			seen.fill( 1, row * grid.columns + firstColumn, row * grid.columns + lastColumn + 1 );
+		}
 		castFloor( grid, seen, light, occluders );
-		for ( let texel = 0; texel < size; texel++ ) {
-			const weight = weightOf( light, room.minX + ( texel % grid.columns + 0.5 ) * FLOOR_CELL, 0, room.minZ + ( Math.floor( texel / grid.columns ) + 0.5 ) * FLOOR_CELL, up );
-			full[ texel ] += weight;
-			direct[ texel ] += weight * seen[ texel ];
+		for ( let row = firstRow; row <= lastRow; row++ ) {
+			for ( let column = firstColumn; column <= lastColumn; column++ ) {
+				const texel = row * grid.columns + column;
+				const weight = weightOf( light, room.minX + ( column + 0.5 ) * FLOOR_CELL, 0, room.minZ + ( row + 0.5 ) * FLOOR_CELL, UP, reachSquared );
+				full[ texel ] += weight;
+				direct[ texel ] += weight * seen[ texel ];
+			}
 		}
 	}
 	const value = new Float32Array( size );
+	const data = new Uint8ClampedArray( size ); // rounds and keeps within 0..255 as it is written
 	for ( let texel = 0; texel < size; texel++ ) {
 		value[ texel ] = full[ texel ] > 0 ? 1 - ( 1 - AMBIENT ) * ( 1 - direct[ texel ] / full[ texel ] ) : 1;
 	}
 	occludeFloor( grid, value, occluders );
 	blur( grid, value );
-	return { columns: grid.columns, rows: grid.rows, data: Uint8Array.from( value, ( texel ) => Math.round( Math.max( 0, Math.min( 1, texel ) ) * 255 ) ) };
+	for ( let texel = 0; texel < size; texel++ ) {
+		data[ texel ] = value[ texel ] * 255;
+	}
+	return { columns: grid.columns, rows: grid.rows, data: new Uint8Array( data.buffer ) };
 }
 
 const STRONGEST = new Float32Array( RAYS_PER_VERTEX * 2 ); // a vertex's strongest lights: index, weight
@@ -246,24 +294,35 @@ function rank( index, weight ) {
 	}
 }
 
+const NORMAL = [ 0, 0, 0 ]; // reused while baking: a vertex's normal, a ray's ends
+const FROM = [ 0, 0, 0 ];
+const TO = [ 0, 0, 0 ];
+
 /** The part of its lights' light that reaches one vertex (1: all of it). */
-function litPart( vertices, at, lights, occluders ) {
+function litPart( vertices, at, lights, { occluders, bounds, reaches, near } ) {
 	const [ x, y, z ] = [ vertices[ at ], vertices[ at + 1 ], vertices[ at + 2 ] ];
-	const normal = [ vertices[ at + 3 ], vertices[ at + 4 ], vertices[ at + 5 ] ];
+	const normal = NORMAL;
+	normal[ 0 ] = vertices[ at + 3 ];
+	normal[ 1 ] = vertices[ at + 4 ];
+	normal[ 2 ] = vertices[ at + 5 ];
 	STRONGEST.fill( 0 );
 	let full = 0;
 	for ( let index = 0; index < lights.length; index++ ) {
-		const weight = weightOf( lights[ index ], x, y, z, normal );
+		const weight = weightOf( lights[ index ], x, y, z, normal, reaches[ index ] );
 		full += weight;
 		rank( index, weight );
 	}
 	let lost = 0;
 	for ( let place = 0; place < RAYS_PER_VERTEX && STRONGEST[ place * 2 + 1 ] > 0; place++ ) {
 		const light = lights[ STRONGEST[ place * 2 ] ];
+		const list = near[ STRONGEST[ place * 2 ] ];
 		// Off the surface on the light's side (its normal may face either way).
 		const side = Math.sign( normal[ 0 ] * ( light.x - x ) + normal[ 1 ] * ( light.y - y ) + normal[ 2 ] * ( light.z - z ) ) || 1;
-		const from = [ x + normal[ 0 ] * LIFT * side, y + normal[ 1 ] * LIFT * side, z + normal[ 2 ] * LIFT * side ];
-		lost += STRONGEST[ place * 2 + 1 ] * ( 1 - transmitted( occluders, from, [ light.x, light.y, light.z ] ) );
+		FROM[ 0 ] = x + normal[ 0 ] * LIFT * side;
+		FROM[ 1 ] = y + normal[ 1 ] * LIFT * side;
+		FROM[ 2 ] = z + normal[ 2 ] * LIFT * side;
+		[ TO[ 0 ], TO[ 1 ], TO[ 2 ] ] = [ light.x, light.y, light.z ];
+		lost += STRONGEST[ place * 2 + 1 ] * ( 1 - through( occluders, bounds, FROM, TO, list ) );
 	}
 	return full > 0 ? 1 - lost / full : 1;
 }
@@ -282,13 +341,22 @@ export function bakeVertices( vertices, lights, occluders ) {
 		throw new RangeError( 'the vertices to bake are not whole' );
 	}
 	const top = occluders.reduce( ( highest, occluder ) => Math.max( highest, cornersOf( occluder )[ 1 ][ 1 ] ), 0 );
+	const bounds = boundsOfAll( occluders );
+	// Each light's reach, and the occluders within it: a ray to a light is tested against those only.
+	const reaches = lights.map( reachOf );
+	const near = lights.map( ( light, index ) => Int32Array.from( occluders.keys() ).filter( ( occluder ) => {
+		const at = occluder * 6;
+		const reach = Math.sqrt( reaches[ index ] );
+		return bounds[ at ] < light.x + reach && bounds[ at + 1 ] > light.x - reach && bounds[ at + 4 ] < light.z + reach && bounds[ at + 5 ] > light.z - reach;
+	} ) );
+	const scene = { occluders, bounds, reaches, near };
 	let darkened = 0;
 	for ( let at = 0; at < vertices.length; at += STRIDE ) {
 		const kind = vertices[ at + 11 ];
 		if ( kind === KIND.light || kind === KIND.glass || kind === KIND.carpet || vertices[ at + 1 ] > top ) {
 			continue;
 		}
-		const lit = litPart( vertices, at, lights, occluders );
+		const lit = litPart( vertices, at, lights, scene );
 		if ( lit < 1 ) {
 			const shade = 1 - ( 1 - AMBIENT_VERTEX ) * ( 1 - lit );
 			vertices[ at + 8 ] *= shade;

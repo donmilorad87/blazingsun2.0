@@ -117,3 +117,49 @@ test( 'a light\'s matrix looks straight down: a point and its shadow on the floo
 	}
 	assert.ok( project( [ 2, 4, -1 ] )[ 3 ] < 0, 'above the lamp: behind it' );
 } );
+
+test( 'every room has real lights where its lamps are drawn, and the ones that throw the people\'s shadows', async () => {
+	const { ROOM_LIGHTS } = await import( '../../src/room/roomRooms.js' );
+	const { CARD_TABLES, CEILING_DROP, ROOMS, TABLE, TABLES } = await import( '../../src/room/roomData.js' );
+	assert.equal( ROOM_LIGHTS.length, ROOMS.length );
+	ROOMS.forEach( ( room, index ) => {
+		const lights = ROOM_LIGHTS[ index ];
+		for ( const { x, y, z, power } of lights ) {
+			assert.ok( x > room.minX && x < room.maxX && z > room.minZ && z < room.maxZ && y > 2 && y < room.height && power > 0, `${ room.key }: ${ x }, ${ y }, ${ z }` );
+		}
+		assert.ok( lights.filter( ( { casts } ) => casts ).length >= 3, `${ room.key }: lights that cast` );
+		// The sconces on the walls: weak, close to a wall, and none throws a figure's shadow.
+		const sconces = lights.filter( ( { casts, power } ) => ! casts && power < 0.5 );
+		assert.ok( sconces.length >= 6, `${ room.key }: sconces` );
+		for ( const { x, z } of sconces ) {
+			assert.ok( Math.min( x - room.minX, room.maxX - x, z - room.minZ, room.maxZ - z ) < 0.5 );
+		}
+	} );
+	const casting = ( key ) => ROOM_LIGHTS[ ROOMS.findIndex( ( room ) => room.key === key ) ].filter( ( { casts } ) => casts );
+	assert.deepEqual( casting( 'roulette' ).map( ( { x, y, z } ) => [ x, y, z ] ), TABLES.map( ( { x, z } ) => [ x, TABLE.signY, z ] ), 'the signs over the tables' );
+	assert.deepEqual( casting( 'cards' ).map( ( { x, z } ) => [ x, z ] ), CARD_TABLES.map( ( { x, z } ) => [ x, z ] ), 'the chandeliers' );
+	assert.ok( casting( 'tombola' ).every( ( { y } ) => y === ROOMS[ 1 ].height - CEILING_DROP ), 'the coves of the ceiling' );
+} );
+
+test( 'what stands in a room casts: the roulettes and their stools, the counters and their workers, the furniture', async () => {
+	const { roomOccluders, roomFloor } = await import( '../../src/room/roomRooms.js' );
+	const { ROOMS, SEATS, TABLES } = await import( '../../src/room/roomData.js' );
+	const { FURNITURE } = await import( '../../src/room/roomFurniture.js' );
+	for ( const room of ROOMS ) {
+		const occluders = roomOccluders( room );
+		assert.ok( occluders.length >= FURNITURE[ room.key ].length - 8, `${ room.key }: ${ occluders.length }` );
+		for ( const occluder of occluders ) {
+			const [ x, z ] = occluder.radius === undefined ? [ ( occluder.min[ 0 ] + occluder.max[ 0 ] ) / 2, ( occluder.min[ 2 ] + occluder.max[ 2 ] ) / 2 ] : [ occluder.x, occluder.z ];
+			assert.ok( x > room.minX && x < room.maxX && z > room.minZ && z < room.maxZ, `${ room.key }: an occluder at ${ x }, ${ z }` );
+			assert.ok( occluder.opacity > 0 && occluder.opacity <= 1 );
+		}
+	}
+	const hall = roomOccluders( ROOMS[ 0 ] );
+	for ( const { x, z } of [ ...TABLES, ...SEATS ] ) {
+		assert.ok( hall.some( ( occluder ) => occluder.x === x && occluder.z === z ), `a cylinder at ${ x }, ${ z }` );
+	}
+	// The floor right beside a roulette is in its shadow, the aisle between the four tables is not.
+	const floor = roomFloor( ROOMS[ 0 ] );
+	const at = ( x, z ) => floor.data[ Math.floor( ( z - ROOMS[ 0 ].minZ ) / FLOOR_CELL ) * floor.columns + Math.floor( ( x - ROOMS[ 0 ].minX ) / FLOOR_CELL ) ] / 255;
+	assert.ok( at( TABLES[ 0 ].x + 1.65, TABLES[ 0 ].z + 0.6 ) < at( 0, 0 ) - 0.2 );
+} );

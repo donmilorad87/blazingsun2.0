@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Added
+- Roulette Room: shadows that follow the lights. Every room has real light sources (the signs over the roulettes, the card room's chandeliers, the coves of the ceilings and the wall sconces), and the slot machines, tables, stools, counters, desks and plants cast soft shadows from all of them onto the floor and onto each other, with darker floor close round their feet. The players' and visitors' figures cast real shadows on the floor from the strongest lights near the camera, which turn and stretch as they walk past a lamp; on slow graphics the shadows get simpler, and at the lowest step only the soft shadow at their feet stays.
 
 ## [1.2.28] - 2026-12-21
 ### Added

@@ -8,7 +8,8 @@
 // its strip of the atlas of pictures.
 import { ATLAS, KIND, STRIDE, byMaterial, domeMesh, tableMesh } from './roomGeometry.js';
 import { HALL, ROOMS, TABLE, TABLES, roomIndexAt } from './roomData.js';
-import { ROOM_LAMPS, roomMeshes } from './roomRooms.js';
+import { ROOM_LAMPS, ROOM_LIGHTS, roomFloor, roomMeshes } from './roomRooms.js';
+import { castingLights, lightMatrix } from './roomShadows.js';
 import { GpuTimer } from './roomGpuTimer.js';
 import { CHIP, CHIP_INDICES, CHIP_VERTICES, chipIndices } from './roomChips.js';
 import { FIGURE_INDICES, FIGURE_MESHES, FIGURE_VERTICES } from './roomFigure.js';
@@ -19,8 +20,8 @@ const CROWD = MAX_PEOPLE + 1; // the others and oneself
 const number = ( value ) => value.toFixed( 4 ); // a number as GLSL wants it (never "6" for a float)
 
 // What a material's program works out: the lamps' light on it (LAMPS), their gleam (SHINE),
-// the lit ceiling mirrored in it (ABOVE), more of all that at a flat angle (FRESNEL), the floor's shade under
-// the tables (SHADE), its picture from the atlas (PICTURE).
+// the lit ceiling mirrored in it (ABOVE), more of all that at a flat angle (FRESNEL), the floor's shadows: baked
+// from the room's lights and thrown by the people (SHADE), its picture from the atlas (PICTURE).
 const NEEDS = Object.freeze( {
 	[ KIND.paint ]: [ 'LAMPS' ],
 	[ KIND.wood ]: [ 'LAMPS', 'SHINE', 'ABOVE', 'FRESNEL' ],
@@ -36,10 +37,16 @@ const NEEDS = Object.freeze( {
 // hall's large and far surfaces last (its walls and ceiling are paint, its floor the carpet). The glass comes after.
 const OPAQUE = Object.freeze( [ KIND.picture, KIND.screen, KIND.leather, KIND.brass, KIND.wood, KIND.paint, KIND.light, KIND.carpet ] );
 const ATTRIBUTES = Object.freeze( [ [ 'aPosition', 3, 0 ], [ 'aNormal', 3, 3 ], [ 'aUv', 2, 6 ], [ 'aPaint', 4, 8 ] ] ); // name, size, offset
-const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uTables', 'uAtlas', 'uFeet', 'uFeetCount', 'uHidden', 'uLamps', 'uStyle', 'uRoomBox' ] );
+const UNIFORMS = Object.freeze( [ 'uViewProjection', 'uPlace', 'uTurn', 'uUvShift', 'uEye', 'uAtlas', 'uFeet', 'uFeetCount', 'uHidden', 'uLamps', 'uStyle', 'uRoomBox', 'uFloor', 'uShadow', 'uCasters', 'uShadowRoom', 'uShadowTexel', 'uTaps', 'uBlob' ] );
 const LAMPS = ROOM_LAMPS[ 0 ].length / 2; // lamps lighting a room
 const KIND_NAMES = Object.fromEntries( Object.entries( KIND ).map( ( [ name, kind ] ) => [ kind, name ] ) ); // for the meter
 const CEILING_GRID = 6; // the brass and the lacquer mirror a lit ceiling of this grid (a hint of its lights, not a picture)
+// The people's shadows on the floor, from the strongest lights near the eye (roomShadows.js castingLights): each light
+// draws them into a channel of one map (red the first, green the second) looking down, over this far round it.
+// QUALITY by step (setShadows: the pace's step down takes the map's size, the second light and the soft edge first):
+// [map size, lights, taps of the soft edge]; the last step has no map: the soft blob at everybody's feet alone.
+const SHADOW_REACH = 10; // metres
+const QUALITY = Object.freeze( [ [ 1024, 2, 4 ], [ 512, 1, 1 ], [ 0, 0, 0 ] ] );
 
 const VERTEX_SHADER = `
 invariant gl_Position; // the depth pass and the materials' passes put every corner on the same depth
@@ -75,7 +82,6 @@ precision mediump float;
 ${ NEEDS[ kind ].map( ( need ) => `#define ${ need }` ).join( '\n' ) }
 uniform sampler2D uAtlas;
 uniform vec3 uEye;
-uniform vec2 uTables[${ TABLES.length }]; // the tables' axes on the floor (x, z)
 uniform vec2 uLamps[${ LAMPS }]; // the lamps of the room being drawn, on the floor's plan (x, z)
 uniform vec4 uRoomBox; // its floor: min x, min z, max x, max z
 uniform float uStyle; // its carpet: the room's index
@@ -85,6 +91,29 @@ uniform vec3 uHidden; // a terminal whose picture is not shown (where on the flo
 #ifdef SHADE
 uniform vec2 uFeet[${ CROWD }]; // where the people stand on the floor (x, z)
 uniform float uFeetCount; // how many of them there are
+uniform float uBlob; // how dark the soft shadow at their feet is (darker where no map throws theirs)
+uniform sampler2D uFloor; // the room's floor baked in the shadows of what stands on it (roomShadows.js bakeFloor)
+uniform sampler2D uShadow; // the people seen from the casting lights (red: the first, green: the second)
+uniform vec4 uCasters[2]; // each light's x, z on the floor, 1 / how far its map reaches, how much its shadow shows
+uniform vec4 uShadowRoom; // the floor they fall on (the eye's room): min x, min z, max x, max z
+uniform float uShadowTexel; // a texel of the map in its uv; 0: no map
+uniform float uTaps; // 4: a soft edge, 1: the map's own
+// How much a light's map (caster: uCasters' of it, green: its channel) is covered at a point of the floor: the
+// people between it and the light.
+float covered(vec4 caster, float green, vec2 at) {
+	vec2 uv = 0.5 + 0.5 * (at - caster.xy) * caster.z;
+	vec2 off = abs(uv - 0.5) * 2.0;
+	float shows = caster.w * (1.0 - smoothstep(0.85, 1.0, max(off.x, off.y)));
+	if (shows <= 0.0) {
+		return 0.0;
+	}
+	vec4 seen = texture2D(uShadow, uv);
+	if (uTaps > 1.5) {
+		float spread = uShadowTexel * 1.5;
+		seen = 0.25 * (texture2D(uShadow, uv + vec2(-spread, -spread)) + texture2D(uShadow, uv + vec2(spread, -spread)) + texture2D(uShadow, uv + vec2(-spread, spread)) + texture2D(uShadow, uv + vec2(spread, spread)));
+	}
+	return shows * mix(seen.r, seen.g, green);
+}
 #endif
 varying vec3 vPosition;
 varying vec3 vNormal;
@@ -222,16 +251,18 @@ void main() {
 	}
 #endif
 #ifdef SHADE
-	// The floor is darker under a table and its stools.
-	for (int table = 0; table < ${ TABLES.length }; table++) {
-		shade *= mix(0.4, 1.0, smoothstep(1.2, 2.9, distance(vPosition.xz, uTables[table])));
+	// The shadows of what stands still, from every light of the room, baked into the floor's map.
+	shade = texture2D(uFloor, (vPosition.xz - uRoomBox.xy) / (uRoomBox.zw - uRoomBox.xy)).r;
+	// The people's shadows from the casting lights, on the floor of the eye's room.
+	if (uShadowTexel > 0.0 && all(greaterThanEqual(vPosition.xz, uShadowRoom.xy)) && all(lessThanEqual(vPosition.xz, uShadowRoom.zw))) {
+		shade *= (1.0 - 0.55 * covered(uCasters[0], 0.0, vPosition.xz)) * (1.0 - 0.55 * covered(uCasters[1], 1.0, vPosition.xz));
 	}
-	// The light comes from the ceiling: everybody has a soft shadow at their feet, and so stands on the carpet.
+	// And a soft one at everybody's feet: where they stand on the carpet.
 	for (int person = 0; person < ${ CROWD }; person++) {
 		if (float(person) >= uFeetCount) {
 			break;
 		}
-		shade *= mix(0.3, 1.0, smoothstep(0.08, 0.62, distance(vPosition.xz, uFeet[person])));
+		shade *= mix(uBlob, 1.0, smoothstep(0.08, 0.62, distance(vPosition.xz, uFeet[person])));
 	}
 #endif
 	vec3 light = vec3(0.27, 0.23, 0.21) + vec3(1.0, 0.9, 0.74) * lamps * 1.55 + vec3(0.85, 0.8, 0.76) * (0.5 + 0.5 * normal.y) * 0.6;
@@ -329,6 +360,10 @@ export class RoomRenderer {
 		this.off = new Set(); // what is left out of every picture (switchOff): the meter's ?off=, to find what costs
 		ATTRIBUTES.forEach( ( _, location ) => gl.enableVertexAttribArray( location ) );
 		this.atlas = this.#texture( atlas );
+		// Each room's floor in the shadows of what stands in it, baked once (roomShadows.js); the people's shadow map.
+		this.floors = ROOMS.map( ( room ) => this.#floorTexture( roomFloor( room ) ) );
+		this.shadow = { texture: gl.createTexture(), buffer: gl.createFramebuffer(), size: 0, quality: 0, matrix: new Float32Array( 16 ), casters: new Float32Array( 8 ), lights: [ -1, 0, -1, 0 ], room: new Float32Array( 4 ), drawn: false };
+		this.setShadows( 0 );
 		gl.enable( gl.DEPTH_TEST );
 		gl.blendFunc( gl.ONE, gl.ONE_MINUS_SRC_ALPHA ); // the glass, drawn last, comes with its colour already faded
 		gl.clearColor( 0.05, 0.03, 0.03, 1 );
@@ -336,14 +371,14 @@ export class RoomRenderer {
 
 	/**
 	 * Leaves parts out of every picture, to measure what they cost: materials by their name in KIND (glass, light,
-	 * wood…) and `depth` (the depth pass). Unknown names are passed over.
+	 * wood…), `depth` (the depth pass) and `shadows` (the people's shadow map). Unknown names are passed over.
 	 *
 	 * @param {string[]} names
 	 * @return {string[]} the names it took
 	 */
 	switchOff( names ) {
-		const taken = names.filter( ( name ) => name === 'depth' || Object.hasOwn( KIND, name ) );
-		taken.forEach( ( name ) => this.off.add( name === 'depth' ? name : KIND[ name ] ) );
+		const taken = names.filter( ( name ) => name === 'depth' || name === 'shadows' || Object.hasOwn( KIND, name ) );
+		taken.forEach( ( name ) => this.off.add( Object.hasOwn( KIND, name ) ? KIND[ name ] : name ) );
 		return taken;
 	}
 
@@ -371,9 +406,12 @@ export class RoomRenderer {
 		this.draws = 0;
 		this.feetCount = Math.min( people, CROWD );
 		this.#people( this.feetCount );
+		const { timer } = this; // the card's time of each part, for the meter (?fps), where it can be read
+		timer?.begin( 'shadows' );
+		this.#shadows( here, eye );
+		timer?.end();
 		// The depth of everything opaque first, with no colour: then each pixel is shaded once, by what is seen there
 		// (the rooms are filled with large surfaces that hide each other: ceilings in tiers, walls, the room behind a door).
-		const { timer } = this; // the card's time of each part, for the meter (?fps), where it can be read
 		if ( ! this.software && ! this.off.has( 'depth' ) ) {
 			timer?.begin( 'depth' );
 			gl.colorMask( false, false, false, false );
@@ -406,6 +444,36 @@ export class RoomRenderer {
 		gl.depthMask( true );
 		gl.disable( gl.BLEND );
 		timer?.finish();
+	}
+
+	/**
+	 * How the people's shadows are drawn (QUALITY): 0 the finest, the last step none (the blob at their feet alone).
+	 * The pace's step down sets it (RoomApp), the map's size and the second light going first.
+	 *
+	 * @param {number} step
+	 */
+	setShadows( step ) {
+		const { gl, shadow } = this;
+		shadow.quality = Math.max( 0, Math.min( QUALITY.length - 1, Math.round( step ) || 0 ) );
+		const [ size ] = QUALITY[ shadow.quality ];
+		if ( size === 0 || size === shadow.size ) {
+			return;
+		}
+		shadow.size = size;
+		gl.bindTexture( gl.TEXTURE_2D, shadow.texture );
+		gl.texImage2D( gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE );
+		gl.bindFramebuffer( gl.FRAMEBUFFER, shadow.buffer );
+		gl.framebufferTexture2D( gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadow.texture, 0 );
+		if ( gl.checkFramebufferStatus( gl.FRAMEBUFFER ) !== gl.FRAMEBUFFER_COMPLETE ) {
+			console.warn( '[Roulette room] no map for the people\'s shadows here: their blobs alone' );
+			shadow.quality = QUALITY.length - 1;
+		}
+		gl.bindFramebuffer( gl.FRAMEBUFFER, null );
+		gl.bindTexture( gl.TEXTURE_2D, this.atlas );
 	}
 
 	/**
@@ -507,6 +575,48 @@ export class RoomRenderer {
 		this.hidden.set( at ?? [ 0, 0, 0 ] );
 	}
 
+	/**
+	 * The people seen from the casting lights of the eye's room, each light into its channel of the shadow map: what
+	 * the carpet's program darkens the floor by (shadow.drawn). Nothing is drawn without people or a map.
+	 * shortcut: seen from one's own eyes one's figure is written headless (RoomPlayer), and so is its shadow; pose a
+	 * second, whole copy for the map if that is ever noticed.
+	 */
+	#shadows( here, eye ) {
+		const { gl, shadow, shapes } = this;
+		const [ size, lights ] = QUALITY[ shadow.quality ];
+		shadow.drawn = size > 0 && this.feetCount > 0 && ! this.off.has( 'shadows' );
+		if ( ! shadow.drawn ) {
+			return;
+		}
+		const room = ROOMS[ here ];
+		shadow.room.set( [ room.minX, room.minZ, room.maxX, room.maxZ ] );
+		castingLights( shadow.lights, ROOM_LIGHTS[ here ], eye[ 0 ], eye[ 2 ] );
+		gl.bindFramebuffer( gl.FRAMEBUFFER, shadow.buffer );
+		gl.viewport( 0, 0, size, size );
+		gl.clearColor( 0, 0, 0, 0 );
+		gl.clear( gl.COLOR_BUFFER_BIT );
+		gl.disable( gl.DEPTH_TEST );
+		gl.useProgram( this.programs.shadow.program );
+		this.uniforms = this.programs.shadow.uniforms;
+		for ( let caster = 0; caster < 2; caster++ ) {
+			const [ index, weight ] = [ shadow.lights[ caster * 2 ], caster < lights ? shadow.lights[ caster * 2 + 1 ] : 0 ];
+			shadow.casters.fill( 0, caster * 4, caster * 4 + 4 );
+			if ( index < 0 || weight <= 0 ) {
+				continue;
+			}
+			const light = ROOM_LIGHTS[ here ][ index ];
+			shadow.casters.set( [ light.x, light.z, 1 / SHADOW_REACH, weight ], caster * 4 );
+			gl.colorMask( caster === 0, caster === 1, false, false );
+			gl.uniformMatrix4fv( this.uniforms.uViewProjection, false, lightMatrix( shadow.matrix, light, SHADOW_REACH ) );
+			this.#draw( shapes.crowd, shapes.crowd.runs[ KIND.paint ], 0, 0, 0, 0 );
+		}
+		gl.colorMask( true, true, true, true );
+		gl.enable( gl.DEPTH_TEST );
+		gl.clearColor( 0.05, 0.03, 0.03, 1 );
+		gl.bindFramebuffer( gl.FRAMEBUFFER, null );
+		gl.viewport( 0, 0, this.canvas.width, this.canvas.height );
+	}
+
 	/** The hall's own picture and buffers are the context's again (after a wheel used it). */
 	#own() {
 		const { gl } = this;
@@ -523,8 +633,17 @@ export class RoomRenderer {
 		gl.uniformMatrix4fv( this.uniforms.uViewProjection, false, viewProjection );
 		gl.uniform3f( this.uniforms.uEye, eye[ 0 ], eye[ 1 ], eye[ 2 ] );
 		if ( kind === KIND.carpet ) {
+			const { shadow } = this;
 			gl.uniform2fv( this.uniforms.uFeet, this.feet );
 			gl.uniform1f( this.uniforms.uFeetCount, this.feetCount );
+			gl.uniform1f( this.uniforms.uBlob, shadow.drawn ? 0.6 : 0.3 );
+			gl.uniform1f( this.uniforms.uShadowTexel, shadow.drawn ? 1 / shadow.size : 0 );
+			gl.uniform1f( this.uniforms.uTaps, QUALITY[ shadow.quality ][ 2 ] );
+			gl.uniform4fv( this.uniforms.uCasters, shadow.casters );
+			gl.uniform4fv( this.uniforms.uShadowRoom, shadow.room );
+			gl.activeTexture( gl.TEXTURE2 );
+			gl.bindTexture( gl.TEXTURE_2D, shadow.texture );
+			gl.activeTexture( gl.TEXTURE0 );
 		} else if ( kind === KIND.picture ) {
 			gl.uniform3fv( this.uniforms.uHidden, this.hidden );
 		}
@@ -578,6 +697,11 @@ export class RoomRenderer {
 		gl.uniform2fv( uniforms.uLamps, ROOM_LAMPS[ room ] );
 		gl.uniform4f( uniforms.uRoomBox, minX, minZ, maxX, maxZ );
 		gl.uniform1f( uniforms.uStyle, room );
+		if ( uniforms.uFloor ) {
+			gl.activeTexture( gl.TEXTURE1 );
+			gl.bindTexture( gl.TEXTURE_2D, this.floors[ room ] );
+			gl.activeTexture( gl.TEXTURE0 );
+		}
 	}
 
 	/** A run of a shape's indices ([first, how many]: a material's, or none), at its place, with the program in use. */
@@ -678,11 +802,24 @@ export class RoomRenderer {
 		return texture;
 	}
 
+	/** A floor's baked brightness as a texture of one channel, smoothed between its texels. */
+	#floorTexture( { columns, rows, data } ) {
+		const { gl } = this;
+		const texture = gl.createTexture();
+		gl.bindTexture( gl.TEXTURE_2D, texture );
+		gl.pixelStorei( gl.UNPACK_ALIGNMENT, 1 );
+		gl.texImage2D( gl.TEXTURE_2D, 0, gl.LUMINANCE, columns, rows, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, data );
+		gl.pixelStorei( gl.UNPACK_ALIGNMENT, 4 );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR ); // no mipmaps: WebGL 1 has none of other sizes than powers of two
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE );
+		gl.texParameteri( gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE );
+		return texture;
+	}
+
 	/** A program for every material, by KIND: the one vertex shader with that material's fragment shader. */
 	#programs() {
 		const { gl } = this;
 		const vertex = this.#shader( gl.VERTEX_SHADER, VERTEX_SHADER );
-		const tables = new Float32Array( TABLES.flatMap( ( { x, z } ) => [ x, z ] ) );
 		const programs = [];
 		for ( const kind of Object.values( KIND ) ) {
 			const program = gl.createProgram();
@@ -698,23 +835,25 @@ export class RoomRenderer {
 			gl.useProgram( program );
 			// A material that uses no picture or no lamp has no such uniform: null, which WebGL passes over.
 			gl.uniform1i( uniforms.uAtlas, 0 );
-			gl.uniform2fv( uniforms.uTables, tables );
+			gl.uniform1i( uniforms.uFloor, 1 );
+			gl.uniform1i( uniforms.uShadow, 2 );
 			programs[ kind ] = { program, uniforms };
 		}
-		programs.depth = this.#depthProgram( vertex );
+		programs.depth = this.#plainProgram( vertex, '0.0' );
+		programs.shadow = this.#plainProgram( vertex, '1.0' ); // the people in the shadow map: covered
 		return programs;
 	}
 
-	/** The program of the depth pass: the same corners, no colour. */
-	#depthProgram( vertex ) {
+	/** A program of the same corners in one colour: the depth pass's (none is written), the shadow map's. */
+	#plainProgram( vertex, colour ) {
 		const { gl } = this;
 		const program = gl.createProgram();
 		gl.attachShader( program, vertex );
-		gl.attachShader( program, this.#shader( gl.FRAGMENT_SHADER, 'precision mediump float;\nvoid main() {\n\tgl_FragColor = vec4(0.0);\n}' ) );
+		gl.attachShader( program, this.#shader( gl.FRAGMENT_SHADER, `precision mediump float;\nvoid main() {\n\tgl_FragColor = vec4(${ colour });\n}` ) );
 		ATTRIBUTES.forEach( ( [ name ], location ) => gl.bindAttribLocation( program, location, name ) );
 		gl.linkProgram( program );
 		if ( ! gl.getProgramParameter( program, gl.LINK_STATUS ) ) {
-			throw new Error( `Room depth program: ${ gl.getProgramInfoLog( program ) }` );
+			throw new Error( `Room program of one colour: ${ gl.getProgramInfoLog( program ) }` );
 		}
 		return { program, uniforms: Object.fromEntries( UNIFORMS.map( ( name ) => [ name, gl.getUniformLocation( program, name ) ] ) ) };
 	}

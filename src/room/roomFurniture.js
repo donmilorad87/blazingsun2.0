@@ -61,7 +61,7 @@ export const FURNITURE = Object.freeze( {
 } );
 
 /** What hangs on a wall or stands in its plane: no collider (the door frame's posts are in its wall's box). */
-const OVERHEAD = new Set( [ 'tv', 'numberBoard', 'doorFrame' ] );
+export const OVERHEAD = new Set( [ 'tv', 'numberBoard', 'doorFrame' ] );
 
 /** The box on the floor of a piece: its footprint, turned (by quarter turns) to stand where it stands. */
 function footprintBox( [ kind, x, z, yaw ] ) {

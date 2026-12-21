@@ -53,6 +53,17 @@ its number board in the tombola room; 8 televisions and 4 high tables in sports;
 table in cards; palms by the doors and in the corners, smaller plants by the walls. Every piece on the floor is a box
 of its `FOOTPRINT` in `FLOOR`, the colliders a walker goes round.
 
+**Lights and shadows** (`src/room/roomShadows.js`). Every room has its lights in `ROOM_LIGHTS` (`roomRooms.js`): the
+signs over the roulettes, the card room's chandeliers, one light in the middle of every coffer's cove, and the wall
+sconces. What stands in a room (`roomOccluders`: the roulettes and stools as cylinders, counters, workers and furniture
+as boxes, plants' leaves half see-through) casts shadows from all of them, baked once when the page builds the rooms:
+the floor gets a map of its brightness (10 cm a texel, soft edges, darker close round everything's foot), every other
+corner under the props' height its paint darkened. The people cast theirs on the floor of the eye's room in every
+picture, from the two strongest casting lights near the camera (signs, chandeliers, or coves where a room has neither),
+each drawn from its light looking down into one channel of a map; the second light fades out as a third comes as close,
+so shadows do not jump. The step down of slow frames takes the map from 1024 to 512 texels and one light, then leaves
+only the soft blob at everybody's feet (`QUALITY` in `RoomRenderer.js`).
+
 ## Endpoints
 
 All under `/api/roulette-room/`, JSON in and out, for the logged-in account (session cookie; `401 {"error"}` without
@@ -310,8 +321,8 @@ the TURN server as well (it is already the only way whenever one is configured).
 0.7, 0.6, 0.5) draws the hall at that part of its full size for good, without the step down of slow frames: a size is
 measured as it is, and the meter adds the graphics card's own time a frame, in all and for each part
 (`gpu … ms (light …, wood …)`, WebGL 2 timer queries over 60 frames: not changed by other load on the computer);
-`&off=glass,light,depth` (names of materials, `KIND` in `roomGeometry.js`, or `depth` for the
-depth pass) leaves those out of every picture, to find what a picture costs.
+`&off=glass,light,depth` (names of materials, `KIND` in `roomGeometry.js`, `depth` for the
+depth pass or `shadows` for the people's shadow map) leaves those out of every picture, to find what a picture costs.
 
 **Local TURN server:** `docker compose up -d coturn` (official `coturn/coturn` image, host network, UDP/TCP 3478 and
 relay ports 49160–49200/udp, relaying only to 192.168.0.x and only over UDP: `--no-tcp-relay` keeps the host's

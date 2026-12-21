@@ -344,6 +344,8 @@ export class RoomApp {
 	#paced() {
 		const { pace, canvas, meter } = this;
 		this.#resize();
+		// The people's shadows step down with the size: finest at the top two scales, none at the lowest (their blobs).
+		this.renderer.setShadows( pace.step < 2 ? 0 : ( pace.step < 4 ? 1 : 2 ) );
 		if ( meter ) {
 			meter.textContent = `${ pace.averageMs.toFixed( 1 ) } ms a frame (worst ${ pace.worstMs.toFixed( 0 ) }) · ${ Math.round( 1000 / pace.averageMs ) } frames/s · ${ this.renderer.draws } draw calls · ${ canvas.width }×${ canvas.height } (scale ${ pace.scale })${ this.off?.length ? ` · off ${ this.off.join( ',' ) }` : '' }${ this.renderer.gpuLine() ? ` · ${ this.renderer.gpuLine() }` : '' }${ this.player ? ` · ${ this.player.meshLine() }` : '' }`;
 		}
