@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+
+## [1.2.30] - 2026-12-21
 ### Added
 - Roulette Room: a Game Room in the middle of the floor, between the lobby and the sports betting room and with a door to the roulette room: six chess tables with a game under way, four domino tables and four jamb tables with dice, a cup and score pads, bookcases, a cream and charcoal carpet in large squares, an oxblood ceiling with amber light and six chandeliers; models only, no game yet. It has its own view button, Games.
 - Roulette Room: a ventilation duct behind a grille low in the card room's west wall leads to a secret room with a private poker table, a safe and sofas under a deep golden dome. One gets in only crawling: hold Ctrl and Alt to crawl on all fours (Ctrl alone still crouches), or use the new Crawl button on a touch screen; in the duct one can only crawl, and the server refuses a position in it from anyone who does not.
@@ -318,7 +320,8 @@ versions: [SemVer](https://semver.org/). Newest first.
 - A PHP 8.5 API with a visit counter, a health check and protected database migrations.
 - Release tags deploy after linting, PHPUnit, PHPStan, a build and Playwright tests pass.
 
-[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.29...HEAD
+[Unreleased]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.30...HEAD
+[1.2.30]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.29...v1.2.30
 [1.2.29]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.28...v1.2.29
 [1.2.28]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.27...v1.2.28
 [1.2.27]: https://github.com/donmilorad87/blazingsun2.0/compare/v1.2.26...v1.2.27
