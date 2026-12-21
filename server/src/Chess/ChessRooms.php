@@ -82,6 +82,9 @@ final readonly class ChessRooms
     {
         $clock = $create && $minutes !== null ? ChessClock::create($minutes, $increment) : null;
         if ($create) {
+            if (str_starts_with($name, 'hall:')) {
+                $this->requireNoOtherHallTable($name, $userId);
+            }
             $this->removeDeadFiles();
         }
         [$room, $error] = $this->change($name, $create, function (?array $room) use ($name, $password, $create, $userId, $username, $clock): array {
@@ -239,6 +242,17 @@ final readonly class ChessRooms
         }
 
         return [...$room, 'game' => ChessGame::flagged($room['game'], $fallen), 'clock' => ChessClock::stop($clock, $nowMs)];
+    }
+
+    /** Refuses a second hall table to an account that still sits at another one, so nobody holds them all. */
+    private function requireNoOtherHallTable(string $name, int $userId): void
+    {
+        for ($index = 0; $index < self::HALL_TABLES; $index++) {
+            $room = self::hallRoom($index) === $name ? null : $this->read(self::hallRoom($index));
+            if ($room !== null && !$this->idle($room) && self::seat($room, $userId) !== null) {
+                throw new HttpException(409, 'You already sit at another table');
+            }
+        }
     }
 
     /**

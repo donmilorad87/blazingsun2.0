@@ -289,4 +289,16 @@ final class DominoRoomsTest extends TestCase
         $this->now += 3600;
         $this->assertFails(409, fn () => $this->rooms()->enter('Table', 'new', 6, self::EVE, 'Eve'));
     }
+
+    public function testOneAccountHoldsOneHallTableAtATimeSoNobodyTakesThemAll(): void
+    {
+        $this->rooms()->enter(DominoRooms::hallRoom(0), 'secret', 6, self::EVE, 'Eve');
+        $this->assertFails(409, fn () => $this->rooms()->enter(DominoRooms::hallRoom(1), 'secret', 6, self::EVE, 'Eve'));
+        self::assertNull($this->rooms()->tables()[1]);
+        $this->rooms()->enter(DominoRooms::hallRoom(1), 'secret', 6, self::ANA, 'Ana');
+
+        $this->now += 61; // Eve left her table: she may sit down at another
+        $this->rooms()->enter(DominoRooms::hallRoom(2), 'secret', 6, self::EVE, 'Eve');
+        self::assertNotNull($this->rooms()->tables()[2]);
+    }
 }

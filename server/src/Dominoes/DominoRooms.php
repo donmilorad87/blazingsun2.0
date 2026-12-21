@@ -73,6 +73,9 @@ final readonly class DominoRooms
             if ($target < self::MIN_TARGET || $target > self::MAX_TARGET) {
                 throw new HttpException(422, sprintf('A game is played to %d–%d points', self::MIN_TARGET, self::MAX_TARGET));
             }
+            if ($this->isHall($name)) {
+                $this->requireNoOtherHallTable($name, $userId);
+            }
             $this->removeDeadFiles();
         }
 
@@ -233,6 +236,17 @@ final readonly class DominoRooms
     private function isHall(string $name): bool
     {
         return str_starts_with($name, 'hall:');
+    }
+
+    /** Refuses a second hall table to an account that still sits at another one, so nobody holds them all. */
+    private function requireNoOtherHallTable(string $name, int $userId): void
+    {
+        for ($index = 0; $index < self::HALL_TABLES; $index++) {
+            $room = self::hallRoom($index) === $name ? null : $this->read(self::hallRoom($index));
+            if ($room !== null && !$this->idle($room) && self::seat($room, $userId) !== null) {
+                throw new HttpException(409, 'You already sit at another table');
+            }
+        }
     }
 
     /**

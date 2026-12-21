@@ -288,4 +288,16 @@ final class ChessRoomsTest extends TestCase
         $this->now += 3600;
         $this->assertFails(409, fn () => $this->rooms()->enter('Table', 'new', true, self::EVE, 'Eve'));
     }
+
+    public function testOneAccountHoldsOneHallTableAtATimeSoNobodyTakesThemAll(): void
+    {
+        $this->rooms()->enter(ChessRooms::hallRoom(0), 'secret', true, self::EVE, 'Eve');
+        $this->assertFails(409, fn () => $this->rooms()->enter(ChessRooms::hallRoom(1), 'secret', true, self::EVE, 'Eve'));
+        self::assertNull($this->rooms()->tables()[1]);
+        $this->rooms()->enter(ChessRooms::hallRoom(1), 'secret', true, self::ANA, 'Ana');
+
+        $this->now += 61; // Eve left her table: she may sit down at another
+        $this->rooms()->enter(ChessRooms::hallRoom(2), 'secret', true, self::EVE, 'Eve');
+        self::assertNotNull($this->rooms()->tables()[2]);
+    }
 }
