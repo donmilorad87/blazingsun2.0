@@ -4,6 +4,8 @@ All notable changes to Blazing Sun (blazingsun.space). Format: [Keep a Changelog
 versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
+### Security
+- Roulette Room: the server lets a figure's position cross a wall only through a door (the duct's grilles too), a figure that stood still saves up no more than a second's run, and a session's first position is the entrance or a view button's spot; the view buttons' leaps are taken as leaps only to their own spots.
 ### Fixed
 - Roulette Room and chat: a peer-to-peer connection that failed or dropped is made again (after 10 s) while the other page is still there, instead of never; the hall gives a connection 45 s to open, so slow pages still connect.
 

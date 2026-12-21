@@ -297,13 +297,13 @@ final class RoomHallTest extends DatabaseTestCase
         $this->users->rename(2, "evil\n\ndata: {\"e\":\"result\"}\r\n");
         $this->login(2);
         // The first move of a session looks once whether its account sits somewhere; no move after it writes anything.
-        self::assertSame(200, $this->call('POST', 'move', ['x' => 0, 'z' => 0, 'dir' => 0])->status());
+        self::assertSame(200, $this->call('POST', 'move', ['x' => 0, 'z' => 13, 'dir' => 0])->status());
         $this->told = [];
         $writes = $this->writes();
 
-        $this->nowMs += 5000; // time enough to have run across the hall
-        self::assertSame(['ok' => true, 'seated' => false], $this->call('POST', 'move', ['x' => -21.987, 'z' => 15.5, 'dir' => 3.14159, 'figure' => 'female', 'pose' => 'crouch'])->payload());
-        self::assertSame([['e' => 'pos', 'id' => 2, 'nick' => "evil\n\ndata: {\"e\":\"result\"}\r\n", 'figure' => 'female', 'pose' => 'crouch', 'x' => -21.99, 'z' => 15.5, 'dir' => 3.14]], $this->told);
+        $this->nowMs += 1000; // time enough to have run there
+        self::assertSame(['ok' => true, 'seated' => false], $this->call('POST', 'move', ['x' => -5.987, 'z' => 15.5, 'dir' => 3.14159, 'figure' => 'female', 'pose' => 'crouch'])->payload());
+        self::assertSame([['e' => 'pos', 'id' => 2, 'nick' => "evil\n\ndata: {\"e\":\"result\"}\r\n", 'figure' => 'female', 'pose' => 'crouch', 'x' => -5.99, 'z' => 15.5, 'dir' => 3.14]], $this->told);
         self::assertSame($writes, $this->writes(), 'a move writes nothing to the database');
         $this->sit('mini', 0);
         self::assertGreaterThan($writes, $this->writes(), 'sitting down does');
@@ -345,14 +345,12 @@ final class RoomHallTest extends DatabaseTestCase
 
     public function testAPositionIsOnTheFloorOfOneOfTheRooms(): void
     {
-        $at = fn (): array => [$this->told[count($this->told) - 1]['x'], $this->told[count($this->told) - 1]['z']];
-        // In every room (the lobby and the game room too), and on the line of a door between two.
-        foreach ([[0, 0], [0, -16], [0, -40], [22, -42], [30, -40], [46, -56], [34, 2], [22, -4], [34, 16], [22, 31], [40, 30], [0, 40], [-22, 46]] as [$x, $z]) {
-            $this->nowMs += 60_000; // time enough to walk there
-            $response = $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0]);
-            self::assertSame(200, $response->status(), "$x, $z: " . json_encode($response->payload()));
-            self::assertSame([(float) $x, (float) $z], $at());
+        // In every room (the lobby and the game room too), and on the line of a door between two: walked to through the doors.
+        foreach ([[0, 0], [0, -16], [0, -40], [22, -42], [30, -40], [45.9, -55.9], [34, 2], [22, -4], [34, 16], [22, 31], [40, 30], [0, 40], [-21.9, 45.9]] as [$x, $z]) {
+            $this->walkTo((float) $x, (float) $z);
+            self::assertSame([(float) $x, (float) $z], $this->at(), "$x, $z");
         }
+        $this->told = array_slice($this->told, -13);
         // Off every room's floor: west of them, north of the tombola room, south of the card room.
         foreach ([[-23, 0], [0, -57], [0, 47], [47, 0]] as [$x, $z]) {
             $this->nowMs += 1000;
@@ -364,64 +362,146 @@ final class RoomHallTest extends DatabaseTestCase
 
     public function testTheDuctIsFloorOnlyForAFigureThatCrawls(): void
     {
-        $at = fn (): array => [$this->told[count($this->told) - 1]['x'], $this->told[count($this->told) - 1]['z']];
         // Upright (in any pose but crawling) the duct is no floor, whatever the move says.
         foreach (['stand', 'run', 'crouch', 'jump'] as $pose) {
-            $this->nowMs += 60_000;
+            $this->nowMs += 1000;
             self::assertSame(422, $this->call('POST', 'move', ['x' => -30, 'z' => 31, 'dir' => 0, 'pose' => $pose])->status(), $pose);
         }
         self::assertCount(0, $this->told, 'nothing is told of a move into the duct upright');
-        // Crawling, it is; and so is the secret room behind it, in any pose. Beside the duct is still no floor.
-        $this->nowMs += 60_000;
-        self::assertSame(200, $this->call('POST', 'move', ['x' => -30, 'z' => 31, 'dir' => 0, 'pose' => 'crawl'])->status());
-        self::assertSame([-30.0, 31.0], $at());
-        $this->nowMs += 60_000;
-        self::assertSame(200, $this->call('POST', 'move', ['x' => -50, 'z' => 31, 'dir' => 0, 'pose' => 'stand'])->status());
-        self::assertSame([-50.0, 31.0], $at());
+        // Crawling, it is (through the grille); and so is the secret room behind it, in any pose. Beside the duct is still no floor.
+        $this->walkTo(-30, 31, 'crawl');
+        $this->walkTo(-50, 31, 'stand');
         foreach ([[-30, 33], [-30, 29], [-55, 31]] as [$x, $z]) {
-            $this->nowMs += 60_000;
+            $this->nowMs += 1000;
             self::assertSame(422, $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0, 'pose' => 'crawl'])->status(), "$x, $z");
         }
         // A leap cut short that would end in the duct upright stays where it was.
-        $this->nowMs += 60_000;
-        $this->call('POST', 'move', ['x' => -21, 'z' => 31, 'dir' => 0]);
+        $this->walkTo(-21, 31, 'crawl');
         $this->nowMs += 1000;
         self::assertSame(200, $this->call('POST', 'move', ['x' => -50, 'z' => 31, 'dir' => 0])->status());
-        self::assertSame([-21.0, 31.0], $at(), 'cut short in the duct, upright: not moved');
+        self::assertSame([-21.0, 31.0], $this->at(), 'cut short in the duct, upright: not moved');
     }
 
     public function testAMoveGoesNoFurtherThanARunCarriesInTheTimeSinceTheLast(): void
     {
-        $at = fn (): array => [$this->told[count($this->told) - 1]['x'], $this->told[count($this->told) - 1]['z']];
-        self::assertSame(200, $this->call('POST', 'move', ['x' => 0, 'z' => 0, 'dir' => 0])->status());
-        self::assertSame([0.0, 0.0], $at(), 'the first move of a session is taken where it is');
+        self::assertSame(200, $this->call('POST', 'move', ['x' => 0, 'z' => 13, 'dir' => 0])->status());
+        self::assertSame([0.0, 13.0], $this->at(), 'the first move of a session, at the entrance, is taken where it is');
 
         // A run of a fifth of a second is taken whole.
         $this->nowMs += 200;
-        $this->call('POST', 'move', ['x' => 1.3, 'z' => 0, 'dir' => 0, 'pose' => 'run']);
-        self::assertSame([1.3, 0.0], $at());
+        $this->call('POST', 'move', ['x' => 1.3, 'z' => 13, 'dir' => 0, 'pose' => 'run']);
+        self::assertSame([1.3, 13.0], $this->at());
 
         // A leap across the hall in a fifth of a second is cut to what a run (with some slack) carries, towards it.
         $this->nowMs += 200;
-        $this->call('POST', 'move', ['x' => 1.3, 'z' => 15, 'dir' => 0, 'pose' => 'run']);
-        [$x, $z] = $at();
+        $this->call('POST', 'move', ['x' => 1.3, 'z' => -10, 'dir' => 0, 'pose' => 'run']);
+        [$x, $z] = $this->at();
         self::assertSame(1.3, $x);
-        self::assertEqualsWithDelta(RoomHall::MAX_PACE * 0.2 + RoomHall::PACE_SLACK, $z, 0.011);
+        self::assertEqualsWithDelta(13 - RoomHall::MAX_PACE * 0.2 - RoomHall::PACE_SLACK, $z, 0.011);
 
         // It gets there as fast as a run does, and no faster.
         for ($step = 0; $step < 20; $step++) {
             $this->nowMs += 250;
-            $this->call('POST', 'move', ['x' => 1.3, 'z' => 15, 'dir' => 0]);
+            $this->call('POST', 'move', ['x' => 1.3, 'z' => -10, 'dir' => 0]);
         }
-        self::assertSame([1.3, 15.0], $at());
+        self::assertSame([1.3, -10.0], $this->at());
 
-        // A refused move is not where one is: the next is measured from the last one taken.
+        // A refused move is not where one is: the next is measured from the last one taken, and a pause of more than a
+        // second carries no further than a second's run.
         $this->nowMs += 1000;
-        self::assertSame(422, $this->call('POST', 'move', ['x' => 999, 'z' => 15, 'dir' => 0])->status());
+        self::assertSame(422, $this->call('POST', 'move', ['x' => 999, 'z' => -10, 'dir' => 0])->status());
         $this->nowMs += 100;
-        $this->call('POST', 'move', ['x' => -20, 'z' => 15, 'dir' => 0]);
-        self::assertEqualsWithDelta(1.3 - RoomHall::MAX_PACE * 1.1 - RoomHall::PACE_SLACK, $at()[0], 0.011);
+        $this->call('POST', 'move', ['x' => -20, 'z' => -10, 'dir' => 0]);
+        self::assertEqualsWithDelta(1.3 - RoomHall::MAX_PACE - RoomHall::PACE_SLACK, $this->at()[0], 0.011);
         self::assertGreaterThan(6.4, RoomHall::MAX_PACE, 'a run (2 × 3.2 m/s) is never cut');
+    }
+
+    public function testStandingStillSavesNoWayForALeap(): void
+    {
+        $this->call('POST', 'move', ['x' => 0, 'z' => 13, 'dir' => 0]);
+        $this->nowMs += 3000;
+        $this->call('POST', 'move', ['x' => 0, 'z' => -10, 'dir' => 0]);
+        self::assertEqualsWithDelta([0.0, 13 - RoomHall::MAX_PACE - RoomHall::PACE_SLACK], $this->at(), 0.011);
+    }
+
+    public function testAMoveCrossesAWallOnlyThroughADoor(): void
+    {
+        $this->walkTo(-10, 13);
+        // Straight through the wall into the card room: no; it goes the way round, through the door.
+        $this->nowMs += 1000;
+        $this->call('POST', 'move', ['x' => -10, 'z' => 17, 'dir' => 0]);
+        self::assertEqualsWithDelta([-1.86, 15.44], $this->at(), 0.011, "a second's run towards the door (0, 16)");
+        // The way round is 10.44 m to the door and 10.05 m on: two more seconds' runs.
+        self::assertSame(2, $this->walkTo(-10, 17));
+        // Onto the wall's own line is not into the wall either.
+        $this->walkTo(-10, 15);
+        $this->nowMs += 1000;
+        $this->call('POST', 'move', ['x' => -10, 'z' => 16, 'dir' => 0]);
+        self::assertSame([-10.0, 15.0], $this->at());
+    }
+
+    public function testTheSecretRoomIsReachedOnlyByCrawlingThroughTheDuct(): void
+    {
+        $this->call('POST', 'move', ['x' => 0, 'z' => 19, 'dir' => 0]); // the card room's view button
+        for ($second = 0; $second < 30; $second++) {
+            $this->nowMs += 1000;
+            $this->call('POST', 'move', ['x' => -50, 'z' => 31, 'dir' => 0]);
+            self::assertGreaterThan(-22, $this->at()[0], 'upright, never in the duct or behind it');
+        }
+        $this->walkTo(-50, 31, 'crawl');
+    }
+
+    public function testAFirstMoveIsAtTheEntranceOrAViewButtonsSpotAndTheButtonsLeap(): void
+    {
+        // Elsewhere, a session's first move is walked from the entrance (0, 13), however long it was silent.
+        $this->call('POST', 'move', ['x' => -50, 'z' => 31, 'dir' => 0, 'pose' => 'crawl']);
+        [$x, $z] = $this->at();
+        self::assertLessThanOrEqual(RoomHall::MAX_PACE + RoomHall::PACE_SLACK + 0.01, hypot($x, $z - 13));
+        // The entrance (anywhere along it), the rooms' entries and the tables' fronts (src/room/roomData.js ENTRIES,
+        // RoomPlayer.js ENTRANCE and FRONT): taken where they are, first or by a leap from anywhere.
+        $spots = [[-2.75, 13], [0, -19], [25, 31], [0, 19], [34, -19], [25, -4], [-8, -3.05], [8, -3.05], [-8, 8.95], [8, 8.95]];
+        foreach ($spots as [$x, $z]) {
+            $this->login(1);
+            $this->nowMs += 1000;
+            $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0]);
+            self::assertSame([(float) $x, (float) $z], $this->at(), "first at $x, $z");
+        }
+        foreach ([...$spots, ...$spots] as [$x, $z]) {
+            $this->nowMs += 200;
+            $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0]);
+            self::assertSame([(float) $x, (float) $z], $this->at(), "leapt to $x, $z");
+        }
+        // Beside a spot is not one: walked to, a fifth of a second's run from the last.
+        $this->nowMs += 200;
+        $this->call('POST', 'move', ['x' => 34, 'z' => -20, 'dir' => 0]);
+        [$x, $z] = $this->at();
+        self::assertEqualsWithDelta(RoomHall::MAX_PACE * 0.2 + RoomHall::PACE_SLACK, hypot($x - 8, $z - 8.95), 0.011);
+    }
+
+    /** @return array{0: float, 1: float} where the last event told put the figure */
+    private function at(): array
+    {
+        $event = $this->told[count($this->told) - 1] ?? self::fail('Nothing was told');
+
+        return [$event['x'], $event['z']];
+    }
+
+    /**
+     * Moves towards x, z once a second until the hall has the figure there (a page that walks, as the server lets it).
+     *
+     * @return int the moves it took
+     */
+    private function walkTo(float $x, float $z, string $pose = 'stand'): int
+    {
+        for ($second = 1; $second <= 40; $second++) {
+            $this->nowMs += 1000;
+            $response = $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0, 'pose' => $pose]);
+            self::assertSame(200, $response->status(), $response->body());
+            if ($this->at() === [$x, $z]) {
+                return $second;
+            }
+        }
+        self::fail("Never got to $x, $z: stuck at " . json_encode($this->at()));
     }
 
     public function testMovesAreLimitedPerSecondWithoutTheDatabase(): void

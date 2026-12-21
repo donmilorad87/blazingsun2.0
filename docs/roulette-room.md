@@ -261,10 +261,14 @@ Body `{"x": 1.25, "z": -3.5, "dir": 1.57, "figure": "female", "pose": "run"}`: w
 `jump` (`RoomHall::POSES`, as `src/room/roomWalk.js` has them; a page plays a jump's arc itself, the height is never
 sent). `figure` and `pose` are optional (`male`, `stand` when missing). Nothing is stored in the database: the
 position is checked, rounded to the centimetre and told to the hall as `pos`. **A move goes no further than a run
-carries**: from the session's last move it is cut to `MAX_PACE` (7 m/s; a run is 6.4) times the time since, plus
-`PACE_SLACK` (1.5 m, for requests that bunch up on the way), towards where it was sent. So the leap of a view's button
-is seen through the hub as a run there; the first move of a session is taken where it is, and a leap cut short whose
-end would lie between the rooms stays where it was. Answer `{"ok": true, "seated": true}`;
+carries, and through the doors**: from the session's last move it is walked along the shortest way whose legs
+cross the rooms' walls only through their openings (`RoomHall::DOORS`, the duct's grilles included), and cut to
+`MAX_PACE` (7 m/s; a run is 6.4) times the time since, at most `PACE_MS` (1 s: standing still saves up no way for a
+leap), plus `PACE_SLACK` (1.5 m, for requests that bunch up on the way). Ending on a wall's line outside an opening, or
+cut short in the duct by a figure that does not crawl (unless it was in the duct already), it stays where it was. The
+spots a view's button puts one on (each room's entry, each table's front) and the entrance (x −3 to 3 at z = 13) are
+taken where they are, from anywhere: a leap there is seen as a leap. Any other first move of a session is walked from
+the entrance. Answer `{"ok": true, "seated": true}`;
 `seated: false` tells a page that thought it sat that its seat is gone.
 
 A page sends it while its figure moves, at most 5 times a second, and **every 5 seconds when it stands or sits

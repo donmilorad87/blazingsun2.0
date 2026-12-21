@@ -25,6 +25,8 @@ final readonly class RoomHall
     /** Metres a second no move is faster than (a run is 6.4), and the metres it may be off by (requests that bunch up). */
     public const float MAX_PACE = 7.0;
     public const float PACE_SLACK = 1.5;
+    /** The time a move's way is measured for at most: a figure that stood still saves up no way for a leap. */
+    public const int PACE_MS = 1000;
 
     /** A seat is free again this long after its owner's last heartbeat. */
     public const int SEAT_TTL_SEC = 30;
@@ -54,6 +56,22 @@ final readonly class RoomHall
      * only from a figure that crawls, so that nobody walks in upright by a move of their own making.
      */
     public const array DUCTS = [[-44.0, -22.0, 30.5, 31.5]];
+    /**
+     * The openings in the rooms' walls (roomData.js DOORS): [the axis the wall runs along, its line (z for 'x', x for
+     * 'z'), the opening's middle along it, half its width]. The doors, then the duct's two grilles. A move crosses a
+     * wall only through one of them.
+     */
+    public const array DOORS = [
+        ['x', -16.0, 0.0, 1.5], ['x', 16.0, 0.0, 1.5], ['z', 22.0, -42.0, 1.5], ['x', -16.0, 34.0, 1.5], ['x', 16.0, 34.0, 1.5],
+        ['z', 22.0, -4.0, 1.5], ['z', 22.0, 31.0, 1.5], ['z', -22.0, 31.0, 0.4], ['z', -44.0, 31.0, 0.4],
+    ];
+    /**
+     * Where a figure may be put without walking there: along the entrance (RoomPlayer.js ENTRANCE, x from -3 to 3 at
+     * z = 13), where the view buttons put it: each room's entry (roomData.js ENTRIES) and the front of each table
+     * (TABLES, FRONT = 2.95 m before its axis). A session's first move elsewhere is walked from the entrance.
+     */
+    private const array ENTRANCE = [-3.0, 3.0, 13.0];
+    private const array SPOTS = [[0.0, -19.0], [25.0, 31.0], [0.0, 19.0], [34.0, -19.0], [25.0, -4.0], [-8.0, -3.05], [8.0, -3.05], [-8.0, 8.95], [8.0, 8.95]];
     /** The rectangle round all of them. */
     public const float MIN_X = -54.0;
     public const float MAX_X = 46.0;
@@ -198,26 +216,137 @@ final readonly class RoomHall
     }
 
     /**
-     * Where a move to x, z ends: there, or as far towards it as MAX_PACE carries since the session's last move (with
-     * PACE_SLACK). The first move of a session has nothing to be measured from and is taken where it is.
+     * Where a move to x, z ends. A view button's spot (and the entrance) is taken where it is. Anything else is walked
+     * to from the session's last move (the first, from the entrance): along the shortest way that crosses walls only
+     * through their openings, and as far along it as MAX_PACE carries in the time since (at most PACE_MS, with
+     * PACE_SLACK). Without such a way, or cut short in a duct by a figure that came upright, it stays where it was.
      *
      * @param array{x: float|null, z: float|null, t: int} $memory
      * @return array{0: float, 1: float}
      */
     private static function paced(array $memory, float $x, float $z, int $nowMs, string $pose): array
     {
-        if ($memory['x'] === null || $memory['z'] === null) {
+        if (self::isSpot($x, $z)) {
             return [$x, $z];
         }
-        $apart = hypot($x - $memory['x'], $z - $memory['z']);
-        $most = self::MAX_PACE * max(0, $nowMs - $memory['t']) / 1000 + self::PACE_SLACK;
-        if ($apart <= $most) {
-            return [$x, $z];
+        [$fromX, $fromZ, $since] = $memory['x'] === null || $memory['z'] === null
+            ? [0.0, self::ENTRANCE[2], self::PACE_MS] : [$memory['x'], $memory['z'], $nowMs - $memory['t']];
+        $left = self::MAX_PACE * min(max(0, $since), self::PACE_MS) / 1000 + self::PACE_SLACK;
+        $way = self::way([$fromX, $fromZ], [$x, $z]) ?? [];
+        $at = [$fromX, $fromZ];
+        foreach ($way as $point) {
+            $leg = hypot($point[0] - $at[0], $point[1] - $at[1]);
+            if ($leg > $left) {
+                $at = [round($at[0] + ($point[0] - $at[0]) / $leg * $left, 2), round($at[1] + ($point[1] - $at[1]) / $leg * $left, 2)];
+                break;
+            }
+            [$at, $left] = [$point, $left - $leg];
         }
-        $cut = [round($memory['x'] + ($x - $memory['x']) / $apart * $most, 2), round($memory['z'] + ($z - $memory['z']) / $apart * $most, 2)];
 
-        // Cut short across a corner between two rooms, the way may end off their floors: then it stays where it was.
-        return self::onTheFloor($cut[0], $cut[1], $pose) ? $cut : [$memory['x'], $memory['z']];
+        // A crawler that stands up in the duct may leave it so; nobody walks in upright.
+        return self::onTheFloor($at[0], $at[1], $pose) || !self::onTheFloor($fromX, $fromZ, 'stand') ? $at : [$fromX, $fromZ];
+    }
+
+    private static function isSpot(float $x, float $z): bool
+    {
+        if (abs($z - self::ENTRANCE[2]) < 0.005 && $x >= self::ENTRANCE[0] && $x <= self::ENTRANCE[1]) {
+            return true;
+        }
+        foreach (self::SPOTS as [$spotX, $spotZ]) {
+            if (abs($x - $spotX) < 0.005 && abs($z - $spotZ) < 0.005) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The shortest way from one point to another whose legs cross no wall: straight, or through the middles of
+     * openings (Dijkstra over the two points and the DOORS' middles; the rooms are rectangles, so that is enough).
+     *
+     * @param array{0: float, 1: float} $from
+     * @param array{0: float, 1: float} $to
+     * @return list<array{0: float, 1: float}>|null the points after $from, ending at $to; null without a way
+     */
+    private static function way(array $from, array $to): ?array
+    {
+        $points = [$from, ...array_map(static fn (array $door): array => $door[0] === 'x' ? [$door[2], $door[1]] : [$door[1], $door[2]], self::DOORS), $to];
+        $count = count($points);
+        $last = $count - 1;
+        $distance = array_fill(0, $count, INF);
+        $previous = array_fill(0, $count, -1);
+        $done = array_fill(0, $count, false);
+        $distance[0] = 0.0;
+        for ($round = 0; $round < $count; $round++) {
+            $near = -1;
+            foreach ($distance as $index => $far) {
+                if (!$done[$index] && $far < INF && ($near < 0 || $far < $distance[$near])) {
+                    $near = $index;
+                }
+            }
+            if ($near < 0 || $near === $last) {
+                break;
+            }
+            $done[$near] = true;
+            foreach ($points as $index => $point) {
+                $through = $distance[$near] + hypot($point[0] - $points[$near][0], $point[1] - $points[$near][1]);
+                if (!$done[$index] && $through < $distance[$index] && self::clear($points[$near], $point)) {
+                    [$distance[$index], $previous[$index]] = [$through, $near];
+                }
+            }
+        }
+        if ($distance[$last] === INF) {
+            return null;
+        }
+        $way = [];
+        for ($index = $last; $index > 0; $index = $previous[$index]) {
+            array_unshift($way, $points[$index]);
+        }
+        assert(count($way) <= $count, 'a way visits each point once');
+
+        return $way;
+    }
+
+    /**
+     * Whether the straight line between two points touches no wall: no side of a room outside the openings in it
+     * (crossing a side, or ending on one, both count).
+     *
+     * @param array{0: float, 1: float} $from
+     * @param array{0: float, 1: float} $to
+     */
+    private static function clear(array $from, array $to): bool
+    {
+        foreach (self::ROOMS as [$minX, $maxX, $minZ, $maxZ]) {
+            // Each side: its axis, its line, and its ends along the axis.
+            foreach ([['x', $minZ, $minX, $maxX], ['x', $maxZ, $minX, $maxX], ['z', $minX, $minZ, $maxZ], ['z', $maxX, $minZ, $maxZ]] as [$axis, $line, $low, $high]) {
+                // Across ('a', the coordinate the line fixes) and along ('b') it.
+                [$a1, $b1, $a2, $b2] = $axis === 'x' ? [$from[1], $from[0], $to[1], $to[0]] : [$from[0], $from[1], $to[0], $to[1]];
+                if (($a1 - $line) * ($a2 - $line) > 0) {
+                    continue;
+                }
+                // Along the line itself: its ends and its middle (two openings of one line are never a wall apart around a third).
+                $touches = $a1 === $a2 ? [$b1, $b2, ($b1 + $b2) / 2] : [$b1 + ($b2 - $b1) * ($line - $a1) / ($a2 - $a1)];
+                foreach ($touches as $at) {
+                    if ($at >= $low && $at <= $high && !self::inAnOpening($axis, $line, $at)) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static function inAnOpening(string $axis, float $line, float $at): bool
+    {
+        foreach (self::DOORS as [$doorAxis, $doorLine, $middle, $half]) {
+            if ($doorAxis === $axis && $doorLine === $line && abs($at - $middle) < $half) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Whether a point is on the floor of one of the rooms (their walls' lines included), or of a duct for a crawler. */
