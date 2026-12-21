@@ -586,7 +586,6 @@ function terminalOf( { page } ) {
 			await page.mouse.click( box.x + box.width / 2, box.y + box.height / 2 );
 		},
 		mine: ( key ) => page.locator( `[data-field="${ key }"] .room-board__chip:not(.room-board__chip--others)` ),
-		others: ( key ) => page.locator( `[data-field="${ key }"] .room-board__chip--others` ),
 	};
 }
 
@@ -762,7 +761,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( his.terminal.locator( '.room-board__chip:visible' ) ).toHaveCount( 0 );
 	await expect( his.bet ).toHaveText( '0' );
 	const [ herCredits, hisCredits ] = [ ( await hallState( ana ) ).me.credits, ( await hallState( bob ) ).me.credits ];
-	// Ana's two chips on the 7 again: her stake and credits are the server's, and Bob sees her chips as another's.
+	// Ana's two chips on the 7 again: her stake and credits are the server's, and Bob's board shows nothing of them.
 	await expect( hers.round ).toHaveText( /^Place your bets: \d:\d\d$/ );
 	await hers.field( 'straight-7' ).focus();
 	await ana.page.keyboard.press( 'Enter' );
@@ -772,7 +771,6 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( hers.coins ).toHaveText( String( herCredits - 20 ) );
 	await expect( ana.page.locator( '[data-room-credits]' ) ).toHaveText( String( herCredits - 20 ) ); // the hall's bar too
 	await expect( hers.field( 'straight-7' ) ).toHaveAccessibleName( /^7 (red|black), your stake 20$/ );
-	await expect( his.others( 'straight-7' ) ).toHaveText( '2' );
 	await expect( his.mine( 'straight-7' ) ).toBeHidden();
 	// Every seat's terminal shows that seat's chips to the whole hall: Bob sees hers stacked on her seat's board (seat
 	// 1, two chips of 10), and her own seat's are on her live board, not under it.
@@ -781,7 +779,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( ana.hall ).not.toHaveAttribute( 'data-seat-chips', stacked( 1, '\\S+' ) );
 	expect( ( await hallState( ana ) ).me.credits ).toBe( herCredits - 20 );
 	// Between the numbers: her chip on the split of 8 and 11 with the mouse and on the corner of 8, 9, 11 and 12 with
-	// the keyboard. Both lie on their points, and Bob sees them there as another's.
+	// the keyboard. Both lie on their points, and Bob sees them on her seat's board only.
 	await hers.click( 'split-8-11' );
 	await hers.field( 'corner-8-9-11-12' ).focus();
 	await ana.page.keyboard.press( 'Enter' );
@@ -789,9 +787,8 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( hers.mine( 'corner-8-9-11-12' ) ).toHaveText( '10' );
 	await expect( hers.bet ).toHaveText( '40' );
 	await expect( hers.field( 'split-8-11' ) ).toHaveAccessibleName( 'Split 8 and 11, your stake 10' );
-	await expect( his.others( 'split-8-11' ) ).toHaveText( '1' );
-	await expect( his.others( 'corner-8-9-11-12' ) ).toHaveText( '1' );
-	await expect( his.field( 'corner-8-9-11-12' ) ).toHaveAccessibleName( 'Corner 8, 9, 11 and 12, 1 chip of other players' );
+	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 1, 'split-8-11:10x1' ) );
+	await expect( his.field( 'corner-8-9-11-12' ) ).toHaveAccessibleName( 'Corner 8, 9, 11 and 12' );
 	await expect( his.mine( 'split-8-11' ) ).toBeHidden();
 	// As the server has them (two presses on the 7 are one bet or two, as fast as they came).
 	const herBets = ( await hallState( ana ) ).me.bets.map( ( { type, value, targets } ) => `${ type } ${ value } ${ targets.join( '-' ) }` );
@@ -801,14 +798,13 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await openFor( his, 45_000 );
 	await his.click( 'color-red' );
 	await expect( his.mine( 'color-red' ) ).toHaveText( '5' );
-	await expect( hers.others( 'color-red' ) ).toHaveText( '1' );
+	await expect( hers.mine( 'color-red' ) ).toBeHidden(); // nothing on her board
 	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'color-red:5x1' ) ); // on his seat's board
 	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 1, 'split-8-11:10x1' ) );
 	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 1, 'corner-8-9-11-12:10x1' ) );
 	await his.terminal.getByRole( 'button', { name: 'Clear' } ).click();
 	await expect( his.mine( 'color-red' ) ).toBeHidden();
 	await expect( his.coins ).toHaveText( String( hisCredits ) );
-	await expect( hers.others( 'color-red' ) ).toBeHidden();
 	await expect( ana.hall ).not.toHaveAttribute( 'data-seat-chips', stacked( 5, 'color-red:\\S+' ) );
 
 	// Bob bets and stands up from the menu (Escape at the terminal opens it): the terminal closes, the focus is back in
@@ -824,7 +820,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await expect( his.terminal ).toBeHidden();
 	await expect( bob.canvas ).toBeFocused();
 	await expect( bob.page.locator( '[data-room-note]' ) ).toContainText( 'Your bets stay on the table' );
-	await expect( hers.others( 'straight-1' ) ).toHaveText( '1' ); // and they do
+	await expect( hers.mine( 'straight-1' ) ).toBeHidden(); // not on her board: on his seat's
 	await expect( ana.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) ); // on the seat he left
 	await expect( bob.hall ).toHaveAttribute( 'data-seat-chips', stacked( 5, 'straight-1:5x1' ) ); // and he sees them there now
 
@@ -834,8 +830,7 @@ test( 'two players bet at one table: each sees the other\'s chips, a bet after t
 	await bob.page.reload();
 	await expect( bob.hall ).toHaveAttribute( 'data-seated', table.key );
 	await expect( his.terminal ).toBeVisible();
-	await expect( his.others( 'straight-1' ) ).toHaveText( '1' ); // another seat's chips: his own of seat 5
-	await expect( his.mine( 'straight-1' ) ).toBeHidden();
+	await expect( his.mine( 'straight-1' ) ).toBeHidden(); // his own chips of seat 5 are not on seat 6's board
 	await expect( his.terminal ).toHaveAttribute( 'data-phase', 'betting' ); // the reloaded page knows the clock
 	await his.field( 'straight-2' ).focus();
 	await bob.page.keyboard.press( 'Enter' );

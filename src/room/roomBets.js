@@ -165,8 +165,8 @@ export class TableBets {
 	}
 
 	/**
-	 * What lies on each field: field key => { stake, chip, others, othersChip }: my stake there and the chip I put
-	 * there last; how many chips the other seats have there and the chip of the last of them.
+	 * What lies on each field from the seat I sit at: field key => { stake, chip }: my stake there and the chip I put
+	 * there last. The other seats' chips (mine of other seats among them) are only on their own seats' terminals.
 	 */
 	fields() {
 		const fields = new Map();
@@ -176,7 +176,7 @@ export class TableBets {
 				return null;
 			}
 			if ( ! fields.has( key ) ) {
-				fields.set( key, { stake: 0, chip: 0, others: 0, othersChip: 0 } );
+				fields.set( key, { stake: 0, chip: 0 } );
 			}
 			return fields.get( key );
 		};
@@ -185,15 +185,6 @@ export class TableBets {
 			if ( field ) {
 				field.stake += whole( bet.stake );
 				field.chip = whole( bet.chip ) || field.chip;
-			}
-		}
-		for ( const { bets } of this.others.values() ) {
-			for ( const bet of bets ) {
-				const field = at( bet );
-				if ( field ) {
-					field.others += whole( bet.tokens );
-					field.othersChip = whole( bet.chip ) || field.othersChip;
-				}
 			}
 		}
 		return fields;

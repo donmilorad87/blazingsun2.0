@@ -5,7 +5,7 @@
 // is the roulettes' table, laid on the terminal of the seat one sits at. The game here never asks the server for
 // anything and decides nothing: the hall tells it the round's number and the chips the server took.
 import { pocketAt, wheelAngle } from '../space/BallPhysics.js';
-import { MiniRoulette3D, PICKER, SPIN_UP, pickerChip, settling } from '../space/roulette-2.js';
+import { MiniRoulette3D, PICKER, SPIN_UP, settling } from '../space/roulette-2.js';
 import { BoardOnFelt, TABLE as CANVAS, boardArea } from '../space/tableBoard.js';
 import { placement } from '../space/shapes3d.js';
 import { Wheel3D } from '../space/Wheel3D.js';
@@ -23,7 +23,6 @@ const FAR_EASE_M = 0.3; // and back with its small ones only this much nearer: n
 const CATCH_UP_S = 1 / 30; // a page that opens while the ball lies in its pocket rolls it there in steps of this
 const SAMPLE = 10; // the betting table is looked through in steps of this many of its pixels for where its fields lie
 const MOST_CHIPS = 200; // of one bet that are stood on the table
-const OTHERS = { shift: 30, radius: 17, most: 5 }; // the other seats' chips beside one's own: smaller, a few high
 const OUTSIDE = { low: 'range-low', high: 'range-high', even: 'parity-even', odd: 'parity-odd', red: 'color-red', black: 'color-black', '1st12': 'dozen-1st12', '2nd12': 'dozen-2nd12', '3rd12': 'dozen-3rd12' };
 const FRENCH_ZONES = [ 'tiers', 'orphelins', 'voisins', 'zero' ];
 const through = ( matrix, [ x, y, z ], row ) => matrix[ row ] * x + matrix[ 4 + row ] * y + matrix[ 8 + row ] * z + matrix[ 12 + row ];
@@ -62,7 +61,6 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 
 	cacheElements() {
 		this.onSeat = false; // whether its betting table is shown (the table one sits at)
-		this.others = []; // the other seats' stacks on it
 		this.thrown = null; // the throw it shows: { atMs, number, lead, spin, frame }
 		this.beat ??= null; // the beat of the table's rounds: [a throw's moment, a round's length] (expect)
 		this.faceShown = null; // what the wheel's picture was drawn with
@@ -126,10 +124,6 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		this.pulseAnimationRunning = true; // the game's own pulse (of a Spin button that is not here) never starts
 		this.tableState = null; // every picture the hall asks for is shown
 		super.drawRouletteCanvas();
-	}
-
-	moreChips() {
-		return this.others;
 	}
 
 	/** The wheel from above without its turn: the 3D wheel turns the picture itself. */
@@ -276,7 +270,7 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 		const at = [ table.x + Math.cos( angle ) * middle, panelY( middle ) + BOARD_LIFT, table.z + Math.sin( angle ) * middle ];
 		this.boardPlace = placement( { at, of: [ ( BOARD.x[ 0 ] + BOARD.x[ 1 ] ) / 2, this.wheel3d.board.y, 0 ], scale, yaw: angle - Math.PI / 2, lean } );
 		this.boardPlace.lamp = this.boardPlace.local( [ table.x, TABLE.signY, table.z ] );
-		this.showBets( [], new Map() );
+		this.showBets( [] );
 		this.fields ??= this.#findFields();
 	}
 
@@ -418,13 +412,12 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 	}
 
 	/**
-	 * Shows the chips the server said lie on the table: one's own as the roulette shows a player's chips, the other
-	 * seats' beside them.
+	 * Shows the chips of this seat the server said lie on the table, as the roulette shows a player's chips (the other
+	 * seats' chips are on their own seats' terminals: roomChips.js).
 	 *
-	 * @param {{key: string, chip: number, tokens: number}[]} mine one's bets, each on its field
-	 * @param {Map<string, {others: number, othersChip: number}>} lying field key => the other seats' chips there
+	 * @param {{key: string, chip: number, tokens: number}[]} mine this seat's bets, each on its field
 	 */
-	showBets( mine, lying ) {
+	showBets( mine ) {
 		this.quiet = true; // the game would draw its table after every chip
 		this.state.placements = [];
 		for ( const { key, chip, tokens } of mine ) {
@@ -437,13 +430,6 @@ export class RoomRoulette extends BoardOnFelt( MiniRoulette3D ) {
 				} else {
 					this.placeRouletteBet( field.zone );
 				}
-			}
-		}
-		this.others = [];
-		for ( const [ key, { others, othersChip } ] of lying ) {
-			const field = this.fields?.get( key );
-			if ( field && others > 0 ) {
-				this.others.push( { u: ( field.x + OTHERS.shift ) / CANVAS.width, v: ( field.y - OTHERS.shift / 2 ) / CANVAS.height, radius: OTHERS.radius / CANVAS.width, layers: new Array( Math.min( others, OTHERS.most ) ).fill( pickerChip( othersChip ) ) } );
 			}
 		}
 		this.quiet = false;

@@ -611,9 +611,8 @@ export class RoomGame {
 			const button = Object.assign( element( 'button', field.spot ? 'room-board__spot' : 'room-board__field' ), { type: 'button', tabIndex: box.childElementCount === 0 ? 0 : -1 } );
 			button.dataset.field = field.key;
 			const mine = element( 'span', 'room-board__chip' );
-			const others = element( 'span', 'room-board__chip room-board__chip--others' );
-			button.append( element( 'span', 'room-board__label', field.label ), others, mine );
-			this.table.buttons.set( field.key, { button, mine, others, shown: '', at: null } );
+			button.append( element( 'span', 'room-board__label', field.label ), mine );
+			this.table.buttons.set( field.key, { button, mine, shown: '', at: null } );
 			box.append( button );
 		}
 		return box;
@@ -821,18 +820,18 @@ export class RoomGame {
 		const won = this.#payout()?.number ?? null;
 		// On the betting table in the picture: only what the server said lies there.
 		const mine = table.bets.mine.map( ( bet ) => ( { key: fieldKeyOf( bet ), chip: bet.chip, tokens: bet.tokens } ) ).filter( ( bet ) => bet.key !== null && bet.chip > 0 && bet.tokens > 0 );
-		const shown = JSON.stringify( [ mine, [ ...chips ] ] );
+		const shown = JSON.stringify( mine );
 		if ( roulette && shown !== this.shown ) {
 			this.shown = shown;
-			roulette.showBets( mine, chips );
+			roulette.showBets( mine );
 		}
 		roulette?.showWon( won );
 		for ( const field of table.fields ) {
 			const part = table.buttons.get( field.key );
-			const { stake = 0, chip = 0, others = 0, othersChip = 0 } = chips.get( field.key ) ?? {};
+			const { stake = 0, chip = 0 } = chips.get( field.key ) ?? {};
 			// A field between the numbers is marked when chips lie on it: round a number there are a dozen of them.
-			const wins = won !== null && field.covers.includes( won ) && ( ! field.spot || stake > 0 || others > 0 );
-			const shown = `${ stake }|${ chip }|${ others }|${ othersChip }|${ wins }`;
+			const wins = won !== null && field.covers.includes( won ) && ( ! field.spot || stake > 0 );
+			const shown = `${ stake }|${ chip }|${ wins }`;
 			if ( shown === part.shown ) {
 				continue;
 			}
@@ -840,16 +839,10 @@ export class RoomGame {
 			part.mine.hidden = stake === 0;
 			part.mine.textContent = stake === 0 ? '' : String( stake );
 			part.mine.style.setProperty( '--chip', chipColour( chip ) );
-			part.others.hidden = others === 0;
-			part.others.textContent = others === 0 ? '' : String( others );
-			part.others.style.setProperty( '--chip', chipColour( othersChip ) );
 			part.button.toggleAttribute( 'data-won', wins );
 			const named = [ capital( field.name ) ];
 			if ( stake > 0 ) {
 				named.push( `your stake ${ stake }` );
-			}
-			if ( others > 0 ) {
-				named.push( `${ others } chip${ others === 1 ? '' : 's' } of other players` );
 			}
 			if ( wins ) {
 				named.push( 'won' );

@@ -47,11 +47,6 @@ export const BoardOnFelt = ( Game ) => class extends Game {
 		return this.state.placements.filter( here ).flatMap( ( bet ) => new Array( Math.max( 1, Number( bet.tokens ) || 1 ) ).fill( Number( bet.multiplier ) ) );
 	}
 
-	/** Stacks that stand on the felt beside the game's own (the hall: the other seats' chips). */
-	moreChips() {
-		return [];
-	}
-
 	/** Whatever the game draws on its table is seen on the 3D table; the bar and the controls show the game as it is. */
 	drawRouletteCanvas() {
 		this.tableChips = [];
@@ -61,7 +56,7 @@ export const BoardOnFelt = ( Game ) => class extends Game {
 		if ( ! this.wheel3d?.board || ! table?.width ) {
 			return;
 		}
-		const chips = [ ...this.tableChips, ...this.moreChips() ];
+		const chips = this.tableChips;
 		// While chips lie on the table the game draws it again on every frame, for the pulse of its Spin button. The
 		// 3D table takes a new picture only when something on the betting table can have changed: its chips, what
 		// the mouse is over, the last number; and every second and a half anyway (less often where drawing it is slow), for what this list does not know.
