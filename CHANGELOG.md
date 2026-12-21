@@ -5,6 +5,7 @@ versions: [SemVer](https://semver.org/). Newest first.
 
 ## [Unreleased]
 ### Added
+- Roulette Room: the casino floor has three more rooms, reached through framed doors: Tombola & Computers behind the roulette room, Sports Betting beside it, and Card Games in front. Every room has dark mahogany walls with gold rails, framed panels and lamps (the roulette room's walls too), its own carpet (the roulette room keeps its red and gold; deep green with gold rings, dark blue with pitch lines, burgundy and black with card suits) and a ceiling in tiers of mahogany with gold on every step, a band of light along each step (gold, emerald, sapphire, ruby) and small stars in its recesses; gold chandeliers hang in the card room. Each room has a counter with its staff (one man, three women, two women, one man); nothing is sold there yet. One walks between the rooms only through the doors, the view buttons have Tombola, Sports and Cards, and the server takes positions in all of the rooms.
 - Roulette Room: the furniture for the new casino rooms, in the hall's mahogany, brass and leather: slot machines with lit reels and a glowing jackpot topper, computer desks, a gold-and-glass tombola drum with its lit board of the numbers 1 to 90, televisions showing a match in gold frames, counters of any length, blackjack, poker and craps tables with their felt layouts and chairs, high tables with bar stools, door frames, and potted palms, monsteras, snake plants and topiaries.
 
 ### Changed

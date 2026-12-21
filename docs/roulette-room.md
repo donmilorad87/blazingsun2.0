@@ -31,6 +31,24 @@ With `t` = seconds into the round (`round_no = floor((now − EPOCH − i·30) /
 The page computes its clock offset from `now_ms` and derives the phases itself from `starts_ms` and `clock`; the
 server checks every request against its own time. Numbers are strings (`"0"` and `"00"` are two pockets).
 
+## The rooms
+
+The hall is the first of four rooms (`src/room/roomData.js` `ROOMS`, `RoomHall::ROOMS`; metres, x right, z towards
+the viewer, all 6.5 m high, ceilings in tiers down to 5.3 m). Models only: nothing is played outside the roulette room yet.
+
+| key | name | x | z | doors (3 m × 2.8 m, mahogany frames) | counter |
+|---|---|---|---|---|---|
+| `roulette` | Roulette Room | −22 … 22 | −16 … 16 | z = −16 at x = 0 → tombola; z = 16 at x = 0 → cards | east wall, 5 m, 1 man |
+| `tombola` | Tombola & Computers | −22 … 22 | −56 … −16 | x = 22 at z = −42 → sports | west wall, 9 m, 3 women |
+| `sports` | Sports Betting | 22 … 46 | −56 … −28 | | south wall, 7 m, 2 women |
+| `cards` | Card Games | −22 … 22 | 16 … 46 | | north wall, 5 m, 1 man |
+
+The server takes a position on the floor of any room (the rectangles, their lines included) and refuses one between
+them; the walls, the doors and the counters are the page's colliders (`COLLIDERS`: circles and boxes), so a figure
+goes from room to room only through a door. `state.hall.rooms` lists the rectangles as `[min x, max x, min z, max z]`.
+The page draws a room only when the camera is in it or sees it through a door (`roomsSeen`), each room's static
+shapes merged into one mesh: one draw call per material per room.
+
 ## Endpoints
 
 All under `/api/roulette-room/`, JSON in and out, for the logged-in account (session cookie; `401 {"error"}` without
@@ -204,13 +222,14 @@ Without a seat they cannot be cleared any more (`bets/clear` answers 403), and t
 ### `POST move`
 
 Body `{"x": 1.25, "z": -3.5, "dir": 1.57, "figure": "female", "pose": "run"}`: where the caller's figure stands
-(metres, within `hall`), where it looks (radians, −π to π) and what it does: `pose` is `stand`, `run`, `crouch` or
+(metres, on the floor of one of `hall.rooms`, see [The rooms](#the-rooms)), where it looks (radians, −π to π) and what it does: `pose` is `stand`, `run`, `crouch` or
 `jump` (`RoomHall::POSES`, as `src/room/roomWalk.js` has them; a page plays a jump's arc itself, the height is never
 sent). `figure` and `pose` are optional (`male`, `stand` when missing). Nothing is stored in the database: the
 position is checked, rounded to the centimetre and told to the hall as `pos`. **A move goes no further than a run
 carries**: from the session's last move it is cut to `MAX_PACE` (7 m/s; a run is 6.4) times the time since, plus
 `PACE_SLACK` (1.5 m, for requests that bunch up on the way), towards where it was sent. So the leap of a view's button
-is seen through the hub as a run there; the first move of a session is taken where it is. Answer `{"ok": true, "seated": true}`;
+is seen through the hub as a run there; the first move of a session is taken where it is, and a leap cut short whose
+end would lie between the rooms stays where it was. Answer `{"ok": true, "seated": true}`;
 `seated: false` tells a page that thought it sat that its seat is gone.
 
 A page sends it while its figure moves, at most 5 times a second, and **every 5 seconds when it stands or sits
@@ -219,7 +238,7 @@ written once in 10 s, however many moves come; nothing else is written).
 
 | status | when |
 |---|---|
-| 422 | `Invalid position.` — a coordinate that is not a number or lies outside the hall, a `dir` beyond ±3.15; `Invalid figure.`; `Invalid pose.` |
+| 422 | `Invalid position.` — a coordinate that is not a number or a point on no room's floor, a `dir` beyond ±3.15; `Invalid figure.`; `Invalid pose.` |
 | 429 | more than 6 moves within a second in this session (refused and bad moves count) — the move is dropped, send the next one |
 
 A position can only ever be the sender's own: the event carries the id and name of the session's account.
