@@ -314,6 +314,32 @@ final class RoomHallTest extends DatabaseTestCase
         self::assertSame(['stand', 'run', 'crouch', 'jump'], RoomHall::POSES, 'as src/room/roomWalk.js (POSES) has them');
     }
 
+    public function testAPositionIsOnTheFloorOfOneOfTheRooms(): void
+    {
+        $at = fn (): array => [$this->told[count($this->told) - 1]['x'], $this->told[count($this->told) - 1]['z']];
+        // In every room, and on the line of a door between two.
+        foreach ([[0, 0], [0, -16], [0, -40], [22, -42], [30, -40], [46, -56], [0, 40], [-22, 46]] as [$x, $z]) {
+            $this->nowMs += 60_000; // time enough to walk there
+            $response = $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0]);
+            self::assertSame(200, $response->status(), "$x, $z: " . json_encode($response->payload()));
+            self::assertSame([(float) $x, (float) $z], $at());
+        }
+        // Inside the rectangle round the rooms but on no room's floor: east of the roulette and card rooms.
+        foreach ([[30, 0], [23, -20], [40, 40]] as [$x, $z]) {
+            $this->nowMs += 1000;
+            self::assertSame(422, $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0])->status(), "$x, $z");
+        }
+        self::assertCount(8, $this->told, 'nothing off the floor is told');
+
+        // A leap cut short whose end would be off the floor (across the corner of the sports room) stays put.
+        $this->nowMs += 60_000;
+        $this->call('POST', 'move', ['x' => 45, 'z' => -29, 'dir' => 0]);
+        $this->nowMs += 1000;
+        self::assertSame(200, $this->call('POST', 'move', ['x' => 0, 'z' => 0, 'dir' => 0])->status());
+        self::assertSame([45.0, -29.0], $at());
+        self::assertSame(RoomHall::ROOMS, RoomHall::LIMITS['rooms']);
+    }
+
     public function testAMoveGoesNoFurtherThanARunCarriesInTheTimeSinceTheLast(): void
     {
         $at = fn (): array => [$this->told[count($this->told) - 1]['x'], $this->told[count($this->told) - 1]['z']];

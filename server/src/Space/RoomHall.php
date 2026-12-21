@@ -43,17 +43,23 @@ final readonly class RoomHall
     /** Of those, the streams one account may hold (a tab, and a reload whose old stream is not gone yet). */
     public const int MAX_STREAMS = 2;
 
-    /** The floor of the hall in metres, as src/room/roomData.js (HALL) draws it. */
+    /**
+     * The floor of the casino in metres, as src/room/roomData.js (ROOMS) draws it: the rooms as rectangles [min x,
+     * max x, min z, max z] (roulette, tombola, sports, cards). A position is on the floor of one of them; the walls
+     * between them and their doors are the page's (it walks only through the doors).
+     */
+    public const array ROOMS = [[-22.0, 22.0, -16.0, 16.0], [-22.0, 22.0, -56.0, -16.0], [22.0, 46.0, -56.0, -28.0], [-22.0, 22.0, 16.0, 46.0]];
+    /** The rectangle round all of them. */
     public const float MIN_X = -22.0;
-    public const float MAX_X = 22.0;
-    public const float MIN_Z = -16.0;
-    public const float MAX_Z = 16.0;
+    public const float MAX_X = 46.0;
+    public const float MIN_Z = -56.0;
+    public const float MAX_Z = 46.0;
     /** A direction is an angle in radians, -π to π (with room for rounding). */
     private const float MAX_DIR = 3.15;
 
     /** What a page needs to know of all this (state.hall). */
     public const array LIMITS = [
-        'min_x' => self::MIN_X, 'max_x' => self::MAX_X, 'min_z' => self::MIN_Z, 'max_z' => self::MAX_Z,
+        'min_x' => self::MIN_X, 'max_x' => self::MAX_X, 'min_z' => self::MIN_Z, 'max_z' => self::MAX_Z, 'rooms' => self::ROOMS,
         'seats' => self::SEATS, 'figures' => self::FIGURES, 'seat_ttl' => self::SEAT_TTL_SEC, 'heartbeat' => self::HEARTBEAT_SEC,
         'moves_per_sec' => self::MOVES_PER_SEC - 1, 'max_people' => self::MAX_PEOPLE,
     ];
@@ -141,12 +147,11 @@ final readonly class RoomHall
         if (!in_array($pose, self::POSES, true)) {
             throw new HttpException(422, 'Invalid pose.');
         }
-        [$x, $z] = self::paced(
-            $memory,
-            self::within($input['x'] ?? null, self::MIN_X, self::MAX_X),
-            self::within($input['z'] ?? null, self::MIN_Z, self::MAX_Z),
-            $nowMs,
-        );
+        [$x, $z] = [self::within($input['x'] ?? null, self::MIN_X, self::MAX_X), self::within($input['z'] ?? null, self::MIN_Z, self::MAX_Z)];
+        if (!self::onTheFloor($x, $z)) {
+            throw new HttpException(422, 'Invalid position.');
+        }
+        [$x, $z] = self::paced($memory, $x, $z, $nowMs);
         $event = [
             'e' => 'pos', 'id' => $user['id'], 'nick' => $user['username'], 'figure' => $figure, 'pose' => $pose,
             'x' => $x, 'z' => $z, 'dir' => self::within($input['dir'] ?? null, -self::MAX_DIR, self::MAX_DIR),
@@ -197,8 +202,22 @@ final readonly class RoomHall
         if ($apart <= $most) {
             return [$x, $z];
         }
+        $cut = [round($memory['x'] + ($x - $memory['x']) / $apart * $most, 2), round($memory['z'] + ($z - $memory['z']) / $apart * $most, 2)];
 
-        return [round($memory['x'] + ($x - $memory['x']) / $apart * $most, 2), round($memory['z'] + ($z - $memory['z']) / $apart * $most, 2)];
+        // Cut short across a corner between two rooms, the way may end off their floors: then it stays where it was.
+        return self::onTheFloor(...$cut) ? $cut : [$memory['x'], $memory['z']];
+    }
+
+    /** Whether a point is on the floor of one of the rooms (their walls' lines included). */
+    private static function onTheFloor(float $x, float $z): bool
+    {
+        foreach (self::ROOMS as [$minX, $maxX, $minZ, $maxZ]) {
+            if ($x >= $minX && $x <= $maxX && $z >= $minZ && $z <= $maxZ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param array{seat: int} $change */
