@@ -134,7 +134,7 @@ export class RoomPeople {
 			}
 			// Somebody new stands where they are first heard of.
 			const at = [ x, z, dir ].map( ( value ) => Number.isFinite( value ) ? value : 0 );
-			person = { id, nick: '', figure: FIGURES[ 0 ], x: at[ 0 ], z: at[ 1 ], dir: at[ 2 ], tx: at[ 0 ], tz: at[ 1 ], tdir: at[ 2 ], phase: 0, pace: 0, seat: null, heardMs: nowMs, pose: POSES[ 0 ], hop: false, crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1 };
+			person = { id, nick: '', figure: FIGURES[ 0 ], x: at[ 0 ], z: at[ 1 ], dir: at[ 2 ], tx: at[ 0 ], tz: at[ 1 ], tdir: at[ 2 ], phase: 0, pace: 0, seat: null, heardMs: nowMs, pose: POSES[ 0 ], hop: false, crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
 			this.byId.set( id, person );
 			this.list.push( person );
 		}

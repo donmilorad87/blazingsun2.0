@@ -63,8 +63,8 @@ export class RoomPlayer {
 		if ( Object.values( this.parts ).includes( null ) ) {
 			throw new Error( 'the hall\'s page is missing a part of the player\'s controls' );
 		}
-		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure(), pose: POSES[ 0 ], crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1 };
-		this.held = { run: false, crouch: false }; // Shift and Ctrl
+		this.me = { x: ENTRANCE.x + ( Math.random() * 2 - 1 ) * ENTRANCE.spread, z: ENTRANCE.z, dir: 0, phase: 0, pace: 0, seat: null, figure: rememberedFigure(), pose: POSES[ 0 ], crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 };
+		this.held = { run: false, crouch: false, jump: false }; // Shift, Ctrl and Space
 		this.crouched = false; // C and the crouch button: until pressed again
 		this.wants = { run: false, crouch: false, jump: false, moving: false }; // what the gait is asked, every frame
 		// V: from one's own eyes or over one's shoulder. Until V is pressed, seated from the eyes and walking from behind.
@@ -97,7 +97,7 @@ export class RoomPlayer {
 
 	/**
 	 * A key of the hall that is the player's own: E sits down, Escape stands up, Shift held runs, Ctrl held crouches,
-	 * C crouches or stands up again, Space jumps, V looks from one's own eyes or over one's shoulder.
+	 * C crouches or stands up again, Space jumps (held: one jump after another), V looks from one's own eyes or over one's shoulder.
 	 *
 	 * @return {boolean} whether it was one
 	 */
@@ -108,6 +108,7 @@ export class RoomPlayer {
 		} else if ( code === 'ControlLeft' || code === 'ControlRight' ) {
 			this.held.crouch = down;
 		} else if ( code === 'KeyC' || code === 'Space' || code === 'KeyV' ) {
+			this.held.jump = code === 'Space' ? down : this.held.jump; // held, it bunny hops
 			if ( down && ! event.repeat && code === 'KeyC' ) {
 				this.#crouch( ! this.crouched );
 			} else if ( down && ! event.repeat ) {
@@ -270,6 +271,7 @@ export class RoomPlayer {
 		const right = clamp( keys.right + stick.right, -1, 1 );
 		wants.run = this.held.run || Math.hypot( stick.forward, stick.right ) >= STICK_RUN;
 		wants.crouch = this.held.crouch || this.crouched;
+		wants.jump ||= this.held.jump && ! me.seat;
 		wants.moving = forward !== 0 || right !== 0;
 		me.pose = stepGait( me, wants, seconds );
 		wants.jump = false; // a jump is pressed once: not kept for later, not doubled in the air
@@ -549,7 +551,7 @@ export class RoomPlayer {
 		parts.jump.addEventListener( 'click', () => this.jump(), { signal } );
 		parts.crouch.addEventListener( 'click', () => this.#crouch( ! this.crouched ), { signal } );
 		// A key let go while the hall is not in focus is never heard as let go.
-		this.app.canvas.addEventListener( 'blur', () => Object.assign( this.held, { run: false, crouch: false } ), { signal } );
+		this.app.canvas.addEventListener( 'blur', () => Object.assign( this.held, { run: false, crouch: false, jump: false } ), { signal } );
 		this.#listenToStick( signal );
 	}
 

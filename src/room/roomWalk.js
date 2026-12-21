@@ -8,8 +8,11 @@ import { FLOOR } from './roomFurniture.js';
  * and its pace running and crouched (as parts of the walking pace).
  */
 export const WALKER = Object.freeze( { radius: 0.3, speed: 3.2, turn: 1.8, reach: 1.3, cadence: 4.2, run: 2, crouched: 0.5 } );
-/** A jump: how high (metres), how long (seconds), and how long one stands before the next (so the others see each). */
-export const JUMP = Object.freeze( { height: 0.5, seconds: 0.6, rest: 0.25 } );
+/**
+ * A jump: how high (metres), how long (seconds), how long one touches the floor before the next (long enough for the
+ * peers to be told a landing between bunny hops: RoomMesh SEND_MS), and how long a press waits for the landing and that touch.
+ */
+export const JUMP = Object.freeze( { height: 0.5, seconds: 0.6, rest: 0.1, buffer: 0.3 } );
 /** What a walker does, as the moves tell it (the server takes these). */
 export const POSES = Object.freeze( [ 'stand', 'run', 'crouch', 'jump' ] );
 const SETTLE = 8; // running and crouching come and go: this part of the way to them every second
@@ -147,7 +150,8 @@ export function jumpLift( seconds ) {
 
 /**
  * One frame of a walker's gait, written into it (allocates nothing): `crouch` and `run` (0 to 1, eased), `air` (seconds
- * into a jump, -1 on the floor), `ground` (seconds on the floor since the last jump), `lift` (metres over the floor)
+ * into a jump, -1 on the floor), `ground` (seconds on the floor since the last jump), `queued` (how long a press still
+ * waits for the floor), `lift` (metres over the floor)
  * and `speed` (the part of the walking pace).
  *
  * @param {{crouch: number, run: number, air: number, ground: number, lift: number, speed: number}} walker
@@ -160,8 +164,10 @@ export function stepGait( walker, wants, seconds ) {
 		const part = 1 - Math.exp( -SETTLE * seconds );
 		walker.crouch += ( ( wants.crouch ? 1 : 0 ) - walker.crouch ) * part;
 		walker.run += ( ( wants.run && ! wants.crouch ? 1 : 0 ) - walker.run ) * part;
-		if ( walker.air < 0 && wants.jump && walker.ground >= JUMP.rest ) {
+		walker.queued = wants.jump ? JUMP.buffer : Math.max( 0, ( walker.queued || 0 ) - seconds ); // a press waits a moment
+		if ( walker.air < 0 && walker.queued > 0 && walker.ground >= JUMP.rest ) {
 			walker.air = 0; // no jump from the air: only from the floor
+			walker.queued = 0;
 		}
 		if ( walker.air >= 0 ) {
 			walker.air += seconds;

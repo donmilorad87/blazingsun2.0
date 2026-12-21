@@ -102,7 +102,7 @@ test( 'an angle is wrapped into what the server takes', () => {
 	assert.ok( Math.abs( wrapAngle( 1e6 ) ) <= Math.PI );
 } );
 
-const walker = () => ( { crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1 } );
+const walker = () => ( { crouch: 0, run: 0, air: -1, ground: JUMP.rest, lift: 0, speed: 1, queued: 0 } );
 const WANTS = Object.freeze( { run: false, crouch: false, jump: false, moving: true } );
 
 test( 'a jump is an arc of about half a metre over about 0.6 s, back on the floor at its end', () => {
@@ -135,6 +135,28 @@ test( 'Space jumps once: no second jump in the air, and a moment on the floor be
 		stepGait( me, WANTS, 1 / 60 );
 	}
 	assert.equal( stepGait( me, { ...WANTS, jump: true }, 1 / 60 ), 'jump', 'after the rest it jumps again' );
+} );
+
+test( 'bunny hops: held, the jumps follow one another with only a touch of the floor; a press just before landing is kept', () => {
+	assert.ok( JUMP.rest <= 0.1 && JUMP.buffer >= 0.15, 'a short touch of the floor, a press kept a moment' );
+	const me = walker();
+	let jumps = 0;
+	for ( let frame = 0; frame < 180; frame++ ) { // 3 s with the key held
+		const before = me.air;
+		stepGait( me, { ...WANTS, jump: true }, 1 / 60 );
+		jumps += before < 0 && me.air >= 0 ? 1 : 0;
+	}
+	assert.ok( jumps >= 4, `${ jumps } jumps in 3 s` );
+	// Pressed once, 0.1 s before landing: the next jump starts as soon as the rest allows, without another press.
+	const hop = walker();
+	stepGait( hop, { ...WANTS, jump: true }, 1 / 60 );
+	for ( let frame = 1; frame < 60; frame++ ) {
+		stepGait( hop, { ...WANTS, jump: frame === 30 }, 1 / 60 );
+		if ( frame > 30 && hop.air >= 0 && hop.air < 0.1 ) {
+			return;
+		}
+	}
+	assert.fail( 'the press before landing was lost' );
 } );
 
 test( 'Shift runs at about twice the pace, Ctrl crouches at half of it; both come and go smoothly', () => {
