@@ -57,7 +57,7 @@ test( 'one who does not crawl is never put in the duct: a peer\'s move, the near
 
 test( 'the secret room is furnished: a private table, a safe, seats; the duct is empty', () => {
 	const kinds = FURNITURE.secret.map( ( [ kind ] ) => kind );
-	assert.ok( kinds.includes( 'pokerTable' ) && kinds.includes( 'safe' ) && kinds.includes( 'sofa' ) );
+	assert.ok( kinds.includes( 'privatePokerTable' ) && kinds.includes( 'safe' ) && kinds.includes( 'sofa' ) );
 	assert.deepEqual( FURNITURE.duct, [] );
 } );
 

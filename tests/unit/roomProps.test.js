@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ATLAS, KIND, STRIDE } from '../../src/room/roomGeometry.js';
-import { DOOR, FOOTPRINT, PROP_PICTURES, PROPS, counter } from '../../src/room/roomProps.js';
+import { CHAIRS, DOOR, FOOTPRINT, PROP_PICTURES, PROPS, counter } from '../../src/room/roomProps.js';
 
 /** The vertices of a mesh as objects. */
 function vertices( mesh ) {
@@ -89,23 +89,49 @@ test( 'the props are rich: wood with brass on every one, glass on the tombola dr
 	}
 } );
 
-test( 'the tables have their chairs: blackjack 7, poker 9, the lounge table 4; a sofa seats three', () => {
-	const seats = ( name ) => vertices( PROPS[ name ]() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.6 );
-	const count = ( name, perChair ) => seats( name ).length / perChair;
-	const one = vertices( PROPS.computerDesk() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.6 ).length;
-	assert.equal( count( 'blackjackTable', one ), 7 );
-	assert.equal( count( 'pokerTable', one ), 9 );
+test( 'the tables have their rooms\' chairs: blackjack 7, poker 9, the lounge table 4; a sofa seats three', () => {
+	const seats = ( mesh ) => vertices( mesh ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.6 ).length;
+	// How many of a room's chairs a prop has: its seat leather over one chair's (the felt and rails are higher).
+	const count = ( name, room ) => seats( PROPS[ name ]() ) / seats( CHAIRS[ room ]() );
+	assert.equal( count( 'computerDesk', 'tombola' ), 1 );
+	assert.equal( count( 'blackjackTable', 'cards' ), 7 );
+	assert.equal( count( 'pokerTable', 'cards' ), 9 );
+	assert.equal( count( 'privatePokerTable', 'secret' ), 9 );
 	const tray = vertices( PROPS.pokerTable() ).filter( ( point ) => point.kind === KIND.brass && point.y > 0.86 && Math.abs( point.x ) < 0.5 && Math.abs( point.z ) < 0.58 ); // inside the rail
 	assert.ok( tray.length > 0 && tray.every( ( point ) => point.z > 0.3 ), 'the dealer\'s chip tray lies on the felt at +z, the dealer\'s side' );
-	assert.equal( count( 'loungeTable', one ), 4 );
+	assert.equal( count( 'loungeTable', 'sports' ), 4 );
 	assert.ok( Math.max( ...vertices( PROPS.loungeTable() ).filter( ( point ) => point.kind === KIND.wood && Math.hypot( point.x, point.z ) < 0.47 ).map( ( point ) => point.y ) ) < 0.8, 'a low table, not a high one' );
 	const cushions = vertices( PROPS.sofa() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.5 && point.z < 0 );
 	assert.equal( new Set( cushions.map( ( point ) => Math.round( point.x * 2 ) ) ).size >= 3, true, 'three seat cushions in front' );
 	assert.ok( Math.max( ...vertices( PROPS.coffeeTable() ).map( ( point ) => point.y ) ) < 0.5, 'a coffee table is low' );
 	// The game tables: two players at chess, four at dominoes and at jamb.
-	assert.equal( count( 'chessTable', one ), 2 );
-	assert.equal( count( 'dominoTable', one ), 4 );
-	assert.equal( count( 'jambTable', one ), 4 );
+	assert.equal( count( 'chessTable', 'games' ), 2 );
+	assert.equal( count( 'dominoTable', 'games' ), 4 );
+	assert.equal( count( 'jambTable', 'games' ), 4 );
+} );
+
+test( 'five chairs, one to a room, each its own shape and upholstery, a sitter\'s size, cheap enough for nine round a table', () => {
+	const built = Object.entries( CHAIRS ).map( ( [ room, build ] ) => [ room, build() ] );
+	assert.deepEqual( built.map( ( [ room ] ) => room ).sort(), [ 'cards', 'games', 'secret', 'sports', 'tombola' ] );
+	const covers = new Set();
+	const shapes = new Set();
+	for ( const [ room, mesh ] of built ) {
+		const points = vertices( mesh );
+		const cover = points.find( ( point ) => point.kind === KIND.leather && point.y > 0.4 && point.y < 0.55 );
+		assert.ok( cover, `${ room }: an upholstered seat` );
+		covers.add( mesh.vertices.slice( points.indexOf( cover ) * STRIDE + 8, points.indexOf( cover ) * STRIDE + 11 ).join() );
+		shapes.add( `${ mesh.indices.length }:${ Math.max( ...points.map( ( point ) => point.y ) ).toFixed( 2 ) }` );
+		assert.ok( Math.max( ...points.map( ( point ) => point.y ) ) > 1, `${ room }: a back higher than the seat` );
+		assert.ok( points.every( ( point ) => Math.abs( point.x ) < 0.3 && Math.abs( point.z ) < 0.3 && point.y >= -1e-9 ), `${ room }: a chair's size, on the floor` );
+		assert.ok( mesh.indices.length / 3 <= 320, `${ room }: ${ mesh.indices.length / 3 } triangles` );
+		const back = points.filter( ( point ) => point.y > 0.7 );
+		assert.ok( mean( back, 'z' ) > 0.1, `${ room }: the back is behind the sitter (+z)` );
+	}
+	assert.equal( covers.size, 5, 'each room its own colour' );
+	assert.equal( shapes.size, 5, 'each room its own chair' );
+	// A bar stool is high (its seat over 0.7 m), an armchair wide and tufted.
+	assert.ok( Math.max( ...vertices( PROPS.barStool() ).filter( ( point ) => point.kind === KIND.leather && Math.hypot( point.x, point.z ) < 0.05 ).map( ( point ) => point.y ) ) > 0.7 );
+	assert.ok( FOOTPRINT.wingChair.x > 0.35 && vertices( PROPS.wingChair() ).filter( ( point ) => point.kind === KIND.leather && point.z > 0.24 && point.z < 0.25 ).length >= 4 * 20 );
 } );
 
 test( 'the pictures of the props have their own place in the atlas, apart from the tables\' pictures', () => {

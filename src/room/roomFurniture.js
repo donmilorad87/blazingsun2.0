@@ -7,10 +7,22 @@ import { FOOTPRINT } from './roomProps.js';
 const [ EAST, WEST, SOUTH ] = [ -Math.PI / 2, Math.PI / 2, Math.PI ]; // the front towards the room from that wall (north: 0)
 const SLOT_GAP = 1.1; // between the middles of two slot machines in a bank
 const PILASTER = 0.13; // a slot machine stands this far off its wall, clear of the pilasters
-const LOUNGE = FOOTPRINT.coffeeTable.z + 0.3 + FOOTPRINT.sofa.z; // from a coffee table's middle to its sofas'
+const LOUNGE = FOOTPRINT.coffeeTable.z + 0.25 + FOOTPRINT.wingChair.z; // from a coffee table's middle to its armchairs'
+const STOOL = FOOTPRINT.slotMachine.z + 0.12 + FOOTPRINT.barStool.z; // from a slot machine's middle to its bar stool's
 
-/** A bank of slot machines along a wall at x (their backs to it), their middles from z on, so many. */
-const slotBank = ( x, yaw, fromZ, count ) => Array.from( { length: count }, ( _, index ) => [ 'slotMachine', x, fromZ + index * SLOT_GAP, yaw ] );
+/**
+ * A bank of slot machines along a wall at x (their backs to it), their middles from z on, so many, a bar stool before
+ * each one (its sitter looking at the machine).
+ */
+const slotBank = ( x, yaw, fromZ, count ) => Array.from( { length: count }, ( _, index ) => [
+	[ 'slotMachine', x, fromZ + index * SLOT_GAP, yaw ],
+	[ 'barStool', x + Math.sin( yaw ) * STOOL, fromZ + index * SLOT_GAP, -yaw ],
+] ).flat();
+/** Four armchairs round a coffee table at x, z, each facing it. */
+const lounge = ( x, z ) => [
+	[ 'coffeeTable', x, z, 0 ],
+	[ 'wingChair', x, z + LOUNGE, 0 ], [ 'wingChair', x, z - LOUNGE, SOUTH ], [ 'wingChair', x + LOUNGE, z, EAST ], [ 'wingChair', x - LOUNGE, z, WEST ],
+];
 const slotX = ( wallX, inwards ) => wallX + inwards * ( WALL.half + PILASTER + FOOTPRINT.slotMachine.z );
 // A palm beside each door, on both its sides, in the room `inwards` from the door's wall.
 const besideDoor = ( door, inwards ) => [ -1, 1 ].map( ( side ) => {
@@ -61,10 +73,10 @@ export const FURNITURE = Object.freeze( {
 		...besideDoor( doorOf( 'roulette', 'cards' ), 1 ), ...besideDoor( doorOf( 'cards', 'sports' ), -1 ),
 		...corners( -22, 22, 16, 46 ),
 	],
-	// No counter and no game: six seating groups (two sofas facing over a coffee table) either side of the aisle that
-	// runs down the lobby from the sports room's door, under its chandeliers; palms by the doors and in the corners.
+	// No counter and no game: six seating groups (four leather armchairs round a coffee table) either side of the aisle
+	// that runs down the lobby from the sports room's door, under its chandeliers; palms by the doors and in the corners.
 	lobby: [
-		...[ 28, 40 ].flatMap( ( x ) => [ -50, -37, -24 ].flatMap( ( z ) => [ [ 'coffeeTable', x, z, 0 ], [ 'sofa', x, z + LOUNGE, 0 ], [ 'sofa', x, z - LOUNGE, SOUTH ] ] ) ),
+		...[ 28, 40 ].flatMap( ( x ) => [ -50, -37, -24 ].flatMap( ( z ) => lounge( x, z ) ) ),
 		...besideDoor( doorOf( 'tombola', 'lobby' ), 1 ), ...besideDoor( doorOf( 'lobby', 'games' ), -1 ),
 		...corners( 22, 46, -56, -16 ),
 	],
@@ -78,9 +90,9 @@ export const FURNITURE = Object.freeze( {
 		...corners( 22, 46, -16, 16 ),
 	],
 	duct: [],
-	// Behind the duct: a private poker table under its chandelier, a safe in the wall, two sofas, palms in the corners.
+	// Behind the duct: a private poker table with thrones under its chandelier, a safe in the wall, two sofas, palms in the corners.
 	secret: [
-		[ 'pokerTable', -49, 31, 0 ],
+		[ 'privatePokerTable', -49, 31, 0 ],
 		[ 'safe', -54 + WALL.half + FOOTPRINT.safe.z + 0.05, 28, WEST ],
 		[ 'sofa', -49, 25 + WALL.half + FOOTPRINT.sofa.z + 0.05, SOUTH ], [ 'sofa', -49, 37 - WALL.half - FOOTPRINT.sofa.z - 0.05, 0 ],
 		...corners( -54, -44, 25, 37 ),

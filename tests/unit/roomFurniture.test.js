@@ -16,8 +16,10 @@ test( 'each room has the furniture of the contract', () => {
 	assert.equal( count( 'sports', 'tv' ), 8 );
 	assert.ok( count( 'sports', 'loungeTable' ) >= 6, 'low tables with chairs' );
 	assert.equal( count( 'sports', 'highTable' ), 0, 'no high tables and bar stools' );
-	assert.ok( count( 'lobby', 'sofa' ) >= 6, 'the lobby has sofas to sit on' );
 	assert.ok( count( 'lobby', 'coffeeTable' ) >= 3 );
+	assert.equal( count( 'lobby', 'wingChair' ), 4 * count( 'lobby', 'coffeeTable' ), 'four armchairs round every coffee table' );
+	assert.equal( count( 'lobby', 'sofa' ), 0, 'the armchairs took the sofas\' place' );
+	assert.equal( count( 'roulette', 'barStool' ), count( 'roulette', 'slotMachine' ), 'a bar stool before every slot machine' );
 	assert.ok( [ 'chessTable', 'dominoTable', 'jambTable' ].every( ( kind ) => count( 'games', kind ) >= 3 ), 'the game room: chess, dominoes and jamb' );
 	assert.deepEqual( [ 'blackjackTable', 'pokerTable', 'crapsTable' ].map( ( kind ) => count( 'cards', kind ) ), [ 3, 3, 1 ] );
 	for ( const room of ROOMS.filter( ( { crawl } ) => ! crawl ) ) {
@@ -49,6 +51,25 @@ test( 'every piece stands in its room, apart from the others, and leaves the doo
 	}
 	for ( const [ key, { x, z } ] of Object.entries( ENTRIES ) ) {
 		assert.ok( isFree( x, z, WALKER.radius, FLOOR ), key );
+	}
+} );
+
+test( 'a bar stool stands before its slot machine, its sitter facing it; an armchair faces its coffee table', () => {
+	const near = ( room, kind, x, z, reach ) => FURNITURE[ room ].filter( ( [ name, px, pz ] ) => name === kind && Math.hypot( px - x, pz - z ) < reach );
+	for ( const [ , x, z, yaw ] of FURNITURE.roulette.filter( ( [ kind ] ) => kind === 'slotMachine' ) ) {
+		const [ stool ] = near( 'roulette', 'barStool', x, z, 1 );
+		assert.ok( stool, `a stool before the slot machine at ${ x }, ${ z }` );
+		// The machine's front looks along (sin yaw, -cos yaw): the stool is on that side and looks back at it.
+		assert.ok( ( stool[ 1 ] - x ) * Math.sin( yaw ) - ( stool[ 2 ] - z ) * Math.cos( yaw ) > 0.5, 'in front of it' );
+		assert.ok( Math.abs( Math.cos( stool[ 3 ] - yaw ) + 1 ) < 1e-9, 'facing it' );
+	}
+	for ( const [ , x, z ] of FURNITURE.lobby.filter( ( [ kind ] ) => kind === 'coffeeTable' ) ) {
+		const chairs = near( 'lobby', 'wingChair', x, z, 1.5 );
+		assert.equal( chairs.length, 4 );
+		for ( const [ , cx, cz, yaw ] of chairs ) {
+			const [ lookX, lookZ ] = [ Math.sin( yaw ), -Math.cos( yaw ) ];
+			assert.ok( ( x - cx ) * lookX + ( z - cz ) * lookZ > 0.9, `the armchair at ${ cx }, ${ cz } looks at its table` );
+		}
 	}
 } );
 

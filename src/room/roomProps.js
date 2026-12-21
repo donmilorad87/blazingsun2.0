@@ -95,30 +95,170 @@ function lying( { vertices, indices } ) {
 	}
 	return { vertices: out, indices };
 }
-/** A ring of round section (a hoop): its radius, how thick, at height `y` of the turning axis. */
-const hoop = ( radius, thick, y = 0 ) => lathe( Array.from( { length: 7 }, ( _, step ) => [ radius + Math.cos( step / 6 * Math.PI * 2 ) * thick, y + Math.sin( step / 6 * Math.PI * 2 ) * thick ] ), null, 14 );
+/** A ring of round section (a hoop): its radius, how thick, at height `y` of the turning axis, in so many segments. */
+const hoop = ( radius, thick, y = 0, segments = 14 ) => lathe( Array.from( { length: 7 }, ( _, step ) => [ radius + Math.cos( step / 6 * Math.PI * 2 ) * thick, y + Math.sin( step / 6 * Math.PI * 2 ) * thick ] ), null, segments );
 
 /** How far a seat at `at` [x, z] is turned so that it looks at `towards`. */
 const lookingAt = ( [ x, z ], [ tx, tz ] ) => Math.atan2( tx - x, -( tz - z ) );
 
-/** A casino chair: mahogany legs and frame, a leather seat and back, brass trim; its sitter looks towards -z. */
-function chair() {
-	const mesh = empty();
-	for ( const x of [ -0.2, 0.2 ] ) {
-		for ( const z of [ -0.2, 0.2 ] ) {
-			box( mesh, [ x, 0.21, z ], [ 0.022, 0.21, 0.022 ], WOOD_DARK );
+/** A flat plate facing -z (a row of nails, a tapestry): its middle and half its size. */
+function plate( mesh, [ x, y, z ], [ halfWide, halfHigh ], paint ) {
+	polygon( mesh, [ [ x + halfWide, y + halfHigh, z ], [ x - halfWide, y + halfHigh, z ], [ x - halfWide, y - halfHigh, z ], [ x + halfWide, y - halfHigh, z ] ], paint );
+}
+
+/** The buttons of a tufted back: small diamonds facing -z in rows round x, y, every other row one fewer, between them. */
+function tufts( mesh, [ x, y, z ], [ columns, rows ], [ apartX, apartY ], paint ) {
+	const size = 0.013;
+	for ( let row = 0; row < rows; row++ ) {
+		const count = columns - row % 2;
+		for ( let column = 0; column < count; column++ ) {
+			const [ bx, by ] = [ x + ( column - ( count - 1 ) / 2 ) * apartX, y + ( row - ( rows - 1 ) / 2 ) * apartY ];
+			polygon( mesh, [ [ bx, by + size, z ], [ bx - size, by, z ], [ bx, by - size, z ], [ bx + size, by, z ] ], paint );
 		}
 	}
-	box( mesh, [ 0, 0.435, 0 ], [ 0.24, 0.015, 0.24 ], WOOD_RED );
-	box( mesh, [ 0, 0.48, -0.01 ], [ 0.225, 0.03, 0.22 ], LEATHER );
-	box( mesh, [ 0, 0.45, -0.243 ], [ 0.24, 0.008, 0.005 ], BRASS );
-	for ( const x of [ -0.21, 0.21 ] ) {
-		box( mesh, [ x, 0.72, 0.215 ], [ 0.02, 0.28, 0.02 ], WOOD_RED );
+}
+
+/** Leather (or velvet) of a colour, and the darker shade of its buttons' folds. */
+const upholstered = ( colour ) => Object.freeze( { cover: made( colour, KIND.leather ), button: made( colour.map( ( value ) => value * 0.35 ), KIND.leather ) } );
+/** Each room's upholstery: its own colour (the tombola emerald, the sports room navy, ...), the bar stools' green. */
+const UPHOLSTERY = Object.freeze( {
+	tombola: upholstered( [ 0.04, 0.2, 0.09 ] ),
+	sports: upholstered( [ 0.05, 0.08, 0.27 ] ),
+	cards: upholstered( [ 0.42, 0.03, 0.06 ] ),
+	secret: upholstered( [ 0.21, 0.05, 0.3 ] ),
+	games: upholstered( [ 0.33, 0.045, 0.04 ] ),
+	lobby: upholstered( [ 0.55, 0.26, 0.1 ] ),
+	bar: upholstered( [ 0.07, 0.26, 0.08 ] ),
+} );
+const TAPESTRY = made( [ 0.55, 0.42, 0.3 ], KIND.leather );
+
+/** A swivel chair's foot: five mahogany legs on black casters round a hub, a black column up to `seatY`. */
+function swivelBase( mesh, reach, seatY ) {
+	for ( let leg = 0; leg < 5; leg++ ) {
+		const [ x, , z ] = turned( [ reach, 0, 0 ], leg * 2 * Math.PI / 5 + Math.PI / 2 );
+		tube( mesh, [ x * 0.2, 0.15, z * 0.2 ], [ x, 0.07, z ], 0.026, WOOD_DARK, 6 );
+		box( mesh, [ x, 0.035, z ], [ 0.02, 0.035, 0.02 ], BLACK );
 	}
-	box( mesh, [ 0, 0.8, 0.215 ], [ 0.19, 0.17, 0.025 ], LEATHER );
-	box( mesh, [ 0, 1.0, 0.215 ], [ 0.235, 0.018, 0.03 ], BRASS );
+	tube( mesh, [ 0, 0.1, 0 ], [ 0, 0.2, 0 ], 0.06, WOOD_DARK, 6 );
+	tube( mesh, [ 0, 0.2, 0 ], [ 0, seatY, 0 ], 0.03, BLACK, 6 );
+}
+
+// The chairs of the rooms (the user's pictures), each sitter looking towards -z, the back at +z.
+
+/** The tombola's: a carved armchair, fluted front legs, sabre back legs, a tufted back under a carved crest. */
+function crestChair( { cover, button } ) {
+	const mesh = empty();
+	for ( const x of [ -0.2, 0.2 ] ) {
+		tube( mesh, [ x, 0, -0.2 ], [ x, 0.42, -0.2 ], 0.024, WOOD_RED, 6 );
+		box( mesh, [ x, 0.42, -0.2 ], [ 0.03, 0.03, 0.03 ], WOOD_DARK ); // the carved block over a front leg
+		tube( mesh, [ x, 0.002, 0.23 ], [ x, 0.42, 0.2 ], 0.022, WOOD_RED, 6 );
+		tube( mesh, [ x * 1.05, 0.42, 0.2 ], [ x * 1.1, 1.02, 0.23 ], 0.024, WOOD_RED, 6 );
+		box( mesh, [ x * 1.15, 0.66, -0.02 ], [ 0.025, 0.018, 0.2 ], WOOD_RED );
+		tube( mesh, [ x * 1.15, 0.45, -0.19 ], [ x * 1.15, 0.65, -0.2 ], 0.02, WOOD_RED, 6 );
+	}
+	box( mesh, [ 0, 0.41, 0 ], [ 0.235, 0.035, 0.225 ], WOOD_RED );
+	box( mesh, [ 0, 0.475, -0.01 ], [ 0.22, 0.035, 0.215 ], cover );
+	plate( mesh, [ 0, 0.448, -0.2265 ], [ 0.215, 0.004 ], BRASS );
+	box( mesh, [ 0, 0.76, 0.225 ], [ 0.19, 0.2, 0.025 ], cover );
+	tufts( mesh, [ 0, 0.76, 0.199 ], [ 4, 4 ], [ 0.085, 0.09 ], button );
+	for ( const y of [ 0.565, 0.955 ] ) {
+		plate( mesh, [ 0, y, 0.199 ], [ 0.185, 0.004 ], BRASS );
+	}
+	box( mesh, [ 0, 0.99, 0.23 ], [ 0.235, 0.035, 0.03 ], WOOD_RED );
+	const crest = ( half, y ) => [ [ -half, y, 0.21 ], [ half, y, 0.21 ], [ half, y, 0.25 ], [ -half, y, 0.25 ] ];
+	solid( mesh, crest( 0.16, 1.025 ), crest( 0.05, 1.11 ), WOOD_DARK );
+	plate( mesh, [ 0, 1.04, 0.2085 ], [ 0.1, 0.006 ], BRASS );
 	return mesh;
 }
+
+/** The card room's: a gilded armchair, its seat and back in velvet with a tapestry, a gilded cartouche on top. */
+function gildedChair( { cover } ) {
+	const mesh = empty();
+	for ( const x of [ -0.2, 0.2 ] ) {
+		for ( const z of [ -0.19, 0.2 ] ) {
+			tube( mesh, [ x, 0, z ], [ x, 0.4, z ], 0.022, BRASS, 5 );
+		}
+		tube( mesh, [ x * 1.05, 0.4, 0.2 ], [ x * 1.05, 1.0, 0.23 ], 0.022, BRASS, 5 );
+		box( mesh, [ x * 1.12, 0.65, -0.03 ], [ 0.024, 0.02, 0.19 ], BRASS );
+		tube( mesh, [ x * 1.12, 0.44, -0.19 ], [ x * 1.12, 0.65, -0.2 ], 0.02, BRASS, 5 );
+	}
+	box( mesh, [ 0, 0.41, 0 ], [ 0.235, 0.035, 0.225 ], BRASS );
+	box( mesh, [ 0, 0.48, -0.01 ], [ 0.225, 0.04, 0.215 ], cover );
+	polygon( mesh, [ [ -0.16, 0.521, 0.15 ], [ 0.16, 0.521, 0.15 ], [ 0.16, 0.521, -0.17 ], [ -0.16, 0.521, -0.17 ] ], TAPESTRY );
+	box( mesh, [ 0, 0.75, 0.225 ], [ 0.18, 0.2, 0.022 ], cover );
+	plate( mesh, [ 0, 0.75, 0.202 ], [ 0.14, 0.16 ], TAPESTRY );
+	box( mesh, [ 0, 0.98, 0.23 ], [ 0.23, 0.03, 0.03 ], BRASS );
+	const cartouche = ( half, y ) => [ [ -half, y, 0.215 ], [ half, y, 0.215 ], [ half, y, 0.245 ], [ -half, y, 0.245 ] ];
+	solid( mesh, cartouche( 0.13, 1.01 ), cartouche( 0.04, 1.1 ), BRASS );
+	return mesh;
+}
+
+/** The secret room's: a throne, carved wood, lions' heads on its arms, a tall tufted back under a carved crown. */
+function throneChair( { cover, button } ) {
+	const mesh = empty();
+	for ( const x of [ -0.22, 0.22 ] ) {
+		tube( mesh, [ x, 0, -0.2 ], [ x, 0.4, -0.2 ], 0.03, WOOD_RED, 4 );
+		tube( mesh, [ x, 0.003, 0.22 ], [ x, 0.4, 0.2 ], 0.03, WOOD_RED, 4 );
+		tube( mesh, [ x * 1.05, 0.4, 0.22 ], [ x * 1.05, 1.25, 0.25 ], 0.03, WOOD_RED, 4 );
+		box( mesh, [ x * 1.12, 0.66, 0.01 ], [ 0.03, 0.025, 0.19 ], WOOD_RED );
+		box( mesh, [ x * 1.12, 0.62, -0.2 ], [ 0.045, 0.09, 0.045 ], BRASS ); // the lion's head, gilded
+	}
+	box( mesh, [ 0, 0.4, 0 ], [ 0.25, 0.05, 0.235 ], WOOD_RED );
+	box( mesh, [ 0, 0.49, -0.01 ], [ 0.235, 0.04, 0.225 ], cover );
+	plate( mesh, [ 0, 0.46, -0.2365 ], [ 0.23, 0.004 ], BRASS );
+	box( mesh, [ 0, 0.83, 0.24 ], [ 0.2, 0.3, 0.025 ], cover );
+	tufts( mesh, [ 0, 0.83, 0.214 ], [ 3, 4 ], [ 0.1, 0.13 ], button );
+	const crown = ( half, y ) => [ [ -half, y, 0.22 ], [ half, y, 0.22 ], [ half, y, 0.265 ], [ -half, y, 0.265 ] ];
+	solid( mesh, crown( 0.28, 1.13 ), crown( 0.08, 1.4 ), WOOD_RED );
+	plate( mesh, [ 0, 1.2, 0.219 ], [ 0.2, 0.012 ], BRASS );
+	return mesh;
+}
+
+/** The game room's: a captain's swivel chair, a tall tufted balloon back, wooden arms on turned spindles. */
+function captainChair( { cover, button } ) {
+	const mesh = empty();
+	swivelBase( mesh, 0.22, 0.4 );
+	box( mesh, [ 0, 0.42, 0 ], [ 0.22, 0.03, 0.21 ], WOOD_RED );
+	box( mesh, [ 0, 0.48, -0.01 ], [ 0.215, 0.04, 0.205 ], cover );
+	plate( mesh, [ 0, 0.452, -0.2165 ], [ 0.21, 0.004 ], BRASS );
+	const back = ( half, y ) => [ [ -half, y, 0.2 ], [ half, y, 0.2 ], [ half, y, 0.245 ], [ -half, y, 0.245 ] ];
+	solid( mesh, back( 0.17, 0.5 ), back( 0.21, 0.95 ), cover );
+	solid( mesh, back( 0.21, 0.95 ), back( 0.1, 1.2 ), cover );
+	tufts( mesh, [ 0, 0.85, 0.198 ], [ 4, 5 ], [ 0.08, 0.08 ], button );
+	for ( const x of [ -0.235, 0.235 ] ) {
+		box( mesh, [ x, 0.66, -0.03 ], [ 0.025, 0.018, 0.17 ], WOOD_RED );
+		box( mesh, [ x, 0.685, 0 ], [ 0.02, 0.008, 0.12 ], cover );
+		tube( mesh, [ x, 0.45, -0.17 ], [ x, 0.66, -0.18 ], 0.018, WOOD_RED, 6 );
+	}
+	return mesh;
+}
+
+/** The sports room's: a club swivel chair, a skirt nailed in brass, a tufted back with a rolled top, padded arms. */
+function clubChair( { cover, button } ) {
+	const mesh = empty();
+	swivelBase( mesh, 0.22, 0.27 );
+	box( mesh, [ 0, 0.33, 0 ], [ 0.23, 0.06, 0.22 ], cover );
+	plate( mesh, [ 0, 0.28, -0.2215 ], [ 0.225, 0.004 ], BRASS );
+	box( mesh, [ 0, 0.44, -0.01 ], [ 0.21, 0.05, 0.205 ], cover );
+	box( mesh, [ 0, 0.78, 0.2 ], [ 0.21, 0.3, 0.035 ], cover );
+	tufts( mesh, [ 0, 0.82, 0.164 ], [ 4, 4 ], [ 0.09, 0.1 ], button );
+	tube( mesh, [ -0.21, 1.08, 0.2 ], [ 0.21, 1.08, 0.2 ], 0.04, cover, 6 );
+	for ( const x of [ -0.235, 0.235 ] ) {
+		box( mesh, [ x, 0.64, -0.01 ], [ 0.03, 0.025, 0.2 ], cover );
+		plate( mesh, [ x, 0.64, -0.2115 ], [ 0.028, 0.004 ], BRASS );
+		tube( mesh, [ x, 0.39, -0.13 ], [ x, 0.62, -0.18 ], 0.022, WOOD_RED, 6 );
+	}
+	return mesh;
+}
+
+/** The five chairs of the rooms, each in its room's upholstery. */
+export const CHAIRS = Object.freeze( {
+	tombola: () => crestChair( UPHOLSTERY.tombola ),
+	cards: () => gildedChair( UPHOLSTERY.cards ),
+	secret: () => throneChair( UPHOLSTERY.secret ),
+	games: () => captainChair( UPHOLSTERY.games ),
+	sports: () => clubChair( UPHOLSTERY.sports ),
+} );
 
 /** A whole prop moved along z (so that it stands in the middle of its footprint). */
 function centred( mesh, shiftZ ) {
@@ -174,7 +314,7 @@ export function computerDesk() {
 	frame( mesh, [ 0, 1.08, 0.446 ], [ 0.28, 0.165 ], [ 0.012, 0.004 ], BRASS );
 	box( mesh, [ 0, 0.768, 0.17 ], [ 0.22, 0.008, 0.07 ], BLACK );
 	box( mesh, [ 0.32, 0.768, 0.17 ], [ 0.03, 0.008, 0.05 ], BLACK );
-	add( mesh, chair(), Math.PI, [ 0, 0, -0.4 ] );
+	add( mesh, CHAIRS.tombola(), Math.PI, [ 0, 0, -0.4 ] );
 	return mesh;
 }
 
@@ -314,13 +454,16 @@ export function blackjackTable() {
 	for ( let seat = 0; seat < 7; seat++ ) {
 		const angle = Math.PI * ( 0.13 + 0.74 * seat / 6 );
 		const place = [ Math.cos( angle ) * 1.55, -Math.sin( angle ) * 1.55 ];
-		add( mesh, chair(), lookingAt( place, [ 0, 0 ] ), [ place[ 0 ], 0, place[ 1 ] ] );
+		add( mesh, CHAIRS.cards(), lookingAt( place, [ 0, 0 ] ), [ place[ 0 ], 0, place[ 1 ] ] );
 	}
 	return centred( mesh, 0.89 );
 }
 
-/** A poker table (any poker, not one game's): an oval of felt, a leather rail, nine chairs round it, the dealer's tray at +z. */
-export function pokerTable() {
+/**
+ * A poker table (any poker, not one game's): an oval of felt, a leather rail, nine chairs round it (the card room's
+ * gilded ones, or `chair`), the dealer's tray at +z.
+ */
+export function pokerTable( chair = CHAIRS.cards ) {
 	const mesh = empty();
 	const at = ( inset ) => oval( 1.35 - inset, 0.75 - inset );
 	tableRail( mesh, at, [ 0.62, 0.9 ], 0.13 );
@@ -362,10 +505,13 @@ export function loungeTable() {
 	shaped( mesh, hoop( 0.45, 0.012, 0.74 ), BRASS );
 	// A chair faces -z as built: turned so that each one faces the table from its side.
 	for ( const [ x, z, yaw ] of [ [ 0, -0.72, Math.PI ], [ 0, 0.72, 0 ], [ 0.72, 0, -Math.PI / 2 ], [ -0.72, 0, Math.PI / 2 ] ] ) {
-		add( mesh, chair(), yaw, [ x, 0, z ] );
+		add( mesh, CHAIRS.sports(), yaw, [ x, 0, z ] );
 	}
 	return mesh;
 }
+
+/** The secret room's private poker table: the same table with thrones round it. */
+export const privatePokerTable = () => pokerTable( CHAIRS.secret );
 
 /** A three-seat leather sofa on a mahogany base with brass trim and feet, its seats to the front (-z). */
 export function sofa() {
@@ -389,6 +535,64 @@ export function sofa() {
 	return mesh;
 }
 
+/**
+ * The lobby's armchair: a wingback in tufted cognac leather, rolled arms, brass nails along its base, square dark
+ * legs; its sitter looks towards -z.
+ */
+export function wingChair() {
+	const { cover, button } = UPHOLSTERY.lobby;
+	const mesh = empty();
+	for ( const x of [ -0.32, 0.32 ] ) {
+		for ( const z of [ -0.32, 0.32 ] ) {
+			box( mesh, [ x, 0.07, z ], [ 0.03, 0.07, 0.03 ], WOOD_DARK );
+		}
+	}
+	box( mesh, [ 0, 0.27, 0 ], [ 0.37, 0.13, 0.37 ], cover );
+	plate( mesh, [ 0, 0.16, -0.3715 ], [ 0.36, 0.005 ], BRASS );
+	box( mesh, [ 0, 0.45, -0.03 ], [ 0.29, 0.05, 0.32 ], cover );
+	box( mesh, [ 0, 0.78, 0.31 ], [ 0.3, 0.38, 0.06 ], cover );
+	tufts( mesh, [ 0, 0.82, 0.2485 ], [ 5, 5 ], [ 0.1, 0.1 ], button );
+	for ( const side of [ -1, 1 ] ) {
+		box( mesh, [ side * 0.34, 0.5, -0.04 ], [ 0.05, 0.1, 0.33 ], cover );
+		tube( mesh, [ side * 0.35, 0.62, -0.37 ], [ side * 0.35, 0.62, 0.26 ], 0.05, cover, 6 );
+		plate( mesh, [ side * 0.35, 0.5, -0.3715 ], [ 0.045, 0.09 ], button ); // the scroll of the arm's front
+		const wing = ( y, front ) => [ [ side * 0.3, y, front ], [ side * 0.39, y, front ], [ side * 0.39, y, 0.37 ], [ side * 0.3, y, 0.37 ] ];
+		solid( mesh, wing( 0.66, -0.05 ), wing( 1.12, 0.12 ), cover );
+	}
+	return mesh;
+}
+
+/**
+ * A bar stool before a slot machine: four turned walnut legs with a foot ring, a round seat in green leather with
+ * brass nails, a low curved back; its sitter looks towards -z.
+ */
+export function barStool() {
+	const { cover } = UPHOLSTERY.bar;
+	const mesh = empty();
+	const leg = lathe( [ [ 0.02, 0 ], [ 0.026, 0.07 ], [ 0.017, 0.2 ], [ 0.03, 0.36 ], [ 0.018, 0.5 ], [ 0.022, 0.66 ] ], null, 6 );
+	for ( const x of [ -0.14, 0.14 ] ) {
+		for ( const z of [ -0.14, 0.14 ] ) {
+			shaped( mesh, leg, WOOD_RED, { at: [ x, 0, z ] } );
+		}
+	}
+	shaped( mesh, hoop( 0.2, 0.012, 0.24, 12 ), WOOD_RED );
+	shaped( mesh, lathe( [ [ 0.19, 0.64 ], [ 0.21, 0.67 ], [ 0.2, 0.7 ] ], null, 14 ), WOOD_RED );
+	shaped( mesh, lathe( [ [ 0.205, 0.7 ], [ 0.2, 0.745 ], [ 0.15, 0.77 ], [ 0, 0.775 ] ], null, 14 ), cover );
+	shaped( mesh, lathe( [ [ 0.207, 0.703 ], [ 0.207, 0.712 ] ], null, 14 ), BRASS );
+	// The back: three pieces round the seat's rear (+z), walnut outside, leather in front of it, on two posts.
+	const arc = ( angle, radius, y ) => [ Math.cos( angle ) * radius, y, Math.sin( angle ) * radius ];
+	for ( let piece = 0; piece < 3; piece++ ) {
+		const [ from, to ] = [ Math.PI * ( 0.2 + piece * 0.2 ), Math.PI * ( 0.4 + piece * 0.2 ) ];
+		const ring = ( radius, y ) => [ arc( from, radius, y ), arc( to, radius, y ), arc( to, radius + 0.03, y ), arc( from, radius + 0.03, y ) ];
+		solid( mesh, ring( 0.17, 0.86 ), ring( 0.17, 1.06 ), WOOD_RED );
+		solid( mesh, ring( 0.145, 0.88 ), ring( 0.145, 1.04 ), cover );
+	}
+	for ( const angle of [ Math.PI * 0.22, Math.PI * 0.78 ] ) {
+		tube( mesh, arc( angle, 0.185, 0.7 ), arc( angle, 0.185, 0.87 ), 0.016, WOOD_RED, 5 );
+	}
+	return mesh;
+}
+
 const IVORY = made( [ 0.9, 0.86, 0.74 ], KIND.paint );
 const EBONY = made( [ 0.05, 0.04, 0.035 ], KIND.paint );
 export const CHESS_SQUARE_TOP = 0.762; // the top of a chess table's squares, where its pieces stand
@@ -408,7 +612,7 @@ function gameTable( mesh, half ) {
 function chairsRound( mesh, out, four ) {
 	const places = [ [ 0, -out, Math.PI ], [ 0, out, 0 ], [ out, 0, -Math.PI / 2 ], [ -out, 0, Math.PI / 2 ] ];
 	for ( const [ x, z, yaw ] of places.slice( 0, four ? 4 : 2 ) ) {
-		add( mesh, chair(), yaw, [ x, 0, z ] );
+		add( mesh, CHAIRS.games(), yaw, [ x, 0, z ] );
 	}
 }
 
@@ -639,7 +843,7 @@ export function topiary() {
 }
 
 /** Every builder without a parameter, by name. */
-export const PROPS = Object.freeze( { slotMachine, computerDesk, tombolaDrum, numberBoard, tv, blackjackTable, pokerTable, crapsTable, loungeTable, sofa, coffeeTable, safe, chessTable, dominoTable, jambTable, bookcase, doorFrame, pottedPalm, monstera, snakePlant, topiary } );
+export const PROPS = Object.freeze( { slotMachine, computerDesk, tombolaDrum, numberBoard, tv, blackjackTable, pokerTable, privatePokerTable, crapsTable, loungeTable, sofa, wingChair, barStool, coffeeTable, safe, chessTable, dominoTable, jambTable, bookcase, doorFrame, pottedPalm, monstera, snakePlant, topiary } );
 
 /** Half of each prop's size along x and z (its collider); a counter's depends on its length. */
 export const FOOTPRINT = Object.freeze( {
@@ -650,9 +854,12 @@ export const FOOTPRINT = Object.freeze( {
 	tv: Object.freeze( { x: 0.76, z: 0.11 } ),
 	blackjackTable: Object.freeze( { x: 1.76, z: 0.92 } ),
 	pokerTable: Object.freeze( { x: 2, z: 1.43 } ),
+	privatePokerTable: Object.freeze( { x: 2.01, z: 1.45 } ),
 	crapsTable: Object.freeze( { x: 1.96, z: 0.71 } ),
 	loungeTable: Object.freeze( { x: 0.97, z: 0.97 } ),
 	sofa: Object.freeze( { x: 1.06, z: 0.43 } ),
+	wingChair: Object.freeze( { x: 0.4, z: 0.38 } ),
+	barStool: Object.freeze( { x: 0.22, z: 0.22 } ),
 	coffeeTable: Object.freeze( { x: 0.57, z: 0.57 } ),
 	safe: Object.freeze( { x: 0.45, z: 0.45 } ),
 	chessTable: Object.freeze( { x: 0.37, z: 0.97 } ),
