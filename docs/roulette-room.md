@@ -33,16 +33,17 @@ server checks every request against its own time. Numbers are strings (`"0"` and
 
 ## The rooms
 
-The hall is the first of five rooms (`src/room/roomData.js` `ROOMS`, `RoomHall::ROOMS`; metres, x right, z towards
+The hall is the first of six rooms (and a hidden seventh) (`src/room/roomData.js` `ROOMS`, `RoomHall::ROOMS`; metres, x right, z towards
 the viewer, all 6.5 m high, ceilings in tiers down to 5.3 m). Models only: nothing is played outside the roulette room yet.
 
 | key | name | x | z | doors (3 m × 2.8 m, mahogany frames) | counter |
 |---|---|---|---|---|---|
-| `roulette` | Roulette Room | −22 … 22 | −16 … 16 | z = −16 at x = 0 → tombola; z = 16 at x = 0 → cards | east wall, 5 m, 1 man |
+| `roulette` | Roulette Room | −22 … 22 | −16 … 16 | z = −16 at x = 0 → tombola; z = 16 at x = 0 → cards; x = 22 at z = −4 → games | east wall, 5 m, 1 man |
 | `tombola` | Tombola & Computers | −22 … 22 | −56 … −16 | x = 22 at z = −42 → lobby | west wall, 9 m, 3 women |
-| `sports` | Sports Betting | 22 … 46 | 2 … 46 | z = 2 at x = 34 → lobby; x = 22 at z = 31 → cards | east wall (opposite the card room's door), 7 m, 2 women |
+| `sports` | Sports Betting | 22 … 46 | 16 … 46 | z = 16 at x = 34 → games; x = 22 at z = 31 → cards | east wall (opposite the card room's door), 7 m, 2 women |
 | `cards` | Card Games | −22 … 22 | 16 … 46 | x = 22 at z = 31 → sports | north wall, 5 m, 1 man |
-| `lobby` | Lobby | 22 … 46 | −56 … 2 | x = 22 at z = −42 → tombola; z = 2 at x = 34 → sports | none (sofas, chandeliers) |
+| `lobby` | Lobby | 22 … 46 | −56 … −16 | x = 22 at z = −42 → tombola; z = −16 at x = 34 → games | none (sofas, chandeliers) |
+| `games` | Game Room | 22 … 46 | −16 … 16 | x = 22 at z = −4 → roulette; z = −16 → lobby; z = 16 → sports (both at x = 34) | none (6 chess, 4 domino, 4 jamb tables, bookcases) |
 | `duct` | Ventilation duct (0.8 m high, `crawl`) | −44 … −22 | 30.5 … 31.5 | grilles (0.8 × 0.7 m) at x = −22 → cards and x = −44 → secret | none |
 | `secret` | Secret Room | −54 … −44 | 25 … 37 | through the duct only | none (a private poker table, a safe, sofas) |
 
@@ -53,9 +54,9 @@ the viewer, all 6.5 m high, ceilings in tiers down to 5.3 m). Models only: nothi
 without `crawl` is put back on the nearest floor (`intoRooms( …, crawling )`), and the server takes a position in a
 duct (`RoomHall::DUCTS`) only with the pose `crawl` (422 otherwise). The free camera of a visitor stays out.
 
-The doors make a ring: roulette → tombola → lobby → sports → cards → roulette. The roulette room's east wall touches
-the lobby and the sports room but has no door. Entering the sports room from the card room one faces east, so the
-lobby's door (the lobby lies north of it, beside the tombola room) is on the left, not on the right.
+The doors make a ring: roulette → tombola → lobby → games → sports → cards → roulette, and the game room has a door to
+the roulette room too (its counter moved 2.5 m south for it). Entering the sports room from the card room one faces
+east: the counter is ahead, the game room's door on the left (north).
 
 The server takes a position on the floor of any room (the rectangles, their lines included) and refuses one off them; the walls, the doors and the counters are the page's colliders (`COLLIDERS`: circles and boxes), so a figure
 goes from room to room only through a door. `state.hall.rooms` lists the rectangles as `[min x, max x, min z, max z]`.

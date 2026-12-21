@@ -74,12 +74,15 @@ test( 'the colliders are a circle for every table and stool; a walker is free be
 
 test( 'the rooms of the casino floor and their doors, as the contract lays them out', () => {
 	assert.deepEqual( ROOMS.map( ( { key, minX, maxX, minZ, maxZ } ) => [ key, minX, maxX, minZ, maxZ ] ), [
-		[ 'roulette', -22, 22, -16, 16 ], [ 'tombola', -22, 22, -56, -16 ], [ 'sports', 22, 46, 2, 46 ], [ 'cards', -22, 22, 16, 46 ], [ 'lobby', 22, 46, -56, 2 ],
-		[ 'duct', -44, -22, 30.5, 31.5 ], [ 'secret', -54, -44, 25, 37 ],
+		[ 'roulette', -22, 22, -16, 16 ], [ 'tombola', -22, 22, -56, -16 ], [ 'sports', 22, 46, 16, 46 ], [ 'cards', -22, 22, 16, 46 ], [ 'lobby', 22, 46, -56, -16 ],
+		[ 'duct', -44, -22, 30.5, 31.5 ], [ 'secret', -54, -44, 25, 37 ], [ 'games', 22, 46, -16, 16 ],
 	] );
 	assert.equal( HALL, ROOMS[ 0 ], 'the hall is the roulette room' );
-	// A ring: roulette, tombola, lobby, sports, cards and back to roulette; no other doors.
-	assert.deepEqual( DOORS.map( ( door ) => door.between ), [ [ 'roulette', 'tombola' ], [ 'roulette', 'cards' ], [ 'tombola', 'lobby' ], [ 'lobby', 'sports' ], [ 'cards', 'sports' ], [ 'cards', 'duct' ], [ 'duct', 'secret' ] ] );
+	// A ring: roulette, tombola, lobby, games, sports, cards and back to roulette, the game room open to the roulette
+	// room too; no other doors.
+	assert.deepEqual( DOORS.map( ( door ) => door.between ), [
+		[ 'roulette', 'tombola' ], [ 'roulette', 'cards' ], [ 'tombola', 'lobby' ], [ 'lobby', 'games' ], [ 'games', 'sports' ], [ 'roulette', 'games' ], [ 'cards', 'sports' ], [ 'cards', 'duct' ], [ 'duct', 'secret' ],
+	] );
 	for ( const door of DOORS.filter( ( { kind } ) => kind === 'door' ) ) {
 		const [ x, , z ] = door.middle;
 		// A door's middle lies on the shared line of both its rooms.
@@ -93,7 +96,7 @@ test( 'the rooms of the casino floor and their doors, as the contract lays them 
 } );
 
 test( 'a room is found by its floor; outside them a point is brought into the nearest', () => {
-	assert.deepEqual( [ [ 0, 0 ], [ 0, -40 ], [ 30, 20 ], [ 0, 40 ], [ 30, -20 ], [ 22, -10 ], [ 50, 0 ], [ 0, 60 ] ].map( ( [ x, z ] ) => roomIndexAt( x, z ) ), [ 0, 1, 2, 3, 4, 0, -1, -1 ] );
+	assert.deepEqual( [ [ 0, 0 ], [ 0, -40 ], [ 30, 20 ], [ 0, 40 ], [ 30, -20 ], [ 30, 0 ], [ 22, -10 ], [ 50, 0 ], [ 0, 60 ] ].map( ( [ x, z ] ) => roomIndexAt( x, z ) ), [ 0, 1, 2, 3, 4, 7, 0, -1, -1 ] );
 	assert.deepEqual( intoRooms( [ 0, 0 ], 50, 0 ), [ 46, 0 ] );
 	assert.deepEqual( intoRooms( [ 0, 0 ], 30, 50, 1 ), [ 30, 45 ] );
 	assert.deepEqual( intoRooms( [ 0, 0 ], 5, 5 ), [ 5, 5 ] );
@@ -104,10 +107,13 @@ test( 'the walls close every room but at its doors; counters are walled off with
 	assert.equal( isFree( 0, -16, 0.3 ), true );
 	assert.equal( isFree( 22, -30, 0.3 ), false, 'tombola and lobby have no door there' );
 	assert.equal( isFree( 22, -42, 0.3 ), true, 'the lobby door' );
-	assert.equal( isFree( 22, -10, 0.3 ), false, 'no door from the roulette room to the lobby' );
-	assert.equal( isFree( 22, 10, 0.3 ), false, 'nor to the sports room' );
-	assert.equal( isFree( 34, 2, 0.3 ), true, 'the door from the lobby to the sports room' );
-	assert.equal( isFree( 28, 2, 0.3 ), false, 'and the wall beside it' );
+	assert.equal( isFree( 22, -4, 0.3 ), true, 'the door from the roulette room to the game room' );
+	assert.equal( isFree( 22, -10, 0.3 ), false, 'and the wall beside it' );
+	assert.equal( isFree( 22, 10, 0.3 ), false, 'one door only' );
+	assert.equal( isFree( 34, -16, 0.3 ), true, 'the door from the lobby to the game room' );
+	assert.equal( isFree( 28, -16, 0.3 ), false, 'and the wall beside it' );
+	assert.equal( isFree( 34, 16, 0.3 ), true, 'the door from the game room to the sports room' );
+	assert.equal( isFree( 28, 16, 0.3 ), false, 'and the wall beside it' );
 	assert.equal( isFree( 22, 31, 0.3 ), true, 'the door from the card room to the sports room' );
 	assert.equal( isFree( 22, 40, 0.3 ), false, 'and the wall beside it' );
 	assert.ok( WALLS.length > 12 && WALLS.every( ( wall ) => wall.kind === 'wall' || wall.kind === 'grille' ) );
@@ -133,13 +139,13 @@ test( 'a picture shows the room of the eye and the rooms behind the doors it see
 	roomsSeen( out, [ 0, 2, 0 ], none );
 	assert.deepEqual( keys(), [ 'roulette' ], 'no door in the picture: only its own room' );
 	roomsSeen( out, [ 0, 2, 0 ], all );
-	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'cards' ], 'the lobby and sports doors are not seen through the near doors from there' );
+	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'cards', 'games' ], 'its three doors; the doors beyond them are not seen through them from there' );
 	roomsSeen( out, [ -1.2, 2, -14 ], all );
-	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'cards', 'lobby' ], 'close to the tombola door, at a slant, the lobby door shows through it' );
+	assert.deepEqual( keys(), [ 'roulette', 'tombola', 'cards', 'lobby', 'games' ], 'close to the tombola door, at a slant, the lobby door shows through it' );
 	roomsSeen( out, [ 30, 2, -40 ], all );
-	assert.deepEqual( keys(), [ 'tombola', 'sports', 'lobby' ], 'from the lobby: the tombola and sports rooms, not the roulette room behind the tombola' );
+	assert.deepEqual( keys(), [ 'tombola', 'lobby', 'games' ], 'from the lobby: the tombola and game rooms, not the rooms behind them' );
 	roomsSeen( out, [ 30, 2, 20 ], all );
-	assert.deepEqual( keys(), [ 'sports', 'cards', 'lobby' ], 'from the sports room: the lobby and the card room' );
+	assert.deepEqual( keys(), [ 'sports', 'cards', 'games' ], 'from the sports room: the game room and the card room' );
 	roomsSeen( out, [ 0, 2, -30 ], ( door ) => door.between[ 1 ] === 'tombola' && door.between[ 0 ] === 'roulette' );
 	assert.deepEqual( keys(), [ 'roulette', 'tombola' ], 'only the door to the roulette room is in the picture' );
 	roomsSeen( out, [ 60, 2, 0 ], none );

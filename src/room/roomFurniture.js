@@ -30,7 +30,7 @@ export const FURNITURE = Object.freeze( {
 	roulette: [
 		...[ -12.4, -2.2, 8 ].flatMap( ( z ) => slotBank( slotX( -22, 1 ), WEST, z, 5 ) ),
 		...[ -12.4, 8 ].flatMap( ( z ) => slotBank( slotX( 22, -1 ), EAST, z, 5 ) ),
-		[ 'snakePlant', -21.35, -5.1, WEST ], [ 'snakePlant', -21.35, 5.1, WEST ], [ 'monstera', 20.95, -5.4, 0 ], [ 'monstera', 20.95, 5.4, 0 ],
+		[ 'snakePlant', -21.35, -5.1, WEST ], [ 'snakePlant', -21.35, 5.1, WEST ], [ 'monstera', 20.95, 6.4, 0 ], // the east wall's middle: the game room's door, the counter
 		...besideDoor( doorOf( 'roulette', 'tombola' ), 1 ), ...besideDoor( doorOf( 'roulette', 'cards' ), -1 ),
 		...corners( -22, 22, -16, 16 ),
 	],
@@ -48,11 +48,11 @@ export const FURNITURE = Object.freeze( {
 	// card room's door, low tables with chairs in the room's four quarters, the way from both doors to the counter free.
 	sports: [
 		...[ 25.07, 31.02, 36.98, 42.93 ].map( ( x ) => [ 'tv', x, 46 - WALL.half - FOOTPRINT.tv.z, 0 ] ),
-		...[ 10.31, 15.79, 32.21, 37.69 ].map( ( z ) => [ 'tv', 46 - WALL.half - FOOTPRINT.tv.z, z, EAST ] ),
-		...[ 28, 40 ].flatMap( ( x ) => [ 9, 15, 37.5, 42.5 ].map( ( z ) => [ 'loungeTable', x, z, 0 ] ) ),
-		[ 'snakePlant', 45.39, 19.9, EAST ], [ 'snakePlant', 45.39, 28.1, EAST ],
-		...besideDoor( doorOf( 'lobby', 'sports' ), 1 ), ...besideDoor( doorOf( 'cards', 'sports' ), 1 ),
-		...corners( 22, 46, 2, 46 ),
+		...[ 19.08, 25.04, 36.96, 42.92 ].map( ( z ) => [ 'tv', 46 - WALL.half - FOOTPRINT.tv.z, z, EAST ] ),
+		...[ 28, 40 ].flatMap( ( x ) => [ 20.5, 25.5, 37, 42 ].map( ( z ) => [ 'loungeTable', x, z, 0 ] ) ),
+		[ 'snakePlant', 45.39, 27, EAST ], [ 'snakePlant', 45.39, 35, EAST ],
+		...besideDoor( doorOf( 'games', 'sports' ), 1 ), ...besideDoor( doorOf( 'cards', 'sports' ), 1 ),
+		...corners( 22, 46, 16, 46 ),
 	],
 	// 3 blackjack, 3 poker and a craps table, each under its ring of the ceiling; plants by the walls.
 	cards: [
@@ -64,9 +64,18 @@ export const FURNITURE = Object.freeze( {
 	// No counter and no game: six seating groups (two sofas facing over a coffee table) either side of the aisle that
 	// runs down the lobby from the sports room's door, under its chandeliers; palms by the doors and in the corners.
 	lobby: [
-		...[ 28, 40 ].flatMap( ( x ) => [ -50, -31, -13 ].flatMap( ( z ) => [ [ 'coffeeTable', x, z, 0 ], [ 'sofa', x, z + LOUNGE, 0 ], [ 'sofa', x, z - LOUNGE, SOUTH ] ] ) ),
-		...besideDoor( doorOf( 'tombola', 'lobby' ), 1 ), ...besideDoor( doorOf( 'lobby', 'sports' ), -1 ),
-		...corners( 22, 46, -56, 2 ),
+		...[ 28, 40 ].flatMap( ( x ) => [ -50, -37, -24 ].flatMap( ( z ) => [ [ 'coffeeTable', x, z, 0 ], [ 'sofa', x, z + LOUNGE, 0 ], [ 'sofa', x, z - LOUNGE, SOUTH ] ] ) ),
+		...besideDoor( doorOf( 'tombola', 'lobby' ), 1 ), ...besideDoor( doorOf( 'lobby', 'games' ), -1 ),
+		...corners( 22, 46, -56, -16 ),
+	],
+	// A quiet club: chess tables west of the aisle that runs from the lobby's door to the sports room's, dominoes and
+	// jamb east of it, bookcases along the east wall, the way in from the roulette room free.
+	games: [
+		...[ 26.5, 30 ].flatMap( ( x ) => [ -11, 3, 9 ].map( ( z ) => [ 'chessTable', x, z, 0 ] ) ),
+		...[ 38.5, 42.5 ].flatMap( ( x ) => [ [ 'dominoTable', x, -10, 0 ], [ 'dominoTable', x, -4, 0 ], [ 'jambTable', x, 4, 0 ], [ 'jambTable', x, 10, 0 ] ] ),
+		...[ -12, -6, 0, 6, 12 ].map( ( z ) => [ 'bookcase', 46 - WALL.half - FOOTPRINT.bookcase.z, z, EAST ] ),
+		...besideDoor( doorOf( 'roulette', 'games' ), 1 ), ...besideDoor( doorOf( 'lobby', 'games' ), 1 ), ...besideDoor( doorOf( 'games', 'sports' ), -1 ),
+		...corners( 22, 46, -16, 16 ),
 	],
 	duct: [],
 	// Behind the duct: a private poker table under its chandelier, a safe in the wall, two sofas, palms in the corners.

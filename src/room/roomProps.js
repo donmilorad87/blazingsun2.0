@@ -389,6 +389,124 @@ export function sofa() {
 	return mesh;
 }
 
+const IVORY = made( [ 0.9, 0.86, 0.74 ], KIND.paint );
+const EBONY = made( [ 0.05, 0.04, 0.035 ], KIND.paint );
+
+/** A square game table at 0.74 m: a mahogany top with a gold edge, four turned legs, as wide as `half` twice. */
+function gameTable( mesh, half ) {
+	box( mesh, [ 0, 0.74, 0 ], [ half, 0.02, half ], WOOD_RED );
+	box( mesh, [ 0, 0.72, 0 ], [ half + 0.005, 0.008, half + 0.005 ], BRASS );
+	for ( const x of [ -1, 1 ] ) {
+		for ( const z of [ -1, 1 ] ) {
+			tube( mesh, [ x * ( half - 0.06 ), 0, z * ( half - 0.06 ) ], [ x * ( half - 0.06 ), 0.72, z * ( half - 0.06 ) ], 0.03, WOOD_DARK, 6 );
+		}
+	}
+}
+
+/** Chairs round a table, `out` from its middle, facing it: on its -z and +z sides (two) or on all four. */
+function chairsRound( mesh, out, four ) {
+	const places = [ [ 0, -out, Math.PI ], [ 0, out, 0 ], [ out, 0, -Math.PI / 2 ], [ -out, 0, Math.PI / 2 ] ];
+	for ( const [ x, z, yaw ] of places.slice( 0, four ? 4 : 2 ) ) {
+		add( mesh, chair(), yaw, [ x, 0, z ] );
+	}
+}
+
+/** A piece of chess: a turned body (`tall`: a king or queen, else a pawn or rook) on the board at x, z. */
+function chessPiece( mesh, x, z, paint, tall ) {
+	const top = tall ? 0.1 : 0.05;
+	shaped( mesh, lathe( [ [ 0.018, 0 ], [ 0.016, 0.008 ], [ 0.008, top * 0.6 ], [ 0.012, top ], [ 0, top + 0.006 ] ], null, 8 ), paint, { at: [ x, 0.76, z ] } );
+}
+
+/** A chess table: the board of 64 squares inlaid in the top, a game under way, two chairs facing over it. */
+export function chessTable() {
+	const mesh = empty();
+	gameTable( mesh, 0.36 );
+	const square = 0.06;
+	box( mesh, [ 0, 0.7605, 0 ], [ 4 * square + 0.02, 0.0005, 4 * square + 0.02 ], WOOD_DARK );
+	for ( let row = 0; row < 8; row++ ) {
+		for ( let column = row % 2; column < 8; column += 2 ) {
+			const [ x, z ] = [ ( column - 3.5 ) * square, ( row - 3.5 ) * square ];
+			polygon( mesh, [ [ x - square / 2, 0.761, z + square / 2 ], [ x + square / 2, 0.761, z + square / 2 ], [ x + square / 2, 0.761, z - square / 2 ], [ x - square / 2, 0.761, z - square / 2 ] ], IVORY );
+		}
+	}
+	// A game under way: [column, row, tall] of the white pieces (-z, the near player's) and of the black.
+	const white = [ [ 4, 0, 1 ], [ 3, 1, 1 ], [ 0, 0, 0 ], [ 7, 0, 0 ], [ 1, 1, 0 ], [ 4, 3, 0 ], [ 5, 2, 0 ], [ 6, 1, 0 ] ];
+	const black = [ [ 4, 7, 1 ], [ 2, 4, 1 ], [ 0, 7, 0 ], [ 7, 7, 0 ], [ 1, 6, 0 ], [ 3, 4, 0 ], [ 5, 5, 0 ], [ 6, 6, 0 ] ];
+	for ( const [ list, paint, sign ] of [ [ white, IVORY, -1 ], [ black, EBONY, 1 ] ] ) {
+		for ( const [ column, row, tall ] of list ) {
+			chessPiece( mesh, ( column - 3.5 ) * square, sign * ( row - 3.5 ) * -square, paint, tall === 1 );
+		}
+	}
+	chairsRound( mesh, 0.72, false );
+	return mesh;
+}
+
+/** A domino table: a line of ivory tiles laid out on the top, each player's tiles stood up before them, four chairs. */
+export function dominoTable() {
+	const mesh = empty();
+	gameTable( mesh, 0.45 );
+	const tile = ( x, z, along, standing ) => {
+		const [ hx, hz ] = along ? [ 0.024, 0.012 ] : [ 0.012, 0.024 ];
+		box( mesh, [ x, 0.76 + ( standing ? 0.024 : 0.004 ), z ], standing ? [ hx, 0.024, 0.004 ] : [ hx, 0.004, hz ], IVORY );
+		if ( ! standing ) {
+			box( mesh, [ x, 0.7685, z ], along ? [ 0.001, 0.0005, hz * 0.8 ] : [ hx * 0.8, 0.0005, 0.001 ], EBONY ); // the line between its halves
+		}
+	};
+	for ( let index = -3; index <= 3; index++ ) {
+		tile( index * 0.05, 0, true, false );
+	}
+	tile( 0.15, 0.05, false, false );
+	tile( -0.15, -0.05, false, false );
+	for ( const side of [ -1, 1 ] ) {
+		for ( let index = -2; index <= 2; index++ ) {
+			tile( index * 0.03, side * 0.33, true, true );
+		}
+	}
+	chairsRound( mesh, 0.8, true );
+	return mesh;
+}
+
+/** A jamb table: five dice, a leather cup, a score pad with a pencil before each of the four chairs. */
+export function jambTable() {
+	const mesh = empty();
+	gameTable( mesh, 0.45 );
+	for ( const [ x, z ] of [ [ -0.06, 0.02 ], [ 0.01, -0.04 ], [ 0.07, 0.03 ], [ -0.02, 0.09 ], [ 0.05, -0.1 ] ] ) {
+		box( mesh, [ x, 0.775, z ], [ 0.012, 0.012, 0.012 ], IVORY );
+	}
+	shaped( mesh, lathe( [ [ 0.04, 0 ], [ 0.045, 0.1 ], [ 0.04, 0.1 ], [ 0.035, 0.01 ], [ 0, 0.01 ] ], null, 12 ), LEATHER, { at: [ -0.15, 0.76, -0.12 ] } );
+	shaped( mesh, hoop( 0.045, 0.004, 0.86 ), BRASS, { at: [ -0.15, 0, -0.12 ] } );
+	for ( const [ x, z ] of [ [ 0, -0.33 ], [ 0, 0.33 ], [ 0.33, 0 ], [ -0.33, 0 ] ] ) {
+		box( mesh, [ x, 0.762, z ], [ 0.06, 0.002, 0.08 ], IVORY );
+		box( mesh, [ x + 0.075, 0.766, z ], [ 0.004, 0.004, 0.07 ], made( [ 0.85, 0.65, 0.15 ], KIND.paint ) );
+	}
+	chairsRound( mesh, 0.8, true );
+	return mesh;
+}
+
+/** A tall bookcase of mahogany against a wall (its back at +z): five shelves of books in leather colours, gold edges. */
+export function bookcase() {
+	const mesh = empty();
+	const [ half, depth, high ] = [ 0.9, 0.17, 2.2 ];
+	box( mesh, [ 0, high / 2, depth - 0.01 ], [ half, high / 2, 0.01 ], WOOD_DARK );
+	for ( const x of [ -half + 0.02, half - 0.02 ] ) {
+		box( mesh, [ x, high / 2, 0 ], [ 0.02, high / 2, depth ], WOOD_RED );
+	}
+	const spines = [ [ 0.35, 0.05, 0.05 ], [ 0.08, 0.2, 0.12 ], [ 0.1, 0.08, 0.25 ], [ 0.45, 0.3, 0.1 ], [ 0.2, 0.06, 0.15 ] ].map( ( colour ) => made( colour, KIND.leather ) );
+	for ( let shelf = 0; shelf < 5; shelf++ ) {
+		const y = 0.08 + shelf * 0.44;
+		box( mesh, [ 0, y, 0 ], [ half - 0.04, 0.02, depth - 0.02 ], WOOD_RED );
+		box( mesh, [ 0, y + 0.02, -depth + 0.02 ], [ half - 0.04, 0.004, 0.004 ], BRASS );
+		if ( shelf < 4 ) {
+			for ( let book = 0; book < 6; book++ ) {
+				const x = -half + 0.2 + book * 0.27;
+				box( mesh, [ x, y + 0.17, 0.02 ], [ 0.11, 0.15 - ( ( book + shelf ) % 3 ) * 0.02, 0.11 ], spines[ ( book + shelf * 2 ) % spines.length ] );
+			}
+		}
+	}
+	box( mesh, [ 0, high + 0.03, 0 ], [ half + 0.03, 0.03, depth + 0.02 ], WOOD_RED );
+	return mesh;
+}
+
 /** A safe: a black steel box on a mahogany plinth, a brass dial, a handle and hinges, a gold edge round its door. */
 export function safe() {
 	const mesh = empty();
@@ -536,7 +654,7 @@ export function topiary() {
 }
 
 /** Every builder without a parameter, by name. */
-export const PROPS = Object.freeze( { slotMachine, computerDesk, tombolaDrum, numberBoard, tv, blackjackTable, pokerTable, crapsTable, loungeTable, sofa, coffeeTable, safe, doorFrame, pottedPalm, monstera, snakePlant, topiary } );
+export const PROPS = Object.freeze( { slotMachine, computerDesk, tombolaDrum, numberBoard, tv, blackjackTable, pokerTable, crapsTable, loungeTable, sofa, coffeeTable, safe, chessTable, dominoTable, jambTable, bookcase, doorFrame, pottedPalm, monstera, snakePlant, topiary } );
 
 /** Half of each prop's size along x and z (its collider); a counter's depends on its length. */
 export const FOOTPRINT = Object.freeze( {
@@ -552,6 +670,10 @@ export const FOOTPRINT = Object.freeze( {
 	sofa: Object.freeze( { x: 1.06, z: 0.43 } ),
 	coffeeTable: Object.freeze( { x: 0.57, z: 0.57 } ),
 	safe: Object.freeze( { x: 0.45, z: 0.45 } ),
+	chessTable: Object.freeze( { x: 0.37, z: 0.97 } ),
+	dominoTable: Object.freeze( { x: 1.05, z: 1.05 } ),
+	jambTable: Object.freeze( { x: 1.05, z: 1.05 } ),
+	bookcase: Object.freeze( { x: 0.93, z: 0.19 } ),
 	doorFrame: Object.freeze( { x: 1.84, z: 0.21 } ),
 	pottedPalm: Object.freeze( { x: 0.9, z: 1 } ),
 	monstera: Object.freeze( { x: 0.81, z: 0.8 } ),

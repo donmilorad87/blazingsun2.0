@@ -19,8 +19,8 @@ export const KIND = Object.freeze( { paint: 0, wood: 1, brass: 2, carpet: 3, pic
  */
 export const ATLAS = Object.freeze( { size: 2048, strip: 512, layout: [ 512, 0, 836, 512 ], sign: [ 1536, 0, 512, 128 ], chips: [ 1536, 128, 96, 5 ], stars: [ 1536, 640, 512, 384 ], steps: [ 1352, 0, 160, 256 ] } );
 
-/** The light along the steps of each room's ceiling (by ROOMS' order): gold, emerald, sapphire, ruby, champagne, (the duct has none), violet. */
-export const COVES = Object.freeze( [ [ 1, 0.78, 0.36 ], [ 0.25, 1, 0.55 ], [ 0.3, 0.55, 1 ], [ 1, 0.22, 0.3 ], [ 1, 0.9, 0.7 ], [ 0.75, 0.85, 1 ], [ 0.75, 0.35, 1 ] ] );
+/** The light along the steps of each room's ceiling (by ROOMS' order): gold, emerald, sapphire, ruby, champagne, (the duct has none), violet, amber. */
+export const COVES = Object.freeze( [ [ 1, 0.78, 0.36 ], [ 0.25, 1, 0.55 ], [ 0.3, 0.55, 1 ], [ 1, 0.22, 0.3 ], [ 1, 0.9, 0.7 ], [ 0.75, 0.85, 1 ], [ 0.75, 0.35, 1 ], [ 1, 0.55, 0.18 ] ] );
 
 const HALF_SIDE =Math.PI / SEATS_PER_TABLE; // from the middle of a side of the octagon to its corner
 const NO_PICTURE = [ -1, -1 ];

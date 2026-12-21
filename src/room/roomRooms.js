@@ -19,7 +19,7 @@ import { ballMesh, gridIndices, lathe, turned } from '../space/shapes3d.js';
  * material to shade, lamps only), the lacquered wood of its dado and cornice (`dark`) and pilasters (`red`), and the
  * paint of its ceiling, seen from below and lit from far under it, so lighter (`ceiling`). Roulette: mahogany under
  * warm mahogany; tombola: walnut under deep green; sports: wenge under navy; cards: rosewood under aubergine; lobby:
- * teak under ivory; the duct: steel; the secret room: ebony under gold.
+ * teak under ivory; the duct: steel; the secret room: ebony under gold; the game room: oak under oxblood.
  */
 export const ROOM_TONES = Object.freeze( [
 	[ [ 0.23, 0.065, 0.04 ], [ 0.12, 0.032, 0.022 ], [ 0.34, 0.09, 0.048 ], [ 0.5, 0.16, 0.075 ] ],
@@ -29,6 +29,7 @@ export const ROOM_TONES = Object.freeze( [
 	[ [ 0.24, 0.11, 0.045 ], [ 0.13, 0.06, 0.024 ], [ 0.38, 0.18, 0.075 ], [ 0.62, 0.5, 0.34 ] ],
 	[ [ 0.3, 0.31, 0.33 ], [ 0.2, 0.21, 0.22 ], [ 0.4, 0.41, 0.43 ], [ 0.3, 0.31, 0.32 ] ],
 	[ [ 0.1, 0.045, 0.035 ], [ 0.05, 0.022, 0.018 ], [ 0.17, 0.07, 0.05 ], [ 0.55, 0.38, 0.14 ] ],
+	[ [ 0.16, 0.11, 0.05 ], [ 0.08, 0.055, 0.025 ], [ 0.26, 0.17, 0.08 ], [ 0.38, 0.09, 0.08 ] ],
 ].map( ( [ wall, dark, red, ceiling ] ) => Object.freeze( { wall: made( wall, KIND.paint ), dark: made( dark, KIND.wood ), red: made( red, KIND.wood ), ceiling: made( ceiling, KIND.paint ) } ) ) );
 const GOLD = made( [ 0.95, 0.72, 0.3 ], KIND.brass );
 const LAMP = made( [ 1, 0.93, 0.78 ], KIND.light );
@@ -58,15 +59,17 @@ export const CEILINGS = Object.freeze( [
 		[ [ -22, -7.4, -36, -16 ], [ -14.7, -26 ], [ 5.6, 8 ], 2.4, 2 ], [ [ -7.4, 7.4, -36, -16 ], [ 0, -26 ], [ 5.6, 8 ], 2.4, 2 ], [ [ 7.4, 22, -36, -16 ], [ 14.7, -26 ], [ 5.6, 8 ], 2.4, 2 ],
 	],
 	// Sports: long bands stepping across the room, towards the screens of the south wall.
-	[ [ 2, 13 ], [ 13, 24 ], [ 24, 35 ], [ 35, 46 ] ].map( ( [ minZ, maxZ ] ) => [ [ 22, 46, minZ, maxZ ], [ 34, ( minZ + maxZ ) / 2 ], [ 10.6, 3.9 ], 6, 3 ] ),
+	[ [ 16, 26 ], [ 26, 36 ], [ 36, 46 ] ].map( ( [ minZ, maxZ ] ) => [ [ 22, 46, minZ, maxZ ], [ 34, ( minZ + maxZ ) / 2 ], [ 10.6, 3.6 ], 6, 3 ] ),
 	// Cards: a ring over every table (CARD_TABLES lie in the middles of these cells).
 	[ [ -22, -11 ], [ -11, 0 ], [ 0, 11 ], [ 11, 22 ] ].flatMap( ( [ minX, maxX ] ) => [ [ 16, 31 ], [ 31, 46 ] ].map( ( [ minZ, maxZ ] ) => [ [ minX, maxX, minZ, maxZ ], [ ( minX + maxX ) / 2, ( minZ + maxZ ) / 2 ], [ 4.6, 4.6 ], 2, 3 ] ) ),
 	// Lobby: a row of grand squared coffers in four tiers down its length, a chandelier in each.
-	[ -56, -44.4, -32.8, -21.2, -9.6 ].map( ( minZ ) => [ [ 22, 46, minZ, minZ + 11.6 ], [ 34, minZ + 5.8 ], [ 9.6, 4.6 ], 4, 4 ] ),
+	[ -56, -46, -36, -26 ].map( ( minZ ) => [ [ 22, 46, minZ, minZ + 10 ], [ 34, minZ + 5 ], [ 9.6, 4 ], 4, 4 ] ),
 	// The duct: none, a sheet of steel.
 	[],
 	// The secret room: one deep oval dome in five tiers over the private table.
 	[ [ [ -54, -44, 25, 37 ], [ -49, 31 ], [ 4, 4.9 ], 2, 5 ] ],
+	// The game room: six rounded squares in three tiers, a chandelier in each.
+	[ [ 22, 34 ], [ 34, 46 ] ].flatMap( ( [ minX, maxX ] ) => [ [ -16, -16 / 3 ], [ -16 / 3, 16 / 3 ], [ 16 / 3, 16 ] ].map( ( [ minZ, maxZ ] ) => [ [ minX, maxX, minZ, maxZ ], [ ( minX + maxX ) / 2, ( minZ + maxZ ) / 2 ], [ 4.6, 4.2 ], 3, 3 ] ) ),
 ].map( ( coffers ) => Object.freeze( coffers.map( ( [ cell, centre, radii, power, steps ] ) => Object.freeze( { cell, centre, radii, power, steps } ) ) ) ) );
 
 /**
@@ -76,11 +79,12 @@ export const CEILINGS = Object.freeze( [
 export const ROOM_LAMPS = Object.freeze( [
 	[ -8, -6, 8, -6, -8, 6, 8, 6 ],
 	[ -11, -26, 11, -26, -8, -46, 8, -46 ],
-	[ 28, 13, 40, 13, 28, 35, 40, 35 ],
+	[ 28, 21, 40, 21, 28, 41, 40, 41 ],
 	[ -11, 23.5, 11, 23.5, -11, 38.5, 11, 38.5 ],
-	[ 34, -47, 34, -33, 34, -19, 34, -5 ],
+	[ 34, -51, 34, -41, 34, -31, 34, -21 ],
 	[ -40, 31, -34, 31, -28, 31, -24, 31 ],
 	[ -51, 28, -47, 28, -51, 34, -47, 34 ],
+	[ 28, -8, 40, -8, 28, 8, 40, 8 ],
 ] );
 
 /** A point of an oval: its corner `at` of ROUND, so far out (1 its rim). */
@@ -161,12 +165,12 @@ function coffer( mesh, spec, height, steps, paint ) {
 	polygon( mesh, points.map( ( [ x, z ] ) => [ x, height, z ] ), STARS, points.map( uv ) );
 }
 
-/** Where a room's chandeliers hang: over the card tables, and in the middle of every coffer of the lobby and the secret room. */
+/** Where a room's chandeliers hang: over the card tables, and in the middle of every coffer of the lobby, the secret room and the game room. */
 const chandeliersOf = ( room ) => {
 	if ( room.key === 'cards' ) {
 		return CARD_TABLES.map( ( { x, z } ) => [ x, z ] );
 	}
-	return room.key === 'lobby' || room.key === 'secret' ? CEILINGS[ room.index ].map( ( { centre } ) => centre ) : [];
+	return [ 'lobby', 'secret', 'games' ].includes( room.key ) ? CEILINGS[ room.index ].map( ( { centre } ) => centre ) : [];
 };
 
 /** A chandelier hanging from a recess: a gold rod, a gold ring with lights round it, a cluster of light in its middle. */

@@ -18,6 +18,7 @@ test( 'each room has the furniture of the contract', () => {
 	assert.equal( count( 'sports', 'highTable' ), 0, 'no high tables and bar stools' );
 	assert.ok( count( 'lobby', 'sofa' ) >= 6, 'the lobby has sofas to sit on' );
 	assert.ok( count( 'lobby', 'coffeeTable' ) >= 3 );
+	assert.ok( [ 'chessTable', 'dominoTable', 'jambTable' ].every( ( kind ) => count( 'games', kind ) >= 3 ), 'the game room: chess, dominoes and jamb' );
 	assert.deepEqual( [ 'blackjackTable', 'pokerTable', 'crapsTable' ].map( ( kind ) => count( 'cards', kind ) ), [ 3, 3, 1 ] );
 	for ( const room of ROOMS.filter( ( { crawl } ) => ! crawl ) ) {
 		assert.ok( count( room.key, 'pottedPalm' ) >= 4, `${ room.key }: palms in the corners and by the doors` );
@@ -62,20 +63,20 @@ test( 'the tombola room: three blocks of computers with aisles from the door to 
 	}
 } );
 
-test( 'the sports room: its counter faces the door from the card room, its door to the lobby is in its north wall', () => {
+test( 'the sports room: its counter faces the door from the card room, its door to the game room is in its north wall', () => {
 	const fromCards = DOORS.find( ( { between } ) => between.join() === 'cards,sports' );
-	const toLobby = DOORS.find( ( { between } ) => between.join() === 'lobby,sports' );
+	const toGames = DOORS.find( ( { between } ) => between.join() === 'games,sports' );
 	assert.deepEqual( [ fromCards.along, fromCards.at ], [ 'z', 22 ] );
-	assert.deepEqual( [ toLobby.along, toLobby.at ], [ 'x', 2 ] );
+	assert.deepEqual( [ toGames.along, toGames.at ], [ 'x', 16 ] );
 	const counter = COUNTERS.find( ( { room } ) => room === 'sports' );
 	assert.ok( counter.x > 43 && Math.abs( counter.yaw + Math.PI / 2 ) < 1e-9, 'against the east wall, opposite the card room door, looking west' );
-	assert.ok( counter.z > 2 + 8 && counter.z < 46 - 8 );
+	assert.ok( Math.abs( counter.z - fromCards.centre ) < 1e-9 );
 } );
 
 test( 'one walks round the ring of rooms and back round the furniture', () => {
 	// The way of a visitor: past the tombola's computers into the lobby, down it into sports, on into the card room
 	// and back into the roulette room.
-	const legs = [ [ 0, 13 ], [ 0, -14 ], [ 0, -18 ], [ -5.25, -20 ], [ -5.25, -36 ], [ 0, -40 ], [ 20, -42 ], [ 26, -42 ], [ 34, -36 ], [ 34, -1 ], [ 34, 4 ], [ 34, 24 ], [ 24, 31 ], [ 14, 31 ], [ 0, 31 ], [ 0, 18 ], [ 0, 14 ], [ 0, 0 ] ];
+	const legs = [ [ 0, 13 ], [ 0, -14 ], [ 0, -18 ], [ -5.25, -20 ], [ -5.25, -36 ], [ 0, -40 ], [ 20, -42 ], [ 26, -42 ], [ 34, -36 ], [ 34, -18 ], [ 34, -14 ], [ 34, 14 ], [ 34, 18 ], [ 34, 26 ], [ 24, 31 ], [ 14, 31 ], [ 0, 31 ], [ 0, 18 ], [ 0, 14 ], [ 0, 0 ], [ 16, -4 ], [ 26, -4 ], [ 16, -4 ], [ 0, 0 ] ];
 	const at = [ ...legs[ 0 ] ];
 	for ( const [ x, z ] of legs.slice( 1 ) ) {
 		for ( let step = 0; step < 400 && Math.hypot( x - at[ 0 ], z - at[ 1 ] ) > 0.05; step++ ) {

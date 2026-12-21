@@ -9,11 +9,12 @@
 export const ROOMS = Object.freeze( [
 	[ 'roulette', 'Roulette Room', -22, 22, -16, 16 ],
 	[ 'tombola', 'Tombola & Computers', -22, 22, -56, -16 ],
-	[ 'sports', 'Sports Betting', 22, 46, 2, 46 ],
+	[ 'sports', 'Sports Betting', 22, 46, 16, 46 ],
 	[ 'cards', 'Card Games', -22, 22, 16, 46 ],
-	[ 'lobby', 'Lobby', 22, 46, -56, 2 ],
+	[ 'lobby', 'Lobby', 22, 46, -56, -16 ],
 	[ 'duct', 'Ventilation duct', -44, -22, 30.5, 31.5, 0.8 ],
 	[ 'secret', 'Secret Room', -54, -44, 25, 37 ],
+	[ 'games', 'Game Room', 22, 46, -16, 16 ],
 ].map( ( [ key, name, minX, maxX, minZ, maxZ, height = 6.5 ], index ) => Object.freeze( { index, key, name, minX, maxX, minZ, maxZ, height, crawl: height < 1 } ) ) );
 
 /** The roulette room, as the hall was before there were more rooms. */
@@ -32,8 +33,8 @@ export const DOOR = Object.freeze( { width: 3, height: 2.8, jamb: 0.22 } );
 export const VENT = Object.freeze( { width: 0.8, height: 0.7, jamb: 0.05 } );
 
 /**
- * The doors, a ring round the rooms: roulette, tombola, lobby, sports, cards and back to roulette (no door from the
- * roulette room to the lobby or the sports room, though their walls touch). Each: the rooms it joins (keys and indices), their wall's line (`along` x: the wall lies at z = `at`; along
+ * The doors, a ring round the rooms: roulette, tombola, lobby, games, sports, cards and back to roulette, and the game
+ * room's door to the roulette room; the grilles of the duct. Each: the rooms it joins (keys and indices), their wall's line (`along` x: the wall lies at z = `at`; along
  * z: at x = `at`), the middle of the opening along it, `middle`: that point at half the door's height (x, y, z), and
  * `corners`: the opening's four corners.
  */
@@ -41,7 +42,9 @@ export const DOORS = Object.freeze( [
 	[ 'roulette', 'tombola', 'x', -16, 0 ],
 	[ 'roulette', 'cards', 'x', 16, 0 ],
 	[ 'tombola', 'lobby', 'z', 22, -42 ],
-	[ 'lobby', 'sports', 'x', 2, 34 ],
+	[ 'lobby', 'games', 'x', -16, 34 ],
+	[ 'games', 'sports', 'x', 16, 34 ],
+	[ 'roulette', 'games', 'z', 22, -4 ],
 	[ 'cards', 'sports', 'z', 22, 31 ],
 	[ 'cards', 'duct', 'z', -22, 31, VENT ],
 	[ 'duct', 'secret', 'z', -44, 31, VENT ],
@@ -65,7 +68,8 @@ export const ENTRIES = Object.freeze( {
 	tombola: Object.freeze( { x: 0, z: -19, yaw: 0 } ),
 	sports: Object.freeze( { x: 25, z: 31, yaw: Math.PI / 2 } ), // from the card room's door, the counter ahead
 	cards: Object.freeze( { x: 0, z: 19, yaw: Math.PI } ),
-	lobby: Object.freeze( { x: 34, z: -1, yaw: 0 } ), // from the sports room's door, down the lobby's length
+	lobby: Object.freeze( { x: 34, z: -19, yaw: 0 } ), // from the game room's door, down the lobby's length
+	games: Object.freeze( { x: 25, z: -4, yaw: Math.PI / 2 } ), // from the roulette room's door
 } );
 
 /** The room a point of the floor is in (on a shared wall's line: the first of them), or -1 outside them all. */
@@ -161,9 +165,9 @@ export function seatOf( tableKey, seat ) {
  */
 export const COUNTER = Object.freeze( { depth: 0.92, behind: 0.8, back: 1.6 } ); // depth: roomProps.js counter()
 export const COUNTERS = Object.freeze( [
-	[ 'roulette', 22 - WALL.half - COUNTER.back, 0, 5, -Math.PI / 2, [ 'male' ] ],
+	[ 'roulette', 22 - WALL.half - COUNTER.back, 2.5, 5, -Math.PI / 2, [ 'male' ] ], // beside the game room's door
 	[ 'tombola', -22 + WALL.half + COUNTER.back, -36, 9, Math.PI / 2, [ 'female', 'female', 'female' ] ],
-	[ 'sports', 46 - WALL.half - COUNTER.back, 24, 7, -Math.PI / 2, [ 'female', 'female' ] ], // opposite the card room's door
+	[ 'sports', 46 - WALL.half - COUNTER.back, 31, 7, -Math.PI / 2, [ 'female', 'female' ] ], // opposite the card room's door
 	[ 'cards', 0, 46 - WALL.half - COUNTER.back, 5, 0, [ 'male' ] ],
 ].map( ( [ room, x, z, length, yaw, workers ] ) => Object.freeze( { room, x, z, length, yaw, workers: Object.freeze( workers ) } ) ) );
 

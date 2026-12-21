@@ -45,10 +45,10 @@ final readonly class RoomHall
 
     /**
      * The floor of the casino in metres, as src/room/roomData.js (ROOMS) draws it: the rooms as rectangles [min x,
-     * max x, min z, max z] (roulette, tombola, sports, cards, lobby, secret). A position is on the floor of one of them;
+     * max x, min z, max z] (roulette, tombola, sports, cards, lobby, secret, games). A position is on the floor of one of them;
      * the walls between them and their doors are the page's (it walks only through the doors).
      */
-    public const array ROOMS = [[-22.0, 22.0, -16.0, 16.0], [-22.0, 22.0, -56.0, -16.0], [22.0, 46.0, 2.0, 46.0], [-22.0, 22.0, 16.0, 46.0], [22.0, 46.0, -56.0, 2.0], [-54.0, -44.0, 25.0, 37.0]];
+    public const array ROOMS = [[-22.0, 22.0, -16.0, 16.0], [-22.0, 22.0, -56.0, -16.0], [22.0, 46.0, 16.0, 46.0], [-22.0, 22.0, 16.0, 46.0], [22.0, 46.0, -56.0, -16.0], [-54.0, -44.0, 25.0, 37.0], [22.0, 46.0, -16.0, 16.0]];
     /**
      * The ventilation ducts (roomData.js ROOMS with `crawl`), as rectangles too: 0.8 m high, a position in one is taken
      * only from a figure that crawls, so that nobody walks in upright by a move of their own making.

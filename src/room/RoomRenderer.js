@@ -221,10 +221,19 @@ vec3 secretCarpet(vec2 at, float sharp) {
 	vec3 colour = mix(vec3(0.025, 0.02, 0.03), vec3(0.2, 0.06, 0.3), diamond);
 	return mix(colour, GOLD, lattice);
 }
+// The game room's: large squares of cream and charcoal, as on a chessboard, each bordered by a thin gold line.
+vec3 gamesCarpet(vec2 at, float sharp) {
+	vec2 cell = at / 1.6;
+	vec2 edge = abs(fract(cell) - 0.5);
+	float line = mark(0.012 - abs(max(edge.x, edge.y) - 0.47), sharp);
+	float other = mod(floor(cell.x) + floor(cell.y), 2.0);
+	vec3 colour = mix(vec3(0.42, 0.36, 0.26), vec3(0.06, 0.055, 0.05), other);
+	return mix(colour, GOLD, line);
+}
 // The room's own carpet, with a weave seen close by.
 vec3 carpet(vec2 at, float far) {
 	float sharp = 0.012 + far * 0.004;
-	vec3 colour = uStyle < 0.5 ? rouletteCarpet(at, sharp) : (uStyle < 1.5 ? tombolaCarpet(at, sharp) : (uStyle < 2.5 ? sportsCarpet(at, sharp) : (uStyle < 3.5 ? cardsCarpet(at, sharp) : (uStyle < 4.5 ? lobbyCarpet(at, sharp) : secretCarpet(at, sharp)))));
+	vec3 colour = uStyle < 0.5 ? rouletteCarpet(at, sharp) : (uStyle < 1.5 ? tombolaCarpet(at, sharp) : (uStyle < 2.5 ? sportsCarpet(at, sharp) : (uStyle < 3.5 ? cardsCarpet(at, sharp) : (uStyle < 4.5 ? lobbyCarpet(at, sharp) : (uStyle < 6.5 ? secretCarpet(at, sharp) : gamesCarpet(at, sharp))))));
 	return colour * (0.82 + 0.36 * noise(at * 90.0) * exp(-far * 0.15));
 }
 #endif

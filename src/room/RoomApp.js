@@ -25,7 +25,7 @@ const KEYS = {
 	PageUp: [ 'up', 1 ], KeyR: [ 'up', 1 ], PageDown: [ 'up', -1 ], KeyF: [ 'up', -1 ],
 };
 
-const ROOM_LABELS = { tombola: 'Tombola', sports: 'Sports', cards: 'Cards', lobby: 'Lobby' };
+const ROOM_LABELS = { tombola: 'Tombola', sports: 'Sports', cards: 'Cards', lobby: 'Lobby', games: 'Games' };
 
 /** The views one can fly to: the whole hall, each table from in front of it, and each other room from its door. */
 export const VIEWS = Object.freeze( [

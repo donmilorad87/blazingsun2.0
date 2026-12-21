@@ -102,6 +102,10 @@ test( 'the tables have their chairs: blackjack 7, poker 9, the lounge table 4; a
 	const cushions = vertices( PROPS.sofa() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.5 && point.z < 0 );
 	assert.equal( new Set( cushions.map( ( point ) => Math.round( point.x * 2 ) ) ).size >= 3, true, 'three seat cushions in front' );
 	assert.ok( Math.max( ...vertices( PROPS.coffeeTable() ).map( ( point ) => point.y ) ) < 0.5, 'a coffee table is low' );
+	// The game tables: two players at chess, four at dominoes and at jamb.
+	assert.equal( count( 'chessTable', one ), 2 );
+	assert.equal( count( 'dominoTable', one ), 4 );
+	assert.equal( count( 'jambTable', one ), 4 );
 } );
 
 test( 'the pictures of the props have their own place in the atlas, apart from the tables\' pictures', () => {

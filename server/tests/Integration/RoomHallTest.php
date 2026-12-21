@@ -346,8 +346,8 @@ final class RoomHallTest extends DatabaseTestCase
     public function testAPositionIsOnTheFloorOfOneOfTheRooms(): void
     {
         $at = fn (): array => [$this->told[count($this->told) - 1]['x'], $this->told[count($this->told) - 1]['z']];
-        // In every room (the lobby too), and on the line of a door between two.
-        foreach ([[0, 0], [0, -16], [0, -40], [22, -42], [30, -40], [46, -56], [34, 2], [22, 31], [40, 30], [0, 40], [-22, 46]] as [$x, $z]) {
+        // In every room (the lobby and the game room too), and on the line of a door between two.
+        foreach ([[0, 0], [0, -16], [0, -40], [22, -42], [30, -40], [46, -56], [34, 2], [22, -4], [34, 16], [22, 31], [40, 30], [0, 40], [-22, 46]] as [$x, $z]) {
             $this->nowMs += 60_000; // time enough to walk there
             $response = $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0]);
             self::assertSame(200, $response->status(), "$x, $z: " . json_encode($response->payload()));
@@ -358,7 +358,7 @@ final class RoomHallTest extends DatabaseTestCase
             $this->nowMs += 1000;
             self::assertSame(422, $this->call('POST', 'move', ['x' => $x, 'z' => $z, 'dir' => 0])->status(), "$x, $z");
         }
-        self::assertCount(11, $this->told, 'nothing off the floor is told');
+        self::assertCount(13, $this->told, 'nothing off the floor is told');
         self::assertSame(RoomHall::ROOMS, RoomHall::LIMITS['rooms']);
     }
 

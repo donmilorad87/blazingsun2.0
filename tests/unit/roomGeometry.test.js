@@ -59,9 +59,10 @@ test( 'every room is as large as its data says: carpet, walls of mahogany with g
 		assert.ok( points.some( ( point ) => point.kind === KIND.light && point.u >= 0 && within( point, ATLAS.stars ) ), `${ room.key }: stars` );
 		// A door's opening is left in the wall: nothing of the wall stands in its middle under the lintel.
 		assert.ok( points.filter( ( point ) => point.y > 0.1 && point.y < DOOR.height - 0.1 && ( Math.abs( point.x ) < 1 && ( Math.abs( point.z + 16 ) < 0.2 || Math.abs( point.z - 16 ) < 0.2 ) ) ).length === 0, room.key );
-		// The people at the counter are in the room's own mesh (one paint: their clothes and hair); the lobby has none.
+		// The people at the counter are in the room's own mesh (one paint: their clothes and hair); the lobby, the secret
+		// room and the game room have none.
 		const workers = COUNTERS.filter( ( counter ) => counter.room === room.key ).reduce( ( sum, counter ) => sum + counter.workers.length, 0 );
-		assert.ok( ( workers > 0 ) === ! [ 'lobby', 'secret' ].includes( room.key ) && points.filter( ( point ) => point.kind === KIND.paint ).length > 0, room.key );
+		assert.ok( ( workers > 0 ) === ! [ 'lobby', 'secret', 'games' ].includes( room.key ) && points.filter( ( point ) => point.kind === KIND.paint ).length > 0, room.key );
 	}
 } );
 
