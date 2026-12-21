@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { kingSquare, moveRows, movesBetween, pieceName, squareName, takenBy, targetsFrom, viewOrder } from '../../src/chess/ChessBoard.js';
+import { clockLeft, formatClock, kingSquare, moveRows, movesBetween, pieceName, squareName, takenBy, targetsFrom, viewOrder } from '../../src/chess/ChessBoard.js';
+
+test( 'the chess clock counts down only the running side, from the server\'s answer, and never below zero', () => {
+	const clock = { left: { w: 60_000, b: 45_000 }, running: 'b' };
+	assert.equal( clockLeft( clock, 'w', 5000 ), 60_000 );
+	assert.equal( clockLeft( clock, 'b', 5000 ), 40_000 );
+	assert.equal( clockLeft( clock, 'b', 99_000 ), 0 );
+	assert.equal( clockLeft( { ...clock, running: null }, 'b', 5000 ), 45_000, 'a stopped clock stands' );
+	assert.deepEqual( [ 600_000, 65_000, 59_001, 10_000, 9_449, 0 ].map( formatClock ), [ '10:00', '1:05', '1:00', '0:10', '0:09.4', '0:00.0' ] );
+} );
 
 const START = 'RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr';
 

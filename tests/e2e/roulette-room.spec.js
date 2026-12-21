@@ -963,3 +963,64 @@ test( 'the game room\'s domino tables: a watcher\'s chair looks on, the first pl
 	await expect( ana.hall ).not.toHaveAttribute( 'data-seated' );
 	expect( [ ...ana.errors, ...bob.errors ].filter( ( error ) => ! /status of 40[34]\b/.test( error ) ) ).toEqual( [] ); // the refused password, and no game at a free table yet
 } );
+
+test( 'the game room\'s chess tables: the first player sets the password and the clock, the friend joins, a move is followed by a press of the clock, everybody sees the position and the times', async ( { browser, isMobile }, testInfo ) => {
+	test.skip( isMobile, 'runs once, in the desktop project' );
+	test.setTimeout( 480_000 );
+	const stamp = `${ testInfo.project.name.replace( /\W/g, '' ) }_${ Date.now() % 100000 }`;
+	const [ cara, dan ] = await Promise.all( [ 'cara', 'dan' ].map( ( name ) => player( browser, `${ name }_${ stamp }` ) ) );
+	for ( const who of [ cara, dan ] ) {
+		await openMenu( who.page );
+		await who.page.getByRole( 'button', { name: 'Games' } ).click();
+	}
+	const play = ( who ) => who.page.locator( '[data-room-play]' );
+
+	// Chess table 2 stands to the right of the door: Cara comes to its near player's chair and sets password and clock.
+	await sidestep( cara, 'KeyD', ( z ) => z > 0.9 );
+	await walkTo( cara, 'Press E to play at chess table 2.' );
+	await cara.page.keyboard.press( 'KeyE' );
+	await expect( play( cara ).getByRole( 'heading', { name: 'Chess table 2' } ) ).toBeVisible();
+	const create = play( cara ).locator( '[data-form="create"]' );
+	await expect( create.getByLabel( 'Room name' ) ).toBeHidden();
+	await expect( create.getByLabel( 'Clock' ) ).toHaveValue( '10' );
+	await create.getByLabel( 'Room password' ).fill( 'our board' );
+	await create.getByLabel( 'Clock' ).selectOption( '3' );
+	await create.getByLabel( /Seconds added/ ).fill( '2' );
+	await create.getByRole( 'button', { name: 'Create the game' } ).click();
+	await expect( play( cara ).locator( '[data-turn]' ) ).toHaveText( 'Waiting for the other player: tell them this table\'s password.' );
+
+	// Dan comes round to the other player's chair and joins with the password.
+	await sidestep( dan, 'KeyD', ( z ) => z > 4.35 );
+	await walkTo( dan, 'Press E to play at chess table 2.' );
+	await dan.page.keyboard.press( 'KeyE' );
+	const join = play( dan ).locator( '[data-form="join"]' );
+	await join.getByLabel( 'Room password' ).fill( 'our board' );
+	await join.getByRole( 'button', { name: 'Join the game' } ).click();
+	for ( const who of [ cara, dan ] ) {
+		await expect( play( who ).locator( '[data-time="you"]' ) ).toHaveText( /^[23]:\d\d$/ );
+	}
+
+	// White (drawn by lot) moves, then has to press the clock before Black may move.
+	await expect( play( cara ).locator( '[data-turn]' ) ).toHaveText( /^(Your move\.|.+ is thinking\.)$/ );
+	const [ white, black ] = ( await play( cara ).locator( '[data-turn]' ).textContent() ) === 'Your move.' ? [ cara, dan ] : [ dan, cara ];
+	await white.page.locator( '[data-square="e2"]' ).click();
+	await white.page.locator( '[data-square="e4"]' ).click();
+	await expect( play( white ).locator( '[data-turn]' ) ).toHaveText( 'Press your clock.' );
+	await expect( play( black ).locator( '[data-turn]' ) ).toHaveText( /has to press their clock\.$/ );
+	await play( white ).getByRole( 'button', { name: 'Press the clock' } ).click();
+	await expect( play( black ).locator( '[data-turn]' ) ).toHaveText( 'Your move.' );
+	await expect( play( white ).getByRole( 'button', { name: 'Press the clock' } ) ).toBeHidden();
+	await black.page.screenshot( { path: testInfo.outputPath( 'black-on-the-clock.png' ) } );
+
+	// Everybody in the hall sees the position and both clocks: the server's clock, not the page's.
+	const { tables } = await ( await cara.page.request.get( '/api/chess/tables' ) ).json();
+	expect( [ tables[ 1 ].board[ 28 ], tables[ 1 ].board[ 12 ], tables[ 1 ].last, tables[ 1 ].clock.running ] ).toEqual( [ 'P', '.', [ 'e2', 'e4' ], 'b' ] );
+	expect( tables[ 1 ].clock.left.w ).toBeGreaterThan( 120_000 );
+	expect( tables[ 1 ].clock.left.w ).toBeLessThanOrEqual( 182_000 );
+	const refused = await black.page.request.post( '/api/chess/act', { data: { room: 'hall:1', action: 'press', move: '' } } );
+	expect( refused.status(), 'no press before one\'s own move' ).toBe( 409 );
+
+	await play( cara ).getByRole( 'button', { name: 'Stand up' } ).click();
+	await expect( play( cara ) ).toBeHidden();
+	expect( [ ...cara.errors, ...dan.errors ].filter( ( error ) => ! /status of 40[34]\b/.test( error ) ) ).toEqual( [] ); // no game at a free table yet
+} );

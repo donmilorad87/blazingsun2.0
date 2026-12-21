@@ -19,9 +19,14 @@ export class ChessApi extends AccountApi {
 		return payload;
 	}
 
-	/** Creates a room (create: true) or joins one. */
-	enterChess( room, password, create ) {
-		return this.#send( 'POST', '/chess/enter', { room, password, create } );
+	/** Creates a room (create: true; on a clock of `minutes` each, `increment` seconds a press, or none: null) or joins one. */
+	enterChess( room, password, create, minutes = null, increment = 0 ) {
+		return this.#send( 'POST', '/chess/enter', { room, password, create, ...( create && minutes !== null && { minutes, increment } ) } );
+	}
+
+	/** The game room's chess tables as everybody sees them: { tables: [ null (free) or position, players and clock, … ] }. */
+	chessTables() {
+		return this.#send( 'GET', '/chess/tables' );
 	}
 
 	chessState( room ) {
@@ -33,7 +38,7 @@ export class ChessApi extends AccountApi {
 		return new EventSource( `${ this.base }/chess/events?room=${ encodeURIComponent( room ) }` );
 	}
 
-	/** action: 'move' (move: 'e2e4', 'e7e8q'), 'resign', 'offer', 'accept', 'decline' or 'rematch'. */
+	/** action: 'move' (move: 'e2e4', 'e7e8q'), 'press' (the clock, after one's move), 'resign', 'offer', 'accept', 'decline' or 'rematch'. */
 	playChess( room, action, move = '' ) {
 		return this.#send( 'POST', '/chess/act', { room, action, move } );
 	}

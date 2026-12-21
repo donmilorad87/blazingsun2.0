@@ -597,6 +597,7 @@ export function barStool() {
 const IVORY = made( [ 0.9, 0.86, 0.74 ], KIND.paint );
 const EBONY = made( [ 0.05, 0.04, 0.035 ], KIND.paint );
 export const CHESS_SQUARE_TOP = 0.762; // the top of a chess table's squares, where its pieces stand
+export const CHESS_SQUARE = 0.06; // a square's side
 
 /** A square game table at 0.74 m: a mahogany top with a gold edge, four turned legs, as wide as `half` twice. */
 function gameTable( mesh, half ) {
@@ -617,34 +618,22 @@ function chairsRound( mesh, out, four ) {
 	}
 }
 
-/** A piece of chess: a turned body (`tall`: a king or queen, else a pawn or rook) on the board at x, z. */
-function chessPiece( mesh, x, z, paint, tall ) {
-	const top = tall ? 0.1 : 0.05;
-	shaped( mesh, lathe( [ [ 0.018, 0 ], [ 0.016, 0.008 ], [ 0.008, top * 0.6 ], [ 0.012, top ], [ 0, top + 0.006 ] ], null, 8 ), paint, { at: [ x, CHESS_SQUARE_TOP, z ] } );
-}
-
-/** A chess table: the board of 64 squares inlaid in the top, a game under way, two chairs facing over it. */
+/**
+ * A chess table: the board of 64 squares in the top (a1, dark, at +x on white's side: the -z chair), four chairs (two
+ * players', two to watch from). Its live game, pieces and clock, is drawn on it (roomGameTables.js).
+ */
 export function chessTable() {
 	const mesh = empty();
 	gameTable( mesh, 0.36 );
-	const square = 0.06;
-	box( mesh, [ 0, 0.7605, 0 ], [ 4 * square + 0.02, 0.0005, 4 * square + 0.02 ], BRASS );
+	box( mesh, [ 0, 0.7605, 0 ], [ 4 * CHESS_SQUARE + 0.02, 0.0005, 4 * CHESS_SQUARE + 0.02 ], BRASS );
 	// Every square 1 mm over the board with a brass gap round it: no two faces in one plane to flicker.
 	for ( let row = 0; row < 8; row++ ) {
 		for ( let column = 0; column < 8; column++ ) {
-			const [ x, z, half ] = [ ( column - 3.5 ) * square, ( row - 3.5 ) * square, square / 2 - 0.001 ];
-			polygon( mesh, [ [ x - half, CHESS_SQUARE_TOP, z + half ], [ x + half, CHESS_SQUARE_TOP, z + half ], [ x + half, CHESS_SQUARE_TOP, z - half ], [ x - half, CHESS_SQUARE_TOP, z - half ] ], ( row + column ) % 2 ? IVORY : EBONY );
+			const [ x, z, half ] = [ ( column - 3.5 ) * CHESS_SQUARE, ( row - 3.5 ) * CHESS_SQUARE, CHESS_SQUARE / 2 - 0.001 ];
+			polygon( mesh, [ [ x - half, CHESS_SQUARE_TOP, z + half ], [ x + half, CHESS_SQUARE_TOP, z + half ], [ x + half, CHESS_SQUARE_TOP, z - half ], [ x - half, CHESS_SQUARE_TOP, z - half ] ], ( row + column ) % 2 ? EBONY : IVORY );
 		}
 	}
-	// A game under way: [column, row, tall] of the white pieces (-z, the near player's) and of the black.
-	const white = [ [ 4, 0, 1 ], [ 3, 1, 1 ], [ 0, 0, 0 ], [ 7, 0, 0 ], [ 1, 1, 0 ], [ 4, 3, 0 ], [ 5, 2, 0 ], [ 6, 1, 0 ] ];
-	const black = [ [ 4, 7, 1 ], [ 2, 4, 1 ], [ 0, 7, 0 ], [ 7, 7, 0 ], [ 1, 6, 0 ], [ 3, 4, 0 ], [ 5, 5, 0 ], [ 6, 6, 0 ] ];
-	for ( const [ list, paint, sign ] of [ [ white, IVORY, -1 ], [ black, EBONY, 1 ] ] ) {
-		for ( const [ column, row, tall ] of list ) {
-			chessPiece( mesh, ( column - 3.5 ) * square, sign * ( row - 3.5 ) * -square, paint, tall === 1 );
-		}
-	}
-	chairsRound( mesh, 0.72, false );
+	chairsRound( mesh, 0.72, true );
 	return mesh;
 }
 
@@ -863,7 +852,7 @@ export const FOOTPRINT = Object.freeze( {
 	barStool: Object.freeze( { x: 0.22, z: 0.22 } ),
 	coffeeTable: Object.freeze( { x: 0.57, z: 0.57 } ),
 	safe: Object.freeze( { x: 0.45, z: 0.45 } ),
-	chessTable: Object.freeze( { x: 0.37, z: 0.97 } ),
+	chessTable: Object.freeze( { x: 0.97, z: 0.97 } ),
 	dominoTable: Object.freeze( { x: 1.05, z: 1.05 } ),
 	jambTable: Object.freeze( { x: 1.05, z: 1.05 } ),
 	bookcase: Object.freeze( { x: 0.93, z: 0.19 } ),

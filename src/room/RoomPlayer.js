@@ -32,7 +32,7 @@ const TIDY_MS = 1000; // how often the silent are let go and the list of people 
 const NO_SEAT = -1;
 const clamp = ( value, low, high ) => Math.min( high, Math.max( low, value ) );
 const tableOf = ( seat ) => TABLES.find( ( { key } ) => key === seat.table );
-const chairName = ( chair ) => `domino table ${ chair.table + 1 }`;
+const chairName = ( chair ) => `${ chair.game === 'chess' ? 'chess' : 'domino' } table ${ chair.table + 1 }`;
 const STEP = new Float32Array( 2 );
 const PLACE = new Float64Array( 2 );
 const BEHIND = new Float64Array( 2 ); // where the camera behind the figure is let stand

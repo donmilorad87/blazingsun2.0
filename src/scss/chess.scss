@@ -487,3 +487,31 @@ body:has([data-chess]) {
 		transition: none;
 	}
 }
+
+// The chess clock of a game on time (ChessApp: counted down from the server's answer), with the button pressed after a move.
+.chess__clock:not([hidden]) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	align-items: center;
+	justify-content: center;
+	margin: 4px 0 8px;
+}
+
+.chess__time {
+	min-width: 5ch;
+	padding: 6px 12px;
+	border-radius: 8px;
+	background: rgb(0 0 0 / 35%);
+	font: 600 1.5rem / 1 var(--font-mono, monospace);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+
+	&--running {
+		outline: 2px solid var(--gold);
+	}
+}
+
+.chess__press[hidden] {
+	display: none;
+}

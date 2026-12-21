@@ -104,8 +104,8 @@ test( 'the tables have their rooms\' chairs: blackjack 7, poker 9, the lounge ta
 	const cushions = vertices( PROPS.sofa() ).filter( ( point ) => point.kind === KIND.leather && point.y > 0.3 && point.y < 0.5 && point.z < 0 );
 	assert.equal( new Set( cushions.map( ( point ) => Math.round( point.x * 2 ) ) ).size >= 3, true, 'three seat cushions in front' );
 	assert.ok( Math.max( ...vertices( PROPS.coffeeTable() ).map( ( point ) => point.y ) ) < 0.5, 'a coffee table is low' );
-	// The game tables: two players at chess, four at dominoes and at jamb.
-	assert.equal( count( 'chessTable', 'games' ), 2 );
+	// The game tables: four chairs at each (at chess and dominoes two players' and two to watch from).
+	assert.equal( count( 'chessTable', 'games' ), 4 );
 	assert.equal( count( 'dominoTable', 'games' ), 4 );
 	assert.equal( count( 'jambTable', 'games' ), 4 );
 } );

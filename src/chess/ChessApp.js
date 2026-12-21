@@ -1,9 +1,12 @@
 import { Page } from '../js/Page.js';
 import { ChessApi } from './ChessApi.js';
 import { SPRITE, pieceSvg } from './ChessPieces.js';
-import { kingSquare, moveRows, movesBetween, pieceName, squareName, takenBy, targetsFrom, viewOrder } from './ChessBoard.js';
+import { clockLeft, formatClock, kingSquare, moveRows, movesBetween, pieceName, squareName, takenBy, targetsFrom, viewOrder } from './ChessBoard.js';
 
 const POLL_MS = 2000;
+/** The time controls the server takes (ChessClock::MINUTES), and how often a running clock is redrawn. */
+const MINUTES = [ 1, 3, 5, 10, 15, 30, 60 ];
+const TICK_MS = 250;
 const COLOURS = { w: 'White', b: 'Black' };
 const PROMOTIONS = [ [ 'q', 'Queen' ], [ 'r', 'Rook' ], [ 'b', 'Bishop' ], [ 'n', 'Knight' ] ];
 /** How a game that ended in a draw ended. */
@@ -13,6 +16,7 @@ const DRAWS = {
 	fifty: 'Fifty moves without a capture or a pawn move: the game is a draw.',
 	repetition: 'The same position for the third time: the game is a draw.',
 	material: 'Neither side can checkmate any more: the game is a draw.',
+	time: 'A flag fell, but the other side cannot checkmate: the game is a draw.',
 };
 /** Arrow key => the step on the board as it is drawn: [ column, row ]. */
 const ARROWS = { ArrowRight: [ 1, 0 ], ArrowLeft: [ -1, 0 ], ArrowDown: [ 0, 1 ], ArrowUp: [ 0, -1 ] };
@@ -28,6 +32,8 @@ const TEMPLATE = `
 			<form class="chat__form" data-form="create">
 				<label>Room name <input type="text" name="room" required maxlength="40" autocomplete="off"></label>
 				<label>Room password <input type="password" name="password" required maxlength="72" autocomplete="off"></label>
+				<label>Clock <select name="minutes" data-minutes><option value="">No clock</option></select></label>
+				<label>Seconds added with every press <input type="number" name="increment" min="0" max="30" step="1" value="0" inputmode="numeric"></label>
 				<button class="chat__button chat__button--primary" type="submit">Create the game</button>
 			</form>
 		</section>
@@ -47,6 +53,11 @@ const TEMPLATE = `
 			<button class="chat__button" type="button" data-leave>Leave</button>
 		</header>
 		<p class="chess__turn" role="status" aria-live="polite" data-turn></p>
+		<div class="chess__clock" role="group" aria-label="Chess clock" data-clock hidden>
+			<span class="chess__time" data-time="them"></span>
+			<button class="chat__button chat__button--primary chess__press" type="button" data-act="press" hidden>Press the clock</button>
+			<span class="chess__time" data-time="you"></span>
+		</div>
 		<div class="chess__play">
 			<div class="chess__main">
 				<p class="chess__player" data-player="them"><span class="chess__name" data-name></span><span class="chess__taken" role="img" data-taken></span></p>
@@ -82,9 +93,21 @@ const TEMPLATE = `
  * A move is two taps (or clicks, or Enter): the piece, then one of the squares marked on the board.
  */
 export class ChessApp {
-	constructor( root, api = new ChessApi() ) {
+	/**
+	 * @param {HTMLElement} root
+	 * @param {ChessApi} [api]
+	 * @param {{table?: ?number, taken?: boolean}} [hall] at a chess table of the Roulette Room's game room (0–5): its
+	 *   fixed room, no room names and no address; `taken`: somebody already set its password (join, not create).
+	 *   Leave there dispatches 'chess:leave' (the hall stands the figure up).
+	 */
+	constructor( root, api = new ChessApi(), { table = null, taken = false } = {} ) {
 		this.root = root;
 		this.api = api;
+		this.hall = Number.isInteger( table ) ? { room: `hall:${ table }`, name: `Chess table ${ table + 1 }`, taken } : null;
+		// The clock as the server last told it, and when that answer came (performance.now()).
+		this.clock = null;
+		this.clockAt = 0;
+		this.ticker = 0;
 		this.room = null;
 		this.game = null;
 		this.shown = '';
@@ -105,9 +128,13 @@ export class ChessApp {
 		this.root.insertAdjacentHTML( 'beforeend', TEMPLATE + SPRITE );
 		this.board = this.#find( 'board' );
 		this.squares = Array.from( { length: 64 }, ( _, index ) => this.#square( index ) );
-		this.#form( 'create', ( form ) => this.#enter( form.room.value.trim(), form.password.value, true ) );
+		this.#find( 'minutes' ).append( ...MINUTES.map( ( minutes ) => new Option( `${ minutes } min each`, String( minutes ), false, Boolean( this.hall ) && minutes === 10 ) ) );
+		this.#form( 'create', ( form ) => this.#enter( form.room.value.trim(), form.password.value, true, form.minutes.value === '' ? null : Number( form.minutes.value ), Number( form.increment.value ) ) );
 		this.#form( 'join', ( form ) => this.#enter( form.room.value.trim(), form.password.value, false ) );
 		this.#find( 'leave' ).addEventListener( 'click', () => this.#leave( '' ) );
+		if ( this.hall ) {
+			this.#atTable();
+		}
 		this.root.querySelectorAll( '[data-act]' ).forEach( ( button ) => {
 			button.addEventListener( 'click', () => this.#guard( () => this.#act( button.dataset.act ) ) );
 		} );
@@ -116,6 +143,25 @@ export class ChessApp {
 		this.board.addEventListener( 'keydown', ( event ) => this.#arrow( event ) );
 		document.addEventListener( Page.LEAVING, () => this.#stop(), { once: true } );
 		await this.#guard( () => this.#open() );
+	}
+
+	/** At a table of the hall: its room is fixed, so no names to give and no way back to the other games from here. */
+	#atTable() {
+		this.root.querySelector( '.chess__back' )?.remove();
+		this.root.querySelectorAll( 'input[name="room"]' ).forEach( ( input ) => {
+			input.value = this.hall.room;
+			input.closest( 'label' ).hidden = true;
+		} );
+		const [ create, join ] = [ 'create', 'join' ].map( ( name ) => this.root.querySelector( `[data-form="${ name }"]` ).closest( 'section' ) );
+		create.querySelector( 'p' ).textContent = 'The table is free: choose a password for it and the clock, then tell the password to the friend you play with. Who plays white is drawn by lot.';
+		join.querySelector( 'p' ).textContent = 'Somebody sits at this table: give its password to play (also the way back to your game).';
+		create.hidden = this.hall.taken;
+		join.hidden = ! this.hall.taken;
+	}
+
+	/** Stops asking for the game and listening (the hall closed it). */
+	stop() {
+		this.#stop();
 	}
 
 	/** The room named in the address (/games/chess/{room}/), or '' on the page of the game itself. */
@@ -129,7 +175,10 @@ export class ChessApp {
 	}
 
 	/** Shows the room's name in the address bar ('' for none), so the address of a game can be passed on and reloaded. */
-	static #address( room ) {
+	#address( room ) {
+		if ( this.hall ) {
+			return; // the hall's address stays
+		}
 		const game = window.location.pathname.replace( /(\/games\/chess)(\/.*)?$/, '$1/' );
 		window.history.replaceState( window.history.state, '', room ? `${ game }${ encodeURIComponent( room ) }/` : game );
 	}
@@ -143,7 +192,7 @@ export class ChessApp {
 			Page.toLogin(); // playing needs the account; logging in leads back to this address, room and all
 			return;
 		}
-		const room = ChessApp.#roomInAddress();
+		const room = this.hall?.room ?? ChessApp.#roomInAddress();
 		this.root.querySelectorAll( 'input[name="room"]' ).forEach( ( input ) => ( input.value = room ) );
 		try {
 			if ( room ) {
@@ -205,16 +254,26 @@ export class ChessApp {
 		this.root.querySelectorAll( '[data-view]' ).forEach( ( section ) => ( section.hidden = section.dataset.view !== view ) );
 	}
 
-	async #enter( room, password, create ) {
-		this.#sit( room, await this.api.enterChess( room, password, create ) );
+	async #enter( room, password, create, minutes = null, increment = 0 ) {
+		try {
+			this.#sit( room, await this.api.enterChess( room, password, create, minutes, increment ) );
+		} catch ( error ) {
+			if ( this.hall && error.status === 409 && create ) {
+				// Somebody sat down first: their password is the table's now.
+				this.hall.taken = true;
+				this.#atTable();
+				throw Object.assign( new Error( 'Somebody else just set this table\'s password: give it to play with them.' ), { status: 409 } );
+			}
+			throw error;
+		}
 	}
 
 	/** Shows the table of a room this account plays in. */
 	#sit( room, game ) {
 		this.room = room;
-		ChessApp.#address( room );
+		this.#address( room );
 		this.root.querySelectorAll( 'input[type="password"]' ).forEach( ( input ) => ( input.value = '' ) );
-		this.#find( 'room' ).textContent = room;
+		this.#find( 'room' ).textContent = this.hall?.name ?? room;
 		this.#show( 'table' );
 		this.#render( game );
 		this.#schedule();
@@ -240,13 +299,19 @@ export class ChessApp {
 	/** Back to the lobby. The server is not told: to the other player this is a lost connection, and the game waits. */
 	#leave( message ) {
 		this.#stop();
-		ChessApp.#address( '' );
+		this.#address( '' );
 		this.#show( 'lobby' );
 		this.#status( message );
+		if ( this.hall && message === '' ) {
+			this.root.dispatchEvent( new CustomEvent( 'chess:leave', { bubbles: true } ) );
+		}
 	}
 
 	#stop() {
 		clearTimeout( this.timer );
+		clearInterval( this.ticker );
+		this.ticker = 0;
+		this.clock = null;
 		this.events?.close();
 		this.events = null;
 		this.live = false;
@@ -406,7 +471,34 @@ export class ChessApp {
 		this.#renderPlayers();
 		this.#renderMoves();
 		this.#renderActions();
+		this.#renderClock( view.clock ?? null );
 		this.#find( 'turn' ).textContent = this.#turnText();
+	}
+
+	/** The chess clock: both times, counted down here from the server's answer, and the button to press after a move. */
+	#renderClock( clock ) {
+		this.clock = clock;
+		this.clockAt = performance.now();
+		this.#find( 'clock' ).hidden = ! clock;
+		this.root.querySelector( '[data-act="press"]' ).hidden = ! clock?.press;
+		this.#tick();
+		clearInterval( this.ticker );
+		this.ticker = clock?.running ? setInterval( () => this.#tick(), TICK_MS ) : 0;
+	}
+
+	#tick() {
+		const { clock } = this;
+		if ( ! clock || ! this.game ) {
+			return;
+		}
+		const colour = this.game.colour ?? 'w';
+		const other = colour === 'w' ? 'b' : 'w';
+		for ( const [ who, side ] of [ [ 'you', colour ], [ 'them', other ] ] ) {
+			const element = this.root.querySelector( `[data-time="${ who }"]` );
+			element.textContent = formatClock( clockLeft( clock, side, performance.now() - this.clockAt ) );
+			element.classList.toggle( 'chess__time--running', clock.running === side );
+			element.setAttribute( 'aria-label', `${ who === 'you' ? 'Your' : 'Their' } time: ${ element.textContent }` );
+		}
 	}
 
 	#renderBoard() {
@@ -470,13 +562,20 @@ export class ChessApp {
 		const { game, paused, colour, players, you } = this.game;
 		const other = players[ 1 - you ]?.name ?? '…';
 		if ( ! game ) {
-			return 'Waiting for the other player. Tell them the room name and the password.';
+			return this.hall ? 'Waiting for the other player: tell them this table\'s password.' : 'Waiting for the other player. Tell them the room name and the password.';
 		}
 		if ( game.status !== 'play' ) {
 			return this.#resultText( other );
 		}
 		if ( paused ) {
 			return `${ other } lost the connection. The game waits until they join the room again.`;
+		}
+		const { clock } = this.game;
+		if ( clock?.press ) {
+			return 'Press your clock.';
+		}
+		if ( clock && game.turn === colour && clock.running !== colour ) {
+			return `${ other } has to press their clock.`;
 		}
 		const offer = game.offer && game.offer !== colour ? `${ other } offers a draw. ` : '';
 		if ( game.turn === colour ) {
@@ -491,9 +590,13 @@ export class ChessApp {
 		if ( game.status === 'checkmate' ) {
 			return won ? 'Checkmate. You win!' : `Checkmate. ${ other } wins.`;
 		}
+		if ( game.status === 'time' && game.winner !== null ) {
+			return won ? `${ other }'s time ran out. You win!` : `Your time ran out. ${ other } wins.`;
+		}
 		if ( game.status === 'resign' ) {
 			return won ? `${ other } resigned. You win!` : `You resigned. ${ other } wins.`;
 		}
 		return DRAWS[ game.status ] ?? 'The game is over.';
 	}
 }
+
