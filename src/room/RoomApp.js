@@ -245,7 +245,10 @@ export class RoomApp {
 			// The page becomes a plain one to read, with the description of the hall open.
 			this.root.classList.add( 'roulette-room--flat' );
 			this.root.querySelector( 'details' )?.setAttribute( 'open', '' );
-			this.root.querySelector( '[data-room-menu]' )?.show(); // the menu's words are the page, not over a hall
+			const menu = this.root.querySelector( '[data-room-menu]' );
+			if ( menu && ! menu.open ) {
+				menu.show(); // the menu's words are the page, not over a hall
+			}
 			this.onFirstFrame();
 			return false;
 		}
